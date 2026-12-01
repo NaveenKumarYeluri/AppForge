@@ -485,4 +485,20 @@ class MutableClassDef(
      * which was already validated when the DEX file was parsed.
      */
     override fun validateReference() = original.validateReference()
+
+    // ── CharSequence members ─────────────────────────────────────
+    // `ClassDef` extends `TypeReference`, which extends `CharSequence` — a type
+    // reference *is* its Smali descriptor string (e.g. "Lcom/example/Foo;").
+    // Delegate all three abstract members to the original class's type.
+
+    /** Length of the Smali type descriptor string. */
+    override val length: Int
+        get() = original.type.length
+
+    /** Character at [index] in the Smali type descriptor string. */
+    override fun get(index: Int): Char = original.type[index]
+
+    /** Subsequence of the Smali type descriptor string. */
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
+        original.type.subSequence(startIndex, endIndex)
 }

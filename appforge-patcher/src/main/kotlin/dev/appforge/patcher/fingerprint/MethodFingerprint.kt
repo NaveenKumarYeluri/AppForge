@@ -7,6 +7,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import dev.appforge.patcher.bytecode.BytecodeContext
+import dev.appforge.patcher.patch.FingerprintMatchException
 import dev.appforge.patcher.patch.PatchException
 
 /**
