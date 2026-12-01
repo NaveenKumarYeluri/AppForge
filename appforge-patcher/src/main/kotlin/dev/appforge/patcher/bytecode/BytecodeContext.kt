@@ -478,4 +478,11 @@ class MutableClassDef(
      * All methods (direct + virtual). Returns a combined view.
      */
     override fun getMethods(): Iterable<Method> = mutableDirectMethods + mutableVirtualMethods
+
+    /**
+     * Validates the class reference. Required by dexlib2's `Reference` interface
+     * (inherited via `ClassDef` → `TypeReference`). Delegates to the original,
+     * which was already validated when the DEX file was parsed.
+     */
+    override fun validateReference() = original.validateReference()
 }

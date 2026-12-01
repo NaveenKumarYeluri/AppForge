@@ -104,7 +104,10 @@ open class MethodFingerprint(
      * @throws FingerprintMatchException if [result] is `null`.
      */
     val resultOrThrow: FingerprintResult
-        get() = result ?: throw FingerprintMatchException(this)
+        get() = result ?: throw FingerprintMatchException(
+            fingerprintName = this::class.simpleName ?: "MethodFingerprint",
+            details = toString()
+        )
 
     // ──────────────────────────────────────────────────────────────
     //  Resolve — the main scanning entry point
