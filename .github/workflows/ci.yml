@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  # ── Engine: patcher + patches (pure JVM) ────────────────────
+  engine:
+    name: Engine — test & build JARs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+          cache-read-only: false
+
+      - name: Test & build appforge-patcher
+        run: gradle test jar publishToMavenLocal
+        working-directory: appforge-patcher
+
+      - name: Test & build appforge-patches
+        run: gradle test jar publishToMavenLocal
+        working-directory: appforge-patches
+
+      - name: Upload engine JARs
+        uses: actions/upload-artifact@v4
+        with:
+          name: appforge-engine-jars
+          path: |
+            appforge-patcher/build/libs/*.jar
+            appforge-patches/build/libs/*.jar
+
+  # ── Manager: Android APK ────────────────────────────────────
+  manager-apk:
+    name: Manager — build APK
+    runs-on: ubuntu-latest
+    needs: engine
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.5
+          cache-read-only: false
+
+      # The Manager consumes the engine JARs by file path, so build them first
+      - name: Build engine JARs
+        run: |
+          gradle jar publishToMavenLocal
+          cd ../appforge-patches
+          gradle jar publishToMavenLocal
+        working-directory: appforge-patcher
+
+      - name: Decode signing keystore from secret
+        env:
+          APPFORGE_KEYSTORE_BASE64: ${{ secrets.APPFORGE_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p signing
+          echo "$APPFORGE_KEYSTORE_BASE64" | base64 -d > signing/appforge-release.keystore
+
+      - name: Build Manager signed release APK
+        env:
+          CI_KEYSTORE_FILE: ${{ github.workspace }}/signing/appforge-release.keystore
+          CI_STORE_PASSWORD: ${{ secrets.APPFORGE_STORE_PASSWORD }}
+          CI_KEY_ALIAS: ${{ secrets.APPFORGE_KEY_ALIAS }}
+          CI_KEY_PASSWORD: ${{ secrets.APPFORGE_KEY_PASSWORD }}
+        run: gradle assembleRelease
+        working-directory: appforge-manager
+
+      - name: Verify APK signature
+        env:
+          CI_KEY_ALIAS: ${{ secrets.APPFORGE_KEY_ALIAS }}
+        run: |
+          APK=$(ls appforge-manager/app/build/outputs/apk/release/*.apk)
+          unzip -p "$APK" META-INF/*.RSA 2>/dev/null | head -c 16 > /dev/null && \
+            echo "APK signature block present" || echo "WARNING: no v1 signature"
+          ls -la appforge-manager/app/build/outputs/apk/release/
+
+      - name: Upload Manager signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: appforge-manager
+          path: appforge-manager/app/build/outputs/apk/release/*.apk

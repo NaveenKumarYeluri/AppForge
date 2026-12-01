@@ -1,0 +1,283 @@
+/**
+ * # AppForge Patcher — Main Orchestrator
+ *
+ * This is the central class that coordinates the entire patching process:
+ * 1. Load and extract the target APK
+ * 2. Parse DEX bytecode into an inspectable/mutable context
+ * 3. Decode resources (if needed)
+ * 4. Execute each selected patch in order
+ * 5. Write modified DEX files back
+ * 6. Rebuild the APK
+ * 7. Align and sign the output APK
+ *
+ * ## Usage Example
+ * ```kotlin
+ * val config = PatcherConfig(
+ *     apkPath = File("youtube.apk"),
+ *     outputPath = File("youtube-patched.apk")
+ * )
+ *
+ * val patcher = Patcher(config)
+ * val result = patcher.patch(listOf(HideAdsPatch(), BackgroundPlayPatch()))
+ *
+ * when (result) {
+ *     is PatcherResult.Success -> println("Patched! Output: ${result.outputApk}")
+ *     is PatcherResult.PartialSuccess -> println("Some patches failed: ${result.failedPatches}")
+ *     is PatcherResult.Failure -> println("Patching failed: ${result.error}")
+ * }
+ * ```
+ */
+package dev.appforge.patcher
+
+import dev.appforge.patcher.apk.ApkBundle
+import dev.appforge.patcher.apk.ApkSigner
+import dev.appforge.patcher.apk.ApkAligner
+import dev.appforge.patcher.bytecode.BytecodeContext
+import dev.appforge.patcher.patch.BytecodePatch
+import dev.appforge.patcher.patch.Patch
+import dev.appforge.patcher.patch.PatchException
+import dev.appforge.patcher.patch.PatchMetadata
+import dev.appforge.patcher.patch.ResourcePatch
+import dev.appforge.patcher.resource.ResourceContext
+import java.io.File
+import kotlin.time.Duration
+import kotlin.time.measureTimedValue
+
+/**
+ * The main patcher orchestrator. Takes a configuration and a list of patches,
+ * then produces a patched APK.
+ *
+ * @param config Configuration specifying input APK, output path, and options.
+ */
+class Patcher(private val config: PatcherConfig) {
+
+    /**
+     * Callback interface for receiving progress updates during patching.
+     * Useful for showing a progress bar in the Manager app.
+     */
+    interface ProgressCallback {
+        /** Called when a major step starts. */
+        fun onStepStarted(step: PatchStep, message: String)
+
+        /** Called when a patch starts executing. */
+        fun onPatchStarted(patchName: String, index: Int, total: Int)
+
+        /** Called when a patch completes successfully. */
+        fun onPatchCompleted(patchName: String)
+
+        /** Called when a patch fails. */
+        fun onPatchFailed(patchName: String, error: Throwable)
+    }
+
+    /**
+     * Represents the major steps in the patching pipeline.
+     */
+    enum class PatchStep {
+        /** Extracting the APK file */
+        EXTRACTING,
+        /** Parsing DEX bytecode */
+        LOADING_BYTECODE,
+        /** Decoding resources */
+        DECODING_RESOURCES,
+        /** Applying patches */
+        PATCHING,
+        /** Writing modified bytecode back to DEX */
+        WRITING_BYTECODE,
+        /** Rebuilding the APK file */
+        REBUILDING,
+        /** Aligning the APK for Android */
+        ALIGNING,
+        /** Signing the APK */
+        SIGNING,
+        /** Done! */
+        COMPLETE
+    }
+
+    /**
+     * Execute the patching process with the given list of patches.
+     *
+     * @param patches List of patch instances to apply (in order).
+     * @param progressCallback Optional callback for progress updates.
+     * @return [PatcherResult] indicating success, partial success, or failure.
+     */
+    fun patch(
+        patches: List<Patch>,
+        progressCallback: ProgressCallback? = null
+    ): PatcherResult {
+        val (result, duration) = measureTimedValue {
+            executePatchPipeline(patches, progressCallback)
+        }
+        return result
+    }
+
+    /**
+     * The core patching pipeline. Broken into clear steps so the flow is easy to follow.
+     */
+    private fun executePatchPipeline(
+        patches: List<Patch>,
+        callback: ProgressCallback?
+    ): PatcherResult {
+        // Ensure the working directory exists
+        config.tempDir.mkdirs()
+
+        var apkBundle: ApkBundle? = null
+
+        try {
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 1: Extract the APK
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.EXTRACTING, "Extracting APK...")
+            apkBundle = ApkBundle(config.apkPath, config.tempDir)
+            apkBundle.extract()
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 2: Load DEX bytecode into memory
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.LOADING_BYTECODE, "Loading bytecode...")
+            val bytecodeContext = BytecodeContext(apkBundle.dexFiles)
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 3: Decode resources (if enabled)
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            val resourceContext = if (config.resourceDecodingEnabled) {
+                callback?.onStepStarted(PatchStep.DECODING_RESOURCES, "Decoding resources...")
+                ResourceContext(apkBundle.resourcesDir)
+            } else {
+                null
+            }
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 4: Execute patches
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.PATCHING, "Applying patches...")
+            val appliedPatches = mutableListOf<String>()
+            val failedPatches = mutableListOf<PatchFailure>()
+
+            patches.forEachIndexed { index, patch ->
+                val patchName = getPatchName(patch)
+                callback?.onPatchStarted(patchName, index + 1, patches.size)
+
+                try {
+                    // Inject the appropriate context based on patch type
+                    when (patch) {
+                        is BytecodePatch -> {
+                            patch.context = bytecodeContext
+                        }
+                        is ResourcePatch -> {
+                            if (resourceContext == null) {
+                                throw PatchException(
+                                    "Patch '$patchName' requires resource decoding, " +
+                                    "but resourceDecodingEnabled is false in PatcherConfig."
+                                )
+                            }
+                            patch.context = resourceContext
+                        }
+                    }
+
+                    // Execute the patch!
+                    patch.execute()
+                    appliedPatches.add(patchName)
+                    callback?.onPatchCompleted(patchName)
+
+                } catch (e: Exception) {
+                    failedPatches.add(PatchFailure(patchName, e))
+                    callback?.onPatchFailed(patchName, e)
+                    // Continue with remaining patches — don't abort everything
+                } finally {
+                    // Let the patch clean up
+                    try { patch.close() } catch (_: Exception) { }
+                }
+            }
+
+            // If ALL patches failed, treat it as a total failure
+            if (appliedPatches.isEmpty() && failedPatches.isNotEmpty()) {
+                return PatcherResult.Failure(
+                    error = PatchException("All ${failedPatches.size} patches failed."),
+                    failedAtPatch = failedPatches.firstOrNull()?.patchName
+                )
+            }
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 5: Write modified bytecode back to DEX files
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.WRITING_BYTECODE, "Writing modified bytecode...")
+            val newDexFiles = bytecodeContext.writeDexFiles(apkBundle.extractedDir)
+
+            // Remove old DEX files and replace with new ones
+            apkBundle.dexFiles.forEach { oldDex ->
+                if (oldDex.exists() && !newDexFiles.contains(oldDex)) {
+                    oldDex.delete()
+                }
+            }
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 6: Rebuild the APK
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.REBUILDING, "Rebuilding APK...")
+            val unsignedApk = File(config.tempDir, "unsigned.apk")
+            apkBundle.repackage(unsignedApk)
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 7: Align the APK
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.ALIGNING, "Aligning APK...")
+            val alignedApk = File(config.tempDir, "aligned.apk")
+            val aligner = ApkAligner()
+            aligner.align(unsignedApk, alignedApk)
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 8: Sign the APK
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.SIGNING, "Signing APK...")
+            val signer = ApkSigner(config.keystorePath, config.keystorePassword)
+            signer.sign(alignedApk, config.outputPath)
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Done!
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            callback?.onStepStarted(PatchStep.COMPLETE, "Patching complete!")
+
+            return if (failedPatches.isEmpty()) {
+                PatcherResult.Success(
+                    outputApk = config.outputPath,
+                    appliedPatches = appliedPatches,
+                    duration = Duration.ZERO  // Will be set by the wrapper
+                )
+            } else {
+                PatcherResult.PartialSuccess(
+                    outputApk = config.outputPath,
+                    appliedPatches = appliedPatches,
+                    failedPatches = failedPatches,
+                    duration = Duration.ZERO
+                )
+            }
+
+        } catch (e: Exception) {
+            // A fatal error that stopped the entire pipeline
+            return PatcherResult.Failure(
+                error = e,
+                failedAtPatch = null
+            )
+        } finally {
+            // Clean up temporary files
+            apkBundle?.close()
+        }
+    }
+
+    /**
+     * Extracts the human-readable name of a patch from its [PatchMetadata] annotation.
+     * Falls back to the class name if no annotation is present.
+     */
+    private fun getPatchName(patch: Patch): String {
+        val metadata = patch::class.annotations
+            .filterIsInstance<PatchMetadata>()
+            .firstOrNull()
+        return metadata?.name ?: patch::class.simpleName ?: "Unknown Patch"
+    }
+
+    companion object {
+        /** Library version string. */
+        const val VERSION = "0.1.0"
+    }
+}
+

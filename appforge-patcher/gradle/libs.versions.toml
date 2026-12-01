@@ -1,0 +1,31 @@
+[versions]
+kotlin = "1.9.22"
+smali = "3.0.7"
+apktool = "2.9.3"
+bouncycastle = "1.78"
+junit = "5.10.2"
+coroutines = "1.8.0"
+
+[libraries]
+# Bytecode manipulation (DEX parsing and mutation)
+smali-dexlib2 = { module = "com.android.tools.smali:smali-dexlib2", version.ref = "smali" }
+smali-core = { module = "com.android.tools.smali:smali", version.ref = "smali" }
+
+# Resource decoding (AndroidManifest, XML layouts, etc.)
+apktool-lib = { module = "org.apktool:apktool-lib", version.ref = "apktool" }
+
+# APK signing
+bouncycastle-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+
+# Kotlin coroutines (async patching with progress)
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+
+# Testing
+junit-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
+junit-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
+kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+

@@ -1,0 +1,132 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// ── Release signing ──────────────────────────────────────────────
+// The SAME keystore must sign every build so Android treats new versions
+// as seamless updates of the installed app (same signature = in-place upgrade).
+//
+// Priority:
+//   1. CI environment variables  (keystore decoded from an encrypted GitHub Secret)
+//   2. Local file ../signing/keystore.properties  (gitignored, never committed)
+//   3. Fallback: debug signing (development only)
+val repoRoot = rootProject.projectDir.parentFile
+val keystoreProps = Properties()
+val keystorePropsFile = File(repoRoot, "signing/keystore.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
+}
+
+android {
+    namespace = "dev.appforge.manager"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "dev.appforge.manager"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val ciStore = System.getenv("CI_KEYSTORE_FILE")
+            if (ciStore != null) {
+                // CI: keystore + passwords come from encrypted GitHub Secrets
+                storeFile = file(ciStore)
+                storePassword = System.getenv("CI_STORE_PASSWORD")
+                keyAlias = System.getenv("CI_KEY_ALIAS")
+                keyPassword = System.getenv("CI_KEY_PASSWORD")
+            } else if (keystorePropsFile.exists()) {
+                // Local build: read from the gitignored keystore.properties
+                storeFile = File(repoRoot, keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // CI / local use the release keystore; otherwise fall back to debug signing
+            signingConfig = if (signingConfigs.getByName("release").storeFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.8"
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/INDEX.LIST"
+            excludes += "/META-INF/io.netty.versions.properties"
+        }
+    }
+}
+
+dependencies {
+    // AndroidX & Jetpack Compose
+    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+    implementation("androidx.activity:activity-compose:1.8.2")
+    implementation(platform("androidx.compose:compose-bom:2024.02.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    // Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+
+    // Local project modules / compiled libraries
+    // Note: When built as part of multi-project build or via mavenLocal:
+    implementation(files("../../appforge-patcher/build/libs/appforge-patcher-0.1.0.jar"))
+    implementation(files("../../appforge-patches/build/libs/appforge-patches-0.1.0.jar"))
+
+    // Dexlib2 & Smali
+    implementation("com.android.tools.smali:smali-dexlib2:3.0.7")
+    implementation("com.android.tools.smali:smali:3.0.7")
+
+    // APK signing & Crypto
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.78")
+
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+

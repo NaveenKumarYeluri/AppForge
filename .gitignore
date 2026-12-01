@@ -1,0 +1,34 @@
+# Gradle
+.gradle/
+build/
+**/build/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Kotlin / Java
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android
+local.properties
+*.apk
+*.aab
+*.keystore
+!debug.keystore
+captures/
+.cxx/
+
+# Release signing — NEVER commit these. Back them up privately!
+# If lost, existing installs can never be updated; they must be uninstalled/reinstalled.
+signing/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

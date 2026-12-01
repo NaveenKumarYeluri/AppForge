@@ -1,0 +1,112 @@
+package dev.appforge.manager.service
+
+import android.content.Context
+import android.net.Uri
+import dev.appforge.patcher.Patcher
+import dev.appforge.patcher.PatcherConfig
+import dev.appforge.patcher.PatcherResult
+import dev.appforge.patcher.patch.Patch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * Manages the background execution of the AppForge patcher on an Android device.
+ */
+class PatcherExecutionEngine(private val context: Context) {
+
+    sealed class PatchState {
+        object Idle : PatchState()
+        data class Progress(val stepName: String, val message: String, val percent: Float) : PatchState()
+        data class Completed(val outputFile: File, val appliedCount: Int) : PatchState()
+        data class Error(val message: String) : PatchState()
+    }
+
+    private val _patchState = MutableStateFlow<PatchState>(PatchState.Idle)
+    val patchState: StateFlow<PatchState> = _patchState
+
+    /**
+     * Executes the patching pipeline asynchronously.
+     */
+    suspend fun executePatching(
+        inputApkUri: Uri,
+        patchesToApply: List<Patch>
+    ): PatcherResult = withContext(Dispatchers.IO) {
+        val cacheDir = context.cacheDir
+        val workDir = File(cacheDir, "patcher_work_${System.currentTimeMillis()}").apply { mkdirs() }
+        val inputApkFile = File(workDir, "input_target.apk")
+        val outputApkFile = File(context.getExternalFilesDir(null) ?: context.filesDir, "AppForge-Patched.apk")
+
+        try {
+            _patchState.value = PatchState.Progress("Preparing", "Copying APK to staging...", 0.05f)
+
+            // Copy user selected APK from SAF content URI into local app storage
+            context.contentResolver.openInputStream(inputApkUri)?.use { input ->
+                FileOutputStream(inputApkFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: throw IllegalStateException("Unable to read selected APK file")
+
+            val config = PatcherConfig(
+                apkPath = inputApkFile,
+                outputPath = outputApkFile,
+                tempDir = workDir,
+                resourceDecodingEnabled = true
+            )
+
+            val patcher = Patcher(config)
+
+            val callback = object : Patcher.ProgressCallback {
+                override fun onStepStarted(step: Patcher.PatchStep, message: String) {
+                    val progressFraction = when (step) {
+                        Patcher.PatchStep.EXTRACTING -> 0.15f
+                        Patcher.PatchStep.LOADING_BYTECODE -> 0.30f
+                        Patcher.PatchStep.DECODING_RESOURCES -> 0.45f
+                        Patcher.PatchStep.PATCHING -> 0.60f
+                        Patcher.PatchStep.WRITING_BYTECODE -> 0.75f
+                        Patcher.PatchStep.REBUILDING -> 0.85f
+                        Patcher.PatchStep.ALIGNING -> 0.90f
+                        Patcher.PatchStep.SIGNING -> 0.95f
+                        Patcher.PatchStep.COMPLETE -> 1.0f
+                    }
+                    _patchState.value = PatchState.Progress(step.name, message, progressFraction)
+                }
+
+                override fun onPatchStarted(patchName: String, index: Int, total: Int) {
+                    _patchState.value = PatchState.Progress("Patching ($index/$total)", "Applying: $patchName", 0.60f)
+                }
+
+                override fun onPatchCompleted(patchName: String) {
+                    // Patch applied
+                }
+
+                override fun onPatchFailed(patchName: String, error: Throwable) {
+                    // Log or handle
+                }
+            }
+
+            val result = patcher.patch(patchesToApply, callback)
+
+            when (result) {
+                is PatcherResult.Success -> {
+                    _patchState.value = PatchState.Completed(result.outputApk, result.appliedPatches.size)
+                }
+                is PatcherResult.PartialSuccess -> {
+                    _patchState.value = PatchState.Completed(result.outputApk, result.appliedPatches.size)
+                }
+                is PatcherResult.Failure -> {
+                    _patchState.value = PatchState.Error(result.error.message ?: "Unknown patching error")
+                }
+            }
+
+            result
+        } catch (e: Exception) {
+            _patchState.value = PatchState.Error(e.message ?: "Unexpected failure")
+            PatcherResult.Failure(e, null)
+        }
+    }
+}
+
