@@ -94,6 +94,12 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "/META-INF/INDEX.LIST"
             excludes += "/META-INF/io.netty.versions.properties"
+            // BouncyCastle ships multi-release JAR metadata that collides when
+            // bcprov / bcutil / bcpkix are all on the classpath.
+            excludes += "/META-INF/MANIFEST.MF"
+            excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            excludes += "/META-INF/versions/9/module-info.class"
+            excludes += "/META-INF/versions/**"
         }
     }
 }
