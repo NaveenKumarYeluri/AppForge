@@ -1,8 +1,5 @@
 package dev.appforge.patches.youtube.ad
 
-import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
@@ -15,9 +12,9 @@ import dev.appforge.patcher.patch.PatchMetadata
  *
  * ## How it works:
  * 1. Fingerprint locates the ad playback trigger methods.
- * 2. Modifies the method implementation to neutralize ad triggers:
- *    - For void methods triggering ads, injects an early `return-void` at instruction 0.
- *    - For boolean methods like `isAdPlayback()`, replaces the return register value with `0` (false).
+ * 2. Rewrites their bodies so ads can never run:
+ *    - `void` trigger methods get an early `return-void`.
+ *    - `boolean` checks such as `isAdPlayback()` are forced to return `false`.
  */
 @PatchMetadata(
     name = "Hide Ads",
@@ -37,37 +34,25 @@ class HideAdsPatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
-        // 1. Neutralize Video Ad initialization by inserting return-void
+        // 1. Short-circuit video ad initialisation.
         HideAdsFingerprints.videoAdFingerprint.result?.let { result ->
-            val mutableClass = context.proxy(result.classDef)
-            val method = mutableClass.methods.find { it.name == result.method.name }
-            method?.implementation?.let { impl ->
-                // Insert return-void at the start of the method
-                impl.instructions.add(0, BuilderInstruction10x(Opcode.RETURN_VOID))
-            }
+            context.proxy(result.classDef)
+                .findMutableMethod(result.method.name)
+                ?.insertReturnVoidAtStart()
         }
 
-        // 2. Neutralize Banner Ad initialization by inserting return-void
+        // 2. Short-circuit banner ad initialisation.
         HideAdsFingerprints.bannerAdFingerprint.result?.let { result ->
-            val mutableClass = context.proxy(result.classDef)
-            val method = mutableClass.methods.find { it.name == result.method.name }
-            method?.implementation?.let { impl ->
-                impl.instructions.add(0, BuilderInstruction10x(Opcode.RETURN_VOID))
-            }
+            context.proxy(result.classDef)
+                .findMutableMethod(result.method.name)
+                ?.insertReturnVoidAtStart()
         }
 
-        // 3. Force isAdPlayback check to return false (0)
+        // 3. Force the "is this an ad?" check to return false.
         HideAdsFingerprints.isAdPlaybackFingerprint.result?.let { result ->
-            val mutableClass = context.proxy(result.classDef)
-            val method = mutableClass.methods.find { it.name == result.method.name }
-            method?.implementation?.let { impl ->
-                impl.instructions.clear()
-                // const/4 v0, 0
-                impl.instructions.add(BuilderInstruction11n(Opcode.CONST_4, 0, 0))
-                // return v0
-                impl.instructions.add(BuilderInstruction11n(Opcode.RETURN, 0, 0))
-            }
+            context.proxy(result.classDef)
+                .findMutableMethod(result.method.name)
+                ?.replaceBodyWithBoolean(false)
         }
     }
 }
-

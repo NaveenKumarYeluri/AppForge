@@ -41,22 +41,55 @@ personal-image-editing-tool/
 
 ---
 
-## Getting Started: Building the Manager APK
+## Building with GitHub Actions (no local build required)
 
-### Requirements on your PC:
-- **Java JDK 17 or 21**
-- **Android SDK** or **Android Studio** (for assembling the Manager APK)
-- **Git**
+This repository builds entirely in the cloud — your PC only needs **Git** and the **GitHub CLI**.
 
-### Steps to Build the Manager APK:
-1. Open the project in Android Studio or navigate to `appforge-manager`:
-   ```bash
-   cd appforge-manager
-   ./gradlew assembleDebug
-   ```
-2. The generated APK will be located at:
-   `appforge-manager/app/build/outputs/apk/debug/app-debug.apk`
-3. Transfer and install `app-debug.apk` onto your Android phone.
+### CI (runs on every push to `main`)
+- **`engine`** job — tests & builds `appforge-patcher` and `appforge-patches` JARs.
+- **`manager-apk`** job — builds the **signed release APK** and uploads it as a downloadable artifact.
+
+Grab the APK from: **repo → Actions → latest run → Artifacts → `appforge-manager`**
+
+### Release (runs on tags like `v1.0.0`)
+Publishes a GitHub Release containing the signed APK and engine JARs:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+### APK Signing — seamless updates
+
+Every build is signed with the **same release keystore** so Android installs new
+versions as in-place updates (never requiring uninstall/reinstall).
+
+| Where | Keystore source |
+| --- | --- |
+| GitHub Actions | Encrypted [repository secrets](https://docs.github.com/actions/security-guides/using-secrets-in-github-actions): `APPFORGE_KEYSTORE_BASE64`, `APPFORGE_STORE_PASSWORD`, `APPFORGE_KEY_ALIAS`, `APPFORGE_KEY_PASSWORD` |
+| Local builds | `signing/keystore.properties` (gitignored) |
+
+> **⚠️ Backup `signing/` privately (e.g. a password manager or private cloud drive).**
+> The keystore is never committed to the repo. If it is lost, existing installs
+> can never be updated and must be reinstalled from scratch.
+
+---
+
+## Building locally (optional)
+
+The repository intentionally ships **no Gradle wrapper** — cloud builds are the
+primary path. If you do want a local build, install Gradle 8.5 and JDK 17, then:
+
+```bash
+# 1. Build the engine and publish it to ~/.m2
+cd appforge-patcher && gradle jar publishToMavenLocal
+cd ../appforge-patches && gradle jar publishToMavenLocal
+
+# 2. Build the Manager (signed if signing/keystore.properties exists)
+cd ../appforge-manager && gradle assembleRelease
+```
+
+Output: `appforge-manager/app/build/outputs/apk/release/app-release.apk`
 
 ### Using the App on Your Phone:
 1. Download a compatible stock YouTube APK (e.g. from APKMirror) onto your phone.

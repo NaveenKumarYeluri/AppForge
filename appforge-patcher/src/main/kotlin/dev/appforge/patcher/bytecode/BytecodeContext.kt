@@ -463,21 +463,33 @@ class MutableClassDef(
         mutableStaticFields + mutableInstanceFields
 
     /**
-     * Direct methods (constructors, private, static). Mutable for patching.
+     * Direct methods (constructors, private, static), wrapped in mutable views.
      */
-    val mutableDirectMethods: MutableList<Method> = original.directMethods.toMutableList()
-    override fun getDirectMethods(): Iterable<Method> = mutableDirectMethods
+    val mutableDirectMethods: MutableList<MutableMethod> =
+        original.directMethods.map { MutableMethod(it) }.toMutableList()
+    override fun getDirectMethods(): Iterable<Method> = mutableDirectMethods.map { it.toImmutable() }
 
     /**
-     * Virtual methods (normal instance methods). Mutable for patching.
+     * Virtual methods (normal instance methods), wrapped in mutable views.
      */
-    val mutableVirtualMethods: MutableList<Method> = original.virtualMethods.toMutableList()
-    override fun getVirtualMethods(): Iterable<Method> = mutableVirtualMethods
+    val mutableVirtualMethods: MutableList<MutableMethod> =
+        original.virtualMethods.map { MutableMethod(it) }.toMutableList()
+    override fun getVirtualMethods(): Iterable<Method> = mutableVirtualMethods.map { it.toImmutable() }
 
     /**
-     * All methods (direct + virtual). Returns a combined view.
+     * All methods (direct + virtual), converted to immutable form for DEX output.
      */
-    override fun getMethods(): Iterable<Method> = mutableDirectMethods + mutableVirtualMethods
+    override fun getMethods(): Iterable<Method> =
+        mutableDirectMethods.map { it.toImmutable() } + mutableVirtualMethods.map { it.toImmutable() }
+
+    /**
+     * Finds a mutable method by [name] in both the direct and virtual tables.
+     *
+     * @return The [MutableMethod] view, or `null` if no method has that name.
+     */
+    fun findMutableMethod(name: String): MutableMethod? =
+        mutableDirectMethods.firstOrNull { it.name == name }
+            ?: mutableVirtualMethods.firstOrNull { it.name == name }
 
     /**
      * Validates the class reference. Required by dexlib2's `Reference` interface
@@ -501,4 +513,27 @@ class MutableClassDef(
     /** Subsequence of the Smali type descriptor string. */
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
         original.type.subSequence(startIndex, endIndex)
+
+    /**
+     * Compares type descriptors lexicographically. Required by the `Comparable`
+     * supertype of dexlib2's `ClassDef`. Delegate to the descriptor strings.
+     */
+    override fun compareTo(other: CharSequence): Int = original.type.compareTo(other.toString())
+
+    // ── Identity ─────────────────────────────────────────────────
+    // dexlib2 specifies that a ClassDef's identity is solely its type descriptor:
+    // equality holds iff the descriptors are equal, and the hash is the
+    // descriptor's hash. Delegating keeps MutableClassDef interchangeable with
+    // the immutable ClassDef instances inside dexlib2's sets and maps.
+
+    /** Returns the Smali type descriptor, per the [CharSequence] contract. */
+    override fun toString(): String = original.type
+
+    override fun equals(other: Any?): Boolean = when (other) {
+        is ClassDef -> original.type == other.type
+        is CharSequence -> original.type == other.toString()
+        else -> false
+    }
+
+    override fun hashCode(): Int = original.type.hashCode()
 }

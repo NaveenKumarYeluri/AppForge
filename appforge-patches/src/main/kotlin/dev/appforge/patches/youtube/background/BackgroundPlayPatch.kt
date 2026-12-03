@@ -1,8 +1,5 @@
 package dev.appforge.patches.youtube.background
 
-import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
@@ -15,8 +12,8 @@ import dev.appforge.patcher.patch.PatchMetadata
  *
  * ## How it works:
  * 1. Locates the background playback authorization method.
- * 2. Overrides the return value to always return `true` (`1`), bypassing premium checks.
- * 3. Neutralizes the screen-off playback cessation trigger by inserting `return-void`.
+ * 2. Forces it to return `true`, bypassing premium-only checks.
+ * 3. Short-circuits the screen-off playback cessation trigger with `return-void`.
  */
 @PatchMetadata(
     name = "Background Playback",
@@ -35,27 +32,18 @@ class BackgroundPlayPatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
-        // 1. Force background policy check to return true (1)
+        // 1. Force the background policy check to return true.
         BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint.result?.let { result ->
-            val mutableClass = context.proxy(result.classDef)
-            val method = mutableClass.methods.find { it.name == result.method.name }
-            method?.implementation?.let { impl ->
-                impl.instructions.clear()
-                // const/4 v0, 1 (true)
-                impl.instructions.add(BuilderInstruction11n(Opcode.CONST_4, 0, 1))
-                // return v0
-                impl.instructions.add(BuilderInstruction11n(Opcode.RETURN, 0, 0))
-            }
+            context.proxy(result.classDef)
+                .findMutableMethod(result.method.name)
+                ?.replaceBodyWithBoolean(true)
         }
 
-        // 2. Disable screen-off playback termination
+        // 2. Disable the screen-off playback termination handler.
         BackgroundPlayFingerprints.screenOffHandlerFingerprint.result?.let { result ->
-            val mutableClass = context.proxy(result.classDef)
-            val method = mutableClass.methods.find { it.name == result.method.name }
-            method?.implementation?.let { impl ->
-                impl.instructions.add(0, BuilderInstruction10x(Opcode.RETURN_VOID))
-            }
+            context.proxy(result.classDef)
+                .findMutableMethod(result.method.name)
+                ?.insertReturnVoidAtStart()
         }
     }
 }
-
