@@ -51,6 +51,12 @@ This repository builds entirely in the cloud — your PC only needs **Git** and 
 
 Grab the APK from: **repo → Actions → latest run → Artifacts → `appforge-manager`**
 
+### Download
+
+The latest signed APK is published at
+**[Releases → latest](https://github.com/NaveenKumarYeluri/AppForge/releases/latest)**
+(`appforge-manager.apk`), together with the engine JARs.
+
 ### Release (runs on tags like `v1.0.0`)
 Publishes a GitHub Release containing the signed APK and engine JARs:
 
@@ -110,4 +116,23 @@ Output: `appforge-manager/app/build/outputs/apk/release/app-release.apk`
 4. Choose the patches you wish to enable (Hide Ads, Background Play, Download Button, AMOLED Black).
 5. Tap **Start Patching** and wait for the engine to complete.
 6. Tap **Install Patched App**!
+
+---
+
+## Status & limitations
+
+- **Fingerprints need per-version tuning.** The patch fingerprints currently match
+  on opcode shapes and string constants. YouTube renames and restructures code
+  every release, so a fingerprint may stop matching on a new version. This is the
+  same maintenance burden real ReVanced patches carry; expect to update the
+  fingerprints in `appforge-patches` as versions change.
+- **Resource decoding is not implemented yet.** `resourceDecodingEnabled` is
+  accepted, but only bytecode patches run today. The `ResourceContext` path is
+  ready for an Apktool-backed decoder.
+- **Patched YouTube needs GmsCore.** Because the APK is re-signed, Google account
+  sign-in requires a microG/GmsCore build installed alongside it.
+- **Signing capability:** patched APKs are now signed with v1 + v2 + v3 using the
+  same key for every run, so re-patched builds install as in-place updates.
+
+
 
