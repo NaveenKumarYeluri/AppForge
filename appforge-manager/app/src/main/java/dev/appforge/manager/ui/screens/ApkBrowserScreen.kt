@@ -4,6 +4,7 @@ import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,9 @@ fun ApkBrowserScreen(
     var progress by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    // System back returns to the dashboard instead of closing the app.
+    BackHandler(enabled = true) { onCancel() }
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
