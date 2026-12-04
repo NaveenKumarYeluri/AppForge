@@ -43,6 +43,14 @@ jobs:
           mkdir -p signing
           echo "$APPFORGE_KEYSTORE_BASE64" | base64 -d > signing/appforge-release.keystore
 
+      - name: Verify keystore password
+        env:
+          CI_STORE_PASSWORD: ${{ secrets.APPFORGE_STORE_PASSWORD }}
+          CI_KEY_ALIAS: ${{ secrets.APPFORGE_KEY_ALIAS }}
+        run: |
+          keytool -list -keystore signing/appforge-release.keystore \
+            -storepass "$CI_STORE_PASSWORD" -alias "$CI_KEY_ALIAS"
+
       - name: Build Manager signed release APK
         env:
           CI_KEYSTORE_FILE: ${{ github.workspace }}/signing/appforge-release.keystore

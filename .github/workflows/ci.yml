@@ -80,6 +80,14 @@ jobs:
           mkdir -p signing
           echo "$APPFORGE_KEYSTORE_BASE64" | base64 -d > signing/appforge-release.keystore
 
+      - name: Verify keystore password
+        env:
+          CI_STORE_PASSWORD: ${{ secrets.APPFORGE_STORE_PASSWORD }}
+          CI_KEY_ALIAS: ${{ secrets.APPFORGE_KEY_ALIAS }}
+        run: |
+          keytool -list -keystore signing/appforge-release.keystore \
+            -storepass "$CI_STORE_PASSWORD" -alias "$CI_KEY_ALIAS"
+
       - name: Build Manager signed release APK
         env:
           CI_KEYSTORE_FILE: ${{ github.workspace }}/signing/appforge-release.keystore
@@ -90,12 +98,15 @@ jobs:
         working-directory: appforge-manager
 
       - name: Verify APK signature
-        env:
-          CI_KEY_ALIAS: ${{ secrets.APPFORGE_KEY_ALIAS }}
         run: |
           APK=$(ls appforge-manager/app/build/outputs/apk/release/*.apk)
-          unzip -p "$APK" META-INF/*.RSA 2>/dev/null | head -c 16 > /dev/null && \
-            echo "APK signature block present" || echo "WARNING: no v1 signature"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK"
+          else
+            echo "apksigner not found in SDK; showing archive signature entries:"
+            unzip -l "$APK" | grep -i 'META-INF' || true
+          fi
           ls -la appforge-manager/app/build/outputs/apk/release/
 
       - name: Upload Manager signed APK

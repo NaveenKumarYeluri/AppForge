@@ -137,9 +137,13 @@ class Patcher(private val config: PatcherConfig) {
             val bytecodeContext = BytecodeContext(apkBundle.dexFiles)
 
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            // Step 3: Decode resources (if enabled)
+            // Step 3: Decode resources (only when a patch needs them)
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            val resourceContext = if (config.resourceDecodingEnabled) {
+            // Building a ResourceContext requires a decoded resource directory. Skip
+            // it entirely for bytecode-only patch sets — otherwise every run would
+            // fail on a missing directory even though no patch touches resources.
+            val needsResources = patches.any { it is ResourcePatch }
+            val resourceContext = if (config.resourceDecodingEnabled && needsResources) {
                 callback?.onStepStarted(PatchStep.DECODING_RESOURCES, "Decoding resources...")
                 ResourceContext(apkBundle.resourcesDir)
             } else {
