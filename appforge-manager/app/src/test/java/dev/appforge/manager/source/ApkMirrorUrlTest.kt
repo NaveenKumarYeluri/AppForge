@@ -52,4 +52,21 @@ class ApkMirrorUrlTest {
         assertTrue(automatic.contains("/variant-"))
         assertTrue(!automatic.contains("searchtype=apk"))
     }
+
+    @Test
+    fun `android 10 and newer get the latest stable build`() {
+        assertEquals("21.47.483", DeviceTarget.recommendedVersionFor(29))
+        assertEquals("21.47.483", DeviceTarget.recommendedVersionFor(34))
+    }
+
+    @Test
+    fun `android 9 gets the last compatible build`() {
+        assertEquals("21.23.485", DeviceTarget.recommendedVersionFor(28))
+    }
+
+    @Test
+    fun `android 8 gets the last compatible build`() {
+        assertEquals("20.26.46", DeviceTarget.recommendedVersionFor(26))
+        assertEquals("20.26.46", DeviceTarget.recommendedVersionFor(27))
+    }
 }

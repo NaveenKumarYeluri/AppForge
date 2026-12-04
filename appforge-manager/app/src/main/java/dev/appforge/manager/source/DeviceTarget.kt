@@ -31,10 +31,17 @@ object DeviceTarget {
     private const val LAST_ANDROID_8 = "20.26.46"
 
     /** Best-known target for this device. */
-    fun recommendedVersion(): String = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> LATEST_STABLE
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> LAST_ANDROID_9
-        else -> LAST_ANDROID_8
+    fun recommendedVersion(): String = recommendedVersionFor(Build.VERSION.SDK_INT)
+
+    /**
+     * Pure mapping from an API level to the best-known compatible version.
+     *
+     * Kept free of Android APIs so it can be unit tested.
+     */
+    fun recommendedVersionFor(apiLevel: Int): String = when {
+        apiLevel >= 29 -> LATEST_STABLE      // Android 10+
+        apiLevel >= 28 -> LAST_ANDROID_9     // Android 9
+        else -> LAST_ANDROID_8               // Android 8
     }
 
     /** Human-readable device summary for the UI. */
