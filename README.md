@@ -58,6 +58,10 @@ The latest signed APK is published at
 **[Releases → latest](https://github.com/NaveenKumarYeluri/AppForge/releases/latest)**
 (`appforge-manager.apk`), together with the engine JARs.
 
+Installed builds also check this feed on launch: when a newer release exists the
+dashboard shows a one-tap **Download & Install** button (the APK is fetched from
+this repository and installed through the system package installer).
+
 ### Release (runs on tags like `v1.0.0`)
 Publishes a GitHub Release containing the signed APK and engine JARs:
 
