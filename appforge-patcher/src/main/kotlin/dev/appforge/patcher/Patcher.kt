@@ -123,6 +123,9 @@ class Patcher(private val config: PatcherConfig) {
         var apkBundle: ApkBundle? = null
 
         try {
+            // Resolve dependencies and execution order before touching the APK.
+            val orderedPatches = PatchPlanner.plan(patches)
+
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             // Step 1: Extract the APK
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -142,7 +145,7 @@ class Patcher(private val config: PatcherConfig) {
             // Building a ResourceContext requires a decoded resource directory. Skip
             // it entirely for bytecode-only patch sets — otherwise every run would
             // fail on a missing directory even though no patch touches resources.
-            val needsResources = patches.any { it is ResourcePatch }
+            val needsResources = orderedPatches.any { it is ResourcePatch }
             val resourceContext: ResourceContext? = if (config.resourceDecodingEnabled && needsResources) {
                 val decoder = config.resourceDecoder ?: throw PatchException(
                     "This patch set contains a resource patch, but no ResourceDecoder is " +
@@ -163,9 +166,9 @@ class Patcher(private val config: PatcherConfig) {
             val appliedPatches = mutableListOf<String>()
             val failedPatches = mutableListOf<PatchFailure>()
 
-            patches.forEachIndexed { index, patch ->
+            orderedPatches.forEachIndexed { index, patch ->
                 val patchName = getPatchName(patch)
-                callback?.onPatchStarted(patchName, index + 1, patches.size)
+                callback?.onPatchStarted(patchName, index + 1, orderedPatches.size)
 
                 try {
                     // Inject the appropriate context based on patch type
