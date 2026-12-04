@@ -34,10 +34,12 @@ import dev.appforge.patcher.apk.ApkSigner
 import dev.appforge.patcher.apk.ApkAligner
 import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
+import dev.appforge.patcher.patch.ManifestPatch
 import dev.appforge.patcher.patch.Patch
 import dev.appforge.patcher.patch.PatchException
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patcher.patch.ResourcePatch
+import dev.appforge.patcher.resource.ManifestContext
 import dev.appforge.patcher.resource.ResourceContext
 import java.io.File
 import kotlin.time.Duration
@@ -169,6 +171,13 @@ class Patcher(private val config: PatcherConfig) {
             val appliedPatches = mutableListOf<String>()
             val failedPatches = mutableListOf<PatchFailure>()
 
+            // Manifest patches edit the compiled binary XML in place (on-device).
+            val manifestContext: ManifestContext? = if (orderedPatches.any { it is ManifestPatch }) {
+                ManifestContext(File(apkBundle.extractedDir, "AndroidManifest.xml"))
+            } else {
+                null
+            }
+
             orderedPatches.forEachIndexed { index, patch ->
                 val patchName = getPatchName(patch)
                 callback?.onPatchStarted(patchName, index + 1, orderedPatches.size)
@@ -187,6 +196,12 @@ class Patcher(private val config: PatcherConfig) {
                                 )
                             }
                             patch.context = resourceContext
+                        }
+                        is ManifestPatch -> {
+                            patch.context = manifestContext ?: throw PatchException(
+                                "Manifest patch '$patchName' requires AndroidManifest.xml, " +
+                                "but none was found in the APK."
+                            )
                         }
                     }
 

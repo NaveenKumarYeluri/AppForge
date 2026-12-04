@@ -131,11 +131,13 @@ Output: `appforge-manager/app/build/outputs/apk/release/app-release.apk`
   as a bitmask, `stringsAny` accepts renamed constants, NOPs are ignored in opcode
   patterns, and each target can declare fallback fingerprints. If nothing matches,
   the patch **fails with a descriptive error** instead of silently applying nothing.
-- **Resource patching works on-device for file-level changes.** The patcher hands
-  resource patches a `ResourceContext` over the extracted APK, so they can
-  add/replace/delete assets, drawables and raw files with no toolchain. Editing
-  decoded XML or `resources.arsc` (e.g. arsc string values) still requires
-  Apktool + `aapt2`, which is why that remains an optional desktop module.
+- **Resource patching works on-device for file-level changes and manifest edits.**
+  Resource patches get a `ResourceContext` over the extracted APK (add/replace/
+  delete assets, drawables, raw files), and `ManifestPatch` rewrites attributes in
+  the compiled `AndroidManifest.xml` in place (e.g. `debuggable`, `allowBackup`,
+  version fields) via a pure-Kotlin binary-XML editor. Changing `resources.arsc`
+  string values or decoded XML still needs Apktool + `aapt2` (optional desktop
+  module).
 - **Patched YouTube needs GmsCore.** Because the APK is re-signed, Google account
   sign-in requires a microG/GmsCore build installed alongside it.
 - **Signing capability:** patched APKs are now signed with v1 + v2 + v3 using the
