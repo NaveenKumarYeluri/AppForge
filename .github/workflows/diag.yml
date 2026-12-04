@@ -22,15 +22,51 @@ jobs:
         run: |
           mkdir -p signing
           printf '%s' "$KS_B64" | base64 -d > signing/ks.p12
-          echo "decoded keystore size: $(stat -c%s signing/ks.p12)"
+          echo "java: $(java -version 2>&1 | head -1)"
           echo "keystore sha256: $(sha256sum signing/ks.p12 | cut -d' ' -f1)"
           echo "password sha256: $(printf '%s' "$STORE_PASS" | sha256sum | cut -d' ' -f1)"
-          echo "password length: ${#STORE_PASS}"
-          echo "alias: $ALIAS"
-          echo "--- keytool default ---"
-          keytool -list -keystore signing/ks.p12 -storepass "$STORE_PASS" -alias "$ALIAS" || true
-          echo "--- openssl info ---"
-          openssl pkcs12 -in signing/ks.p12 -passin "pass:$STORE_PASS" -nokeys -info 2>&1 | head -20 || true
-          echo "--- convert to legacy (sha1/3des) then keytool ---"
-          openssl pkcs12 -in signing/ks.p12 -passin "pass:$STORE_PASS" -nodes -out signing/all.pem 2>/dev/null || true
-          ls -la signing/
+          echo "--- keytool -storetype PKCS12 -v ---"
+          keytool -list -v -storetype PKCS12 -keystore signing/ks.p12 -storepass "$STORE_PASS" -alias "$ALIAS" || true
+          echo "--- java direct load (unwrapped causes) ---"
+          cat > T.java <<'JAVA'
+          import java.io.*; import java.security.*;
+          public class T {
+            public static void main(String[] a) {
+              try {
+                KeyStore ks = KeyStore.getInstance("PKCS12");
+                try (FileInputStream in = new FileInputStream("signing/ks.p12")) {
+                  ks.load(in, System.getenv("STORE_PASS").toCharArray());
+                }
+                System.out.println("LOADED OK size=" + ks.size());
+                System.out.println("aliases=" + java.util.Collections.list(ks.aliases()));
+              } catch (Throwable t) {
+                System.out.println("FAILED: " + t);
+                Throwable c = t.getCause();
+                while (c != null) { System.out.println("CAUSE: " + c); c = c.getCause(); }
+                t.printStackTrace(System.out);
+              }
+            }
+          }
+          JAVA
+          javac T.java && java T || true
+          echo "--- java direct load with key pass (recover key) ---"
+          cat > K.java <<'JAVA'
+          import java.io.*; import java.security.*;
+          public class K {
+            public static void main(String[] a) {
+              try {
+                KeyStore ks = KeyStore.getInstance("PKCS12");
+                try (FileInputStream in = new FileInputStream("signing/ks.p12")) {
+                  ks.load(in, System.getenv("STORE_PASS").toCharArray());
+                }
+                for (String al : java.util.Collections.list(ks.aliases())) {
+                  try {
+                    Key k = ks.getKey(al, System.getenv("KEY_PASS").toCharArray());
+                    System.out.println("KEY OK alias=" + al + " type=" + k.getAlgorithm());
+                  } catch (Throwable t) { System.out.println("KEY FAIL alias=" + al + " -> " + t); }
+                }
+              } catch (Throwable t) { System.out.println("LOAD FAILED: " + t); }
+            }
+          }
+          JAVA
+          javac K.java && java K || true
