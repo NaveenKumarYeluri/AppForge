@@ -89,6 +89,11 @@ android {
         kotlinCompilerExtensionVersion = "1.5.8"
     }
 
+    testOptions {
+        // Let JVM unit tests read android.os.Build/Log stubs without Robolectric.
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -138,5 +143,9 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // JVM unit tests for pure logic (URL building, version selection)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation(kotlin("test"))
 }
 

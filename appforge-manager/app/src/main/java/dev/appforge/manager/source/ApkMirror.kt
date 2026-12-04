@@ -1,14 +1,19 @@
 package dev.appforge.manager.source
 
-import android.net.Uri
+import java.net.URLEncoder
 
 /**
  * Builds APKMirror URLs the same way ReVanced Manager's APKMirror downloader
- * does: a release search scoped to the package (and optionally a version).
+ * does.
  *
- * Using a search URL means the user lands on the exact listing instead of
- * hunting through the site, and the `bundles[]=apk_files` filter keeps split
- * "APK" variants visible alongside bundles.
+ * Two entry points:
+ * - [variantUrl] — the listing filtered by minimum Android API level. This is
+ *   what older devices use so they only see builds that can actually install.
+ * - [searchUrl] — a release search for the package (and optionally a version),
+ *   used when the user explicitly overrides the target version.
+ *
+ * The implementation is deliberately free of Android APIs so it can be unit
+ * tested on the JVM.
  */
 object ApkMirror {
 
@@ -17,14 +22,12 @@ object ApkMirror {
     private const val HOST = "www.apkmirror.com"
 
     /**
-     * APKMirror's "variant" listing for a minimum API level, e.g. Android 9 (28).
+     * APKMirror's "variant" listing for a minimum API level.
      *
-     * This page shows only builds that can run on that API level, newest first —
-     * which is exactly what an older device should see, without us having to know
-     * the last compatible version number in advance.
+     * The page shows only builds whose minimum Android version is at most the
+     * device's, newest first. Tiers are collapsed to the ones APKMirror publishes.
      */
     fun variantUrl(apiLevel: Int): String {
-        // Collapse to the tiers APKMirror actually has listings for.
         val tier = when {
             apiLevel >= 29 -> 29 // Android 10+
             apiLevel >= 28 -> 28 // Android 9
@@ -35,23 +38,16 @@ object ApkMirror {
     }
 
     /**
-     * @param packageName Android package to search for.
-     * @param version Suggested version to append, or `null` for all releases.
+     * Release search for [packageName], optionally narrowed to [version].
      */
     fun searchUrl(
         packageName: String = YOUTUBE_PACKAGE,
         version: String? = null
     ): String {
         val query = if (version.isNullOrBlank()) packageName else "$packageName $version"
+        val encoded = URLEncoder.encode(query, "UTF-8")
 
-        return Uri.Builder()
-            .scheme("https")
-            .authority(HOST)
-            .appendQueryParameter("post_type", "app_release")
-            .appendQueryParameter("searchtype", "apk")
-            .appendQueryParameter("s", query)
-            .appendQueryParameter("bundles[]", "apk_files")
-            .build()
-            .toString()
+        return "https://$HOST/?post_type=app_release&searchtype=apk&s=$encoded" +
+            "&bundles%5B%5D=apk_files"
     }
 }

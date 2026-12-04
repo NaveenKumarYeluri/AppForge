@@ -78,6 +78,10 @@ jobs:
           gradle jar publishToMavenLocal
         working-directory: appforge-patcher
 
+      - name: Test Manager URL logic
+        run: gradle testReleaseUnitTest
+        working-directory: appforge-manager
+
       - name: Decode signing keystore from secret
         env:
           APPFORGE_KEYSTORE_BASE64: ${{ secrets.APPFORGE_KEYSTORE_BASE64 }}
