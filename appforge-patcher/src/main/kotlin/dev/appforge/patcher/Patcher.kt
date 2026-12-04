@@ -143,8 +143,14 @@ class Patcher(private val config: PatcherConfig) {
             // it entirely for bytecode-only patch sets — otherwise every run would
             // fail on a missing directory even though no patch touches resources.
             val needsResources = patches.any { it is ResourcePatch }
-            val resourceContext = if (config.resourceDecodingEnabled && needsResources) {
+            val resourceContext: ResourceContext? = if (config.resourceDecodingEnabled && needsResources) {
+                val decoder = config.resourceDecoder ?: throw PatchException(
+                    "This patch set contains a resource patch, but no ResourceDecoder is " +
+                        "configured. Resource re-encoding requires Apktool + aapt2 and is " +
+                        "available on desktop builds only."
+                )
                 callback?.onStepStarted(PatchStep.DECODING_RESOURCES, "Decoding resources...")
+                decoder.decode(apkBundle.apkFile, apkBundle.resourcesDir)
                 ResourceContext(apkBundle.resourcesDir)
             } else {
                 null
@@ -199,6 +205,16 @@ class Patcher(private val config: PatcherConfig) {
                     error = PatchException("All ${failedPatches.size} patches failed."),
                     failedAtPatch = failedPatches.firstOrNull()?.patchName
                 )
+            }
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 4b: Re-encode patched resources and merge them back
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            if (resourceContext != null) {
+                callback?.onStepStarted(PatchStep.REBUILDING, "Repacking resources...")
+                val rebuiltApk = File(config.tempDir, "rebuilt-resources.apk")
+                config.resourceDecoder!!.encode(apkBundle.resourcesDir, rebuiltApk)
+                apkBundle.mergeEntriesFrom(rebuiltApk)
             }
 
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

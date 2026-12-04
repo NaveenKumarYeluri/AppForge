@@ -23,8 +23,9 @@ dependencies {
     implementation(libs.smali.core)
 
     // ── Resource decoding ─────────────────────────────────────
-    // apktool-lib: decode/encode AndroidManifest.xml, layouts, etc.
-    implementation(libs.apktool.lib)
+    // Apktool is only needed by the desktop `appforge-resources` module, so the
+    // core engine intentionally does not pull it in (it would drag aapt2 and
+    // Java AWT into the Android app).
 
     // ── APK signing ──────────────────────────────────────────
     // BouncyCastle: generate keystores

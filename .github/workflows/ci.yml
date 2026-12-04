@@ -36,6 +36,10 @@ jobs:
         run: gradle test jar publishToMavenLocal
         working-directory: appforge-patches
 
+      - name: Build appforge-resources (Apktool decoder)
+        run: gradle jar
+        working-directory: appforge-resources
+
       - name: Upload engine JARs
         uses: actions/upload-artifact@v4
         with:
@@ -43,6 +47,7 @@ jobs:
           path: |
             appforge-patcher/build/libs/*.jar
             appforge-patches/build/libs/*.jar
+            appforge-resources/build/libs/*.jar
 
   # ── Manager: Android APK ────────────────────────────────────
   manager-apk:

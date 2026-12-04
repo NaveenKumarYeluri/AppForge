@@ -64,7 +64,17 @@ data class PatcherConfig(
     val keystorePath: File? = null,
 
     /** Password that unlocks [keystorePath] (or the auto-generated keystore). */
-    val keystorePassword: String = "appforge"
+    val keystorePassword: String = "appforge",
+
+    /**
+     * Optional resource decoder used by [ResourcePatch][dev.appforge.patcher.patch.ResourcePatch]es.
+     *
+     * Resource patching requires a decoder capable of re-encoding compiled
+     * resources (the bundled `ApktoolResourceDecoder` uses Apktool + `aapt2` and
+     * is desktop-only). When this is `null` and a resource patch is selected, the
+     * patcher fails fast with a descriptive error instead of silently skipping it.
+     */
+    val resourceDecoder: dev.appforge.patcher.resource.ResourceDecoder? = null
 ) {
     init {
         // Fail fast with a clear message if the input APK doesn't exist.

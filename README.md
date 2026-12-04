@@ -7,9 +7,10 @@ AppForge is an independent personal Android app patching platform inspired by Re
 The ecosystem consists of three decoupled repositories:
 
 ```
-personal-image-editing-tool/
+appforge/
 ├── appforge-patcher/     # Core Kotlin bytecode & DEX manipulation engine
 ├── appforge-patches/     # Official patch definitions (Hide Ads, Background Play, etc.)
+├── appforge-resources/   # Optional desktop-only Apktool resource decoder
 └── appforge-manager/     # Native Android Manager app (Jetpack Compose + Material 3)
 ```
 
@@ -126,9 +127,11 @@ Output: `appforge-manager/app/build/outputs/apk/release/app-release.apk`
   every release, so a fingerprint may stop matching on a new version. This is the
   same maintenance burden real ReVanced patches carry; expect to update the
   fingerprints in `appforge-patches` as versions change.
-- **Resource decoding is not implemented yet.** `resourceDecodingEnabled` is
-  accepted, but only bytecode patches run today. The `ResourceContext` path is
-  ready for an Apktool-backed decoder.
+- **Resource patching is desktop-only.** `ResourceContext` and the
+  `ResourceDecoder` SPI are implemented, and `appforge-resources` wires them to
+  Apktool. Re-encoding calls `aapt2`, which cannot run inside an Android app, so
+  the Manager builds bytecode-only patch sets. Selecting a resource patch without
+  a decoder fails fast with a descriptive error.
 - **Patched YouTube needs GmsCore.** Because the APK is re-signed, Google account
   sign-in requires a microG/GmsCore build installed alongside it.
 - **Signing capability:** patched APKs are now signed with v1 + v2 + v3 using the

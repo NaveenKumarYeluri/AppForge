@@ -206,6 +206,45 @@ class ApkBundle(
     }
 
     /**
+     * Merges entries from a rebuilt APK (typically the output of a resource
+     * decoder's `encode`) into [extractedDir].
+     *
+     * Stale compiled resource outputs are removed first so renames and deletions
+     * are reflected. DEX files and `META-INF/` are skipped: the DEX files are
+     * owned by [dev.appforge.patcher.bytecode.BytecodeContext] and signatures are
+     * regenerated later by the signer.
+     *
+     * @param sourceApk The APK whose entries should be merged in.
+     */
+    fun mergeEntriesFrom(sourceApk: File) {
+        // Drop stale outputs so the merged tree matches the rebuilt APK.
+        File(extractedDir, "res").deleteRecursively()
+        File(extractedDir, "resources.arsc").delete()
+        File(extractedDir, "AndroidManifest.xml").delete()
+
+        ZipFile(sourceApk).use { zip ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (entry.name.endsWith(".dex")) continue
+                if (entry.name.startsWith("META-INF/")) continue
+
+                val outputFile = File(extractedDir, entry.name)
+                if (entry.isDirectory) {
+                    outputFile.mkdirs()
+                    continue
+                }
+                outputFile.parentFile?.mkdirs()
+                zip.getInputStream(entry).use { input ->
+                    FileOutputStream(outputFile).use { output ->
+                        input.copyTo(output, bufferSize = DEFAULT_BUFFER_SIZE)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Cleans up the working directory by deleting all extracted files.
      *
      * Call this when you're done working with the APK to free disk space.
