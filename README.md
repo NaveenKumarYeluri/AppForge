@@ -114,13 +114,28 @@ cd ../appforge-manager && gradle assembleRelease
 
 Output: `appforge-manager/app/build/outputs/apk/release/app-release.apk`
 
-### Using the App on Your Phone:
-1. Download a compatible stock YouTube APK (e.g. from APKMirror) onto your phone.
-2. Open **AppForge Manager**.
-3. Tap **Select YouTube APK to Patch**.
-4. Choose the patches you wish to enable (Hide Ads, Background Play, Download Button, AMOLED Black).
-5. Tap **Start Patching** and wait for the engine to complete.
-6. Tap **Install Patched App**!
+### Using the App on Your Phone
+
+The dashboard offers three ways to obtain the YouTube APK:
+
+1. **Select APK from storage** — pick a file you already have.
+2. **Download from APKMirror** — opens an in-app browser on the suggested version's
+   listing. Split bundles (`.apkm`) are merged into a single APK automatically
+   (same approach as ReVanced Manager), so no extra tooling is needed.
+3. **Download from URL** — paste a direct link to an `.apk`/`.apkm`.
+
+The dashboard shows the **recommended YouTube version** — the version most patches
+declare compatibility with — because the newest release often breaks patches.
+
+Then choose patches → **Start** → **Install**. GmsCore is required for Google
+account sign-in (the patched app is re-signed).
+
+### Themes
+
+Pick an accent (Ember, Cyan, Violet, Forest, Rose, Ocean) plus dark/light mode in the
+dashboard. On **Android 12+** you can also enable **Material You** wallpaper colours;
+the option is hidden on older versions because the dynamic-colour API does not exist
+there (calling it would crash).
 
 ---
 

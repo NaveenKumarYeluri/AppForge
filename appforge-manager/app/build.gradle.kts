@@ -133,6 +133,8 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78")
     // apksig: v1/v2/v3 APK signing (used by the patcher when re-signing outputs)
     implementation("com.android.tools.build:apksig:8.2.2")
+    // ARSCLib: merge split APKs (.apkm/.xapk) into a single APK on-device
+    implementation("io.github.reandroid:ARSCLib:1.3.8")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

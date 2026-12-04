@@ -3,7 +3,11 @@ package dev.appforge.manager.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,16 +17,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,28 +47,46 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.appforge.manager.source.ApkSourceRepository
 import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.manager.update.UpdateInfo
+import dev.appforge.manager.ui.theme.AccentPalette
 import dev.appforge.manager.util.ApkInstaller
+import dev.appforge.patches.youtube.YouTubePatches
 import kotlinx.coroutines.launch
 
 @Composable
 fun DashboardScreen(
-    onApkSelected: (Uri) -> Unit
+    onApkSelected: (Uri) -> Unit,
+    onBrowseApkMirror: (String?) -> Unit,
+    accent: AccentPalette,
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+    supportsDynamicColor: Boolean,
+    onAccentChange: (AccentPalette) -> Unit,
+    onDarkChange: (Boolean) -> Unit,
+    onDynamicChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // In-app update state: checked once on first composition.
-    var update by remember { mutableStateOf<UpdateInfo?>(null) }
-    var downloading by remember { mutableStateOf(false) }
+    val recommendedVersion = remember { YouTubePatches.recommendedVersion() }
 
-    LaunchedEffect(Unit) {
-        update = UpdateChecker.check(context)
-    }
+    // In-app updates
+    var update by remember { mutableStateOf<UpdateInfo?>(null) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { update = UpdateChecker.check(context) }
+
+    // Direct-URL download dialog
+    var showUrlDialog by remember { mutableStateOf(false) }
+    var urlText by remember { mutableStateOf("") }
+    var urlError by remember { mutableStateOf<String?>(null) }
+    var urlDownloading by remember { mutableStateOf(false) }
+    var urlProgress by remember { mutableStateOf<Int?>(null) }
 
     val apkFilePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -64,25 +97,23 @@ fun DashboardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(16.dp))
-
         Text(
             text = "AppForge",
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
-
         Text(
             text = "Personal Mobile Patcher Engine",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
         )
 
-        // Update banner (only shown when a newer release exists)
+        // ── App update banner ────────────────────────────────────────
         update?.let { info ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -104,32 +135,91 @@ fun DashboardScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
                         onClick = {
-                            if (downloading) return@Button
-                            downloading = true
+                            if (downloadingUpdate) return@Button
+                            downloadingUpdate = true
                             scope.launch {
                                 val file = UpdateChecker.download(context, info)
-                                downloading = false
+                                downloadingUpdate = false
                                 if (file != null) {
                                     runCatching { ApkInstaller.installApk(context, file) }
                                 }
                             }
                         },
-                        enabled = !downloading
+                        enabled = !downloadingUpdate
                     ) {
-                        Text(if (downloading) "Downloading…" else "Download & Install")
+                        Text(if (downloadingUpdate) "Downloading…" else "Download & Install")
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Target application card (YouTube)
+        // ── Theme ────────────────────────────────────────────────────
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Theme",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Material You is only offered on Android 12+ (API 31); on older
+                // devices the option is hidden entirely instead of crashing.
+                if (supportsDynamicColor) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Material You", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "Wallpaper colours (Android 12+)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            )
+                        }
+                        Switch(checked = dynamicColor, onCheckedChange = onDynamicChange)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                if (!dynamicColor) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccentPalette.entries.forEach { palette ->
+                            val selected = palette == accent
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.primary)
+                                    .border(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onAccentChange(palette) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Dark mode",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = darkTheme, onCheckedChange = onDarkChange)
+                }
+            }
+        }
+
+        // ── APK source ───────────────────────────────────────────────
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -147,20 +237,28 @@ fun DashboardScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "com.google.android.youtube",
+                            text = YouTubePatches.PACKAGE_NAME,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Patches available: Hide Ads, Background Play, Download Button, AMOLED Theme",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                recommendedVersion?.let { version ->
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Recommended version: $version",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Newer releases often break patches — use this build.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
                     onClick = { apkFilePicker.launch("application/vnd.android.package-archive") },
@@ -171,13 +269,34 @@ fun DashboardScreen(
                 ) {
                     Icon(Icons.Default.FileOpen, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Select YouTube APK to Patch")
+                    Text("Select APK from storage")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { onBrowseApkMirror(recommendedVersion) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.CloudDownload, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Download from APKMirror")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = { showUrlDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Link, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Download from URL")
                 }
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
-
+        // ── Instructions ─────────────────────────────────────────────
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
@@ -186,20 +305,106 @@ fun DashboardScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Instructions for YouTube:",
+                    text = "How it works",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "1. Download a compatible YouTube APK from APKMirror.\n" +
-                           "2. Tap 'Select YouTube APK to Patch' above.\n" +
-                           "3. Toggle your preferred patches and tap Start.\n" +
-                           "4. Install GmsCore for non-root Google account login.",
+                    text = "1. Pick a YouTube APK — your own file, an APKMirror download " +
+                        "(bundles are merged automatically), or a direct link.\n" +
+                        "2. Choose the patches you want and tap Start.\n" +
+                        "3. Install the patched app; GmsCore is required for Google sign-in.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                 )
             }
         }
+    }
+
+    // ── Direct URL dialog ────────────────────────────────────────────
+    if (showUrlDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!urlDownloading) {
+                    showUrlDialog = false
+                    urlError = null
+                }
+            },
+            title = {
+                Text(if (urlDownloading) "Preparing APK…" else "Download from URL")
+            },
+            text = {
+                Column {
+                    if (urlDownloading) {
+                        val value = urlProgress
+                        if (value != null) {
+                            LinearProgressIndicator(
+                                progress = { value / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = value?.let { "$it%" } ?: "Downloading…",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = urlText,
+                            onValueChange = {
+                                urlText = it
+                                urlError = null
+                            },
+                            label = { Text("Direct APK or .apkm link") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        urlError?.let { message ->
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = message,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (!urlDownloading) {
+                    TextButton(
+                        onClick = {
+                            val url = urlText.trim()
+                            if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                                urlError = "Enter a direct http(s) link"
+                                return@TextButton
+                            }
+                            urlDownloading = true
+                            urlError = null
+                            scope.launch {
+                                try {
+                                    val uri = ApkSourceRepository.fetch(context, url) { urlProgress = it }
+                                    showUrlDialog = false
+                                    urlText = ""
+                                    onApkSelected(uri)
+                                } catch (e: Exception) {
+                                    urlError = e.message ?: "Download failed"
+                                } finally {
+                                    urlDownloading = false
+                                    urlProgress = null
+                                }
+                            }
+                        }
+                    ) { Text("Download") }
+                }
+            },
+            dismissButton = {
+                if (!urlDownloading) {
+                    TextButton(onClick = { showUrlDialog = false }) { Text("Cancel") }
+                }
+            }
+        )
     }
 }

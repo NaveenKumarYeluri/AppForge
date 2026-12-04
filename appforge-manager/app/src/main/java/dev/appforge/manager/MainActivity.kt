@@ -16,9 +16,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.appforge.manager.service.PatcherExecutionEngine
+import dev.appforge.manager.ui.screens.ApkBrowserScreen
 import dev.appforge.manager.ui.screens.DashboardScreen
 import dev.appforge.manager.ui.screens.PatchExecutionScreen
 import dev.appforge.manager.ui.screens.PatchSelectScreen
+import dev.appforge.manager.ui.theme.AccentPalette
 import dev.appforge.manager.ui.theme.AppForgeTheme
 import dev.appforge.manager.ui.theme.ThemePreferences
 import dev.appforge.patcher.patch.Patch
@@ -28,6 +30,7 @@ sealed class Screen {
     object Dashboard : Screen()
     data class PatchSelect(val apkUri: Uri) : Screen()
     data class PatchExecution(val apkUri: Uri, val patches: List<Patch>) : Screen()
+    data class ApkBrowser(val version: String?) : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -39,11 +42,12 @@ class MainActivity : ComponentActivity() {
         patcherEngine = PatcherExecutionEngine(this)
 
         setContent {
-            // Theme choices are read once per process start; the picker UI (added
-            // with the manager redesign) updates these through ThemePreferences.
-            val accent = remember { ThemePreferences.accent(this) }
-            val darkTheme = remember { ThemePreferences.isDark(this) }
-            val dynamicColor = remember { ThemePreferences.isDynamic(this) }
+            val activity = this
+
+            var accent by remember { mutableStateOf(ThemePreferences.accent(activity)) }
+            var darkTheme by remember { mutableStateOf(ThemePreferences.isDark(activity)) }
+            var dynamicColor by remember { mutableStateOf(ThemePreferences.isDynamic(activity)) }
+            val supportsDynamicColor = ThemePreferences.supportsDynamic()
 
             AppForgeTheme(
                 accent = accent,
@@ -55,8 +59,24 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     AppNavigation(
-                        context = this,
-                        engine = patcherEngine
+                        context = activity,
+                        engine = patcherEngine,
+                        accent = accent,
+                        darkTheme = darkTheme,
+                        dynamicColor = dynamicColor,
+                        supportsDynamicColor = supportsDynamicColor,
+                        onAccentChange = { palette ->
+                            accent = palette
+                            ThemePreferences.setAccent(activity, palette)
+                        },
+                        onDarkChange = { dark ->
+                            darkTheme = dark
+                            ThemePreferences.setDark(activity, dark)
+                        },
+                        onDynamicChange = { enabled ->
+                            dynamicColor = enabled
+                            ThemePreferences.setDynamic(activity, enabled)
+                        }
                     )
                 }
             }
@@ -67,7 +87,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNavigation(
     context: android.content.Context,
-    engine: PatcherExecutionEngine
+    engine: PatcherExecutionEngine,
+    accent: AccentPalette,
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+    supportsDynamicColor: Boolean,
+    onAccentChange: (AccentPalette) -> Unit,
+    onDarkChange: (Boolean) -> Unit,
+    onDynamicChange: (Boolean) -> Unit
 ) {
     var currentScreen by remember { mutableStateOf<Screen>(Screen.Dashboard) }
     val coroutineScope = rememberCoroutineScope()
@@ -78,7 +105,25 @@ fun AppNavigation(
             DashboardScreen(
                 onApkSelected = { uri ->
                     currentScreen = Screen.PatchSelect(uri)
-                }
+                },
+                onBrowseApkMirror = { version ->
+                    currentScreen = Screen.ApkBrowser(version)
+                },
+                accent = accent,
+                darkTheme = darkTheme,
+                dynamicColor = dynamicColor,
+                supportsDynamicColor = supportsDynamicColor,
+                onAccentChange = onAccentChange,
+                onDarkChange = onDarkChange,
+                onDynamicChange = onDynamicChange
+            )
+        }
+
+        is Screen.ApkBrowser -> {
+            ApkBrowserScreen(
+                version = screen.version,
+                onCancel = { currentScreen = Screen.Dashboard },
+                onFileReady = { uri -> currentScreen = Screen.PatchSelect(uri) }
             )
         }
 
@@ -108,4 +153,3 @@ fun AppNavigation(
         }
     }
 }
-

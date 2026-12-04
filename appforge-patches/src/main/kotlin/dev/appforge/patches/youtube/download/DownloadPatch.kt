@@ -4,6 +4,7 @@ import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchMetadata
+import dev.appforge.patches.youtube.YouTubePatches
 
 /**
  * # Download Button Patch
@@ -16,7 +17,7 @@ import dev.appforge.patcher.patch.PatchMetadata
     description = "Enables the download button in the video controls and action bar for offline saving.",
     compatiblePackages = [
         CompatiblePackage(
-            packageName = "com.google.android.youtube"
+            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.TARGET_VERSION]
         )
     ],
     enabled = true

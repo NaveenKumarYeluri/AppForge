@@ -10,18 +10,26 @@ import dev.appforge.patches.youtube.theme.CustomThemePatch
 /**
  * Registry of all available YouTube patches in AppForge.
  *
- * This provides an easy bundle entry point for the AppForge Manager Android application.
+ * Besides listing patches this exposes a **suggested version**: the version that
+ * the most patches declare compatibility with. Latest YouTube releases routinely
+ * break patches, so the Manager pins and advertises this version instead of
+ * letting users waste time on the newest build.
  */
 object YouTubePatches {
 
-    /**
-     * Target package name for YouTube.
-     */
+    /** Target package name for YouTube. */
     const val PACKAGE_NAME = "com.google.android.youtube"
 
     /**
-     * List of all patch classes for YouTube.
+     * Suggested YouTube version for patching.
+     *
+     * Update this when tuning fingerprints for a new release; every patch
+     * declares it via `CompatiblePackage.versions`, and the Manager surfaces the
+     * most common value as the recommended download.
      */
+    const val TARGET_VERSION = "19.16.39"
+
+    /** List of all patch classes for YouTube. */
     val allPatches: List<Class<out Patch>> = listOf(
         HideAdsPatch::class.java,
         BackgroundPlayPatch::class.java,
@@ -29,9 +37,7 @@ object YouTubePatches {
         CustomThemePatch::class.java
     )
 
-    /**
-     * Factory function to instantiate fresh patch objects.
-     */
+    /** Factory function to instantiate fresh patch objects. */
     fun createDefaultPatches(): List<Patch> = listOf(
         HideAdsPatch(),
         BackgroundPlayPatch(),
@@ -39,43 +45,76 @@ object YouTubePatches {
         CustomThemePatch()
     )
 
-    /**
-     * Information helper for UI display in the Manager app.
-     */
+    /** Information helper for UI display in the Manager app. */
     data class PatchDescription(
         val name: String,
         val description: String,
         val defaultEnabled: Boolean,
+        /** Versions this patch declares compatibility with (empty = any). */
+        val supportedVersions: List<String>,
         val patchFactory: () -> Patch
     )
 
-    fun getPatchDescriptions(): List<PatchDescription> {
-        return listOf(
-            PatchDescription(
-                name = "Hide Ads",
-                description = "Blocks video stream ads and promotional banner cards.",
-                defaultEnabled = true,
-                patchFactory = { HideAdsPatch() }
-            ),
-            PatchDescription(
-                name = "Background Playback",
-                description = "Allows playback to continue when app is minimized or screen is locked.",
-                defaultEnabled = true,
-                patchFactory = { BackgroundPlayPatch() }
-            ),
-            PatchDescription(
-                name = "Download Button",
-                description = "Shows the download/offline button in the player action bar.",
-                defaultEnabled = true,
-                patchFactory = { DownloadPatch() }
-            ),
-            PatchDescription(
-                name = "Custom Theme (AMOLED Black)",
-                description = "Forces pure black background for high contrast and OLED power saving.",
-                defaultEnabled = false,
-                patchFactory = { CustomThemePatch() }
-            )
+    fun getPatchDescriptions(): List<PatchDescription> = listOf(
+        describe(
+            name = "Hide Ads",
+            description = "Blocks video stream ads and promotional banner cards.",
+            defaultEnabled = true,
+            factory = { HideAdsPatch() }
+        ),
+        describe(
+            name = "Background Playback",
+            description = "Allows playback to continue when app is minimized or screen is locked.",
+            defaultEnabled = true,
+            factory = { BackgroundPlayPatch() }
+        ),
+        describe(
+            name = "Download Button",
+            description = "Shows the download/offline button in the player action bar.",
+            defaultEnabled = true,
+            factory = { DownloadPatch() }
+        ),
+        describe(
+            name = "Custom Theme (AMOLED Black)",
+            description = "Forces pure black background for high contrast and OLED power saving.",
+            defaultEnabled = false,
+            factory = { CustomThemePatch() }
+        )
+    )
+
+    /**
+     * The version most patches support — i.e. the least likely to break.
+     *
+     * @return A version string, or `null` when no patch pins a version.
+     */
+    fun recommendedVersion(): String? {
+        val counts = mutableMapOf<String, Int>()
+        getPatchDescriptions().forEach { description ->
+            description.supportedVersions.forEach { version ->
+                counts[version] = (counts[version] ?: 0) + 1
+            }
+        }
+        return counts.maxByOrNull { it.value }?.key
+    }
+
+    private fun describe(
+        name: String,
+        description: String,
+        defaultEnabled: Boolean,
+        factory: () -> Patch
+    ): PatchDescription {
+        val versions = factory().javaClass
+            .getAnnotation(PatchMetadata::class.java)
+            ?.compatiblePackages
+            ?.flatMap { it.versions.toList() }
+            ?: emptyList()
+
+        return PatchDescription(
+            name = name,
+            description = description,
+            defaultEnabled = defaultEnabled,
+            supportedVersions = versions,
+            patchFactory = factory
         )
     }
 }
-

@@ -4,6 +4,7 @@ import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchMetadata
+import dev.appforge.patches.youtube.YouTubePatches
 
 /**
  * # Custom Theme Patch
@@ -16,7 +17,7 @@ import dev.appforge.patcher.patch.PatchMetadata
     description = "Replaces the dark gray YouTube background with pure AMOLED pitch black for battery efficiency and high contrast.",
     compatiblePackages = [
         CompatiblePackage(
-            packageName = "com.google.android.youtube"
+            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.TARGET_VERSION]
         )
     ],
     enabled = true
