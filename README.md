@@ -73,6 +73,18 @@ versions as in-place updates (never requiring uninstall/reinstall).
 > The keystore is never committed to the repo. If it is lost, existing installs
 > can never be updated and must be reinstalled from scratch.
 
+### Patched-app signing
+
+The APKs produced *by* the patcher are independent of the Manager's signature.
+`ApkSigner` signs them with **v1 + v2 + v3** using Google's official `apksig`
+library (the same engine `apksigner` uses):
+
+- **v2** is required for apps targeting API 30+ on Android 11 and newer, so a
+  v1-only signature would simply be rejected on modern phones.
+- The Manager keeps a single key at `filesDir/appforge-signing.p12` (created on
+  first use). Re-patched builds therefore install as **in-place updates** instead
+  of forcing an uninstall.
+
 ---
 
 ## Building locally (optional)

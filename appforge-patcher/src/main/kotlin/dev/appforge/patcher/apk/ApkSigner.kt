@@ -186,7 +186,19 @@ class ApkSigner(
                     val entry = entries.nextElement()
                     if (isSignatureFile(entry.name)) continue
 
-                    out.putNextEntry(ZipEntry(entry.name))
+                    // Preserve the original compression: resources.arsc and already
+                    // compressed media must stay STORED so apksig can align them.
+                    val copy = ZipEntry(entry.name)
+                    if (entry.method == ZipEntry.STORED) {
+                        copy.method = ZipEntry.STORED
+                        copy.size = entry.size
+                        copy.compressedSize = entry.size
+                        copy.crc = entry.crc
+                    } else {
+                        copy.method = ZipEntry.DEFLATED
+                    }
+
+                    out.putNextEntry(copy)
                     zip.getInputStream(entry).use { it.copyTo(out) }
                     out.closeEntry()
                 }
@@ -194,7 +206,10 @@ class ApkSigner(
         }
     }
 
-    /** True for `META-INF/MANIFEST.MF` and `META-INF/*.SF|RSA|DSA|EC`. */
+    /**
+     * True for `META-INF/MANIFEST.MF` and signature files such as
+     * `META-INF/CERT.SF`, `META-INF/CERT.RSA`, `.DSA` and `.EC`.
+     */
     private fun isSignatureFile(name: String): Boolean {
         val upper = name.uppercase()
         if (!upper.startsWith("META-INF/")) return false
