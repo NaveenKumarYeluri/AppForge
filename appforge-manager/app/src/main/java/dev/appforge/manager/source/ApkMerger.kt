@@ -24,9 +24,17 @@ import java.util.zip.ZipFile
 object ApkMerger {
 
     private val logger = object : APKLogger {
-        override fun logMessage(msg: String) = Log.i("ApkMerger", msg)
-        override fun logError(msg: String, tr: Throwable?) = Log.e("ApkMerger", msg, tr)
-        override fun logVerbose(msg: String) = Log.v("ApkMerger", msg)
+        override fun logMessage(msg: String) {
+            Log.i("ApkMerger", msg)
+        }
+
+        override fun logError(msg: String, tr: Throwable?) {
+            Log.e("ApkMerger", msg, tr)
+        }
+
+        override fun logVerbose(msg: String) {
+            Log.v("ApkMerger", msg)
+        }
     }
 
     /**
