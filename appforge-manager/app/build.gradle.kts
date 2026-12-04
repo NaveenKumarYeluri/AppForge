@@ -131,6 +131,8 @@ dependencies {
     // APK signing & Crypto
     implementation("org.bouncycastle:bcprov-jdk18on:1.78")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78")
+    // apksig: v1/v2/v3 APK signing (used by the patcher when re-signing outputs)
+    implementation("com.android.tools.build:apksig:8.2.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

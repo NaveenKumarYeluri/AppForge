@@ -27,9 +27,11 @@ dependencies {
     implementation(libs.apktool.lib)
 
     // ── APK signing ──────────────────────────────────────────
-    // BouncyCastle: generate keystores and sign APKs
+    // BouncyCastle: generate keystores
     implementation(libs.bouncycastle.bcpkix)
     implementation(libs.bouncycastle.bcprov)
+    // apksig: official Android v1/v2/v3 APK signing implementation
+    implementation("com.android.tools.build:apksig:8.2.2")
 
     // ── Async ─────────────────────────────────────────────────
     implementation(libs.kotlinx.coroutines.core)

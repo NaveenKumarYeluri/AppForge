@@ -2,6 +2,7 @@ package dev.appforge.manager.service
 
 import android.content.Context
 import android.net.Uri
+import dev.appforge.manager.util.PatchSigningKey
 import dev.appforge.patcher.Patcher
 import dev.appforge.patcher.PatcherConfig
 import dev.appforge.patcher.PatcherResult
@@ -54,7 +55,10 @@ class PatcherExecutionEngine(private val context: Context) {
                 apkPath = inputApkFile,
                 outputPath = outputApkFile,
                 tempDir = workDir,
-                resourceDecodingEnabled = true
+                resourceDecodingEnabled = true,
+                // Reuse one persistent key so re-patched APKs update in place.
+                keystorePath = PatchSigningKey.keystore(context),
+                keystorePassword = PatchSigningKey.PASSWORD
             )
 
             val patcher = Patcher(config)
