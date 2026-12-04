@@ -37,7 +37,7 @@ object PatchPlanner {
 
         // Expand the closure breadth-first so newly discovered dependencies are
         // themselves inspected for further dependencies.
-        val queue = ArrayDeque(requested.map { it.javaClass })
+        val queue = ArrayDeque<Class<*>>(requested.map { it.javaClass })
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             for (dependency in dependenciesOf(current)) {
