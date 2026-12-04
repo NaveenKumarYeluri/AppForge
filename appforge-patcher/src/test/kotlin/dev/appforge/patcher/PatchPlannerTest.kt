@@ -10,27 +10,27 @@ import kotlin.test.assertSame
 
 class PatchPlannerTest {
 
-    @PatchMetadata(name = "Base")
+    @PatchMetadata(name = "Base", description = "test")
     class BasePatch : Patch {
         override fun execute() = Unit
     }
 
-    @PatchMetadata(name = "Middle", dependencies = [BasePatch::class])
+    @PatchMetadata(name = "Middle", description = "test", dependencies = [BasePatch::class])
     class MiddlePatch : Patch {
         override fun execute() = Unit
     }
 
-    @PatchMetadata(name = "Top", dependencies = [MiddlePatch::class])
+    @PatchMetadata(name = "Top", description = "test", dependencies = [MiddlePatch::class])
     class TopPatch : Patch {
         override fun execute() = Unit
     }
 
-    @PatchMetadata(name = "CycleA", dependencies = [CycleB::class])
+    @PatchMetadata(name = "CycleA", description = "test", dependencies = [CycleB::class])
     class CycleA : Patch {
         override fun execute() = Unit
     }
 
-    @PatchMetadata(name = "CycleB", dependencies = [CycleA::class])
+    @PatchMetadata(name = "CycleB", description = "test", dependencies = [CycleA::class])
     class CycleB : Patch {
         override fun execute() = Unit
     }
