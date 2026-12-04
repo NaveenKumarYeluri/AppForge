@@ -1,7 +1,6 @@
 package dev.appforge.manager.ui.screens
 
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -53,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.appforge.manager.source.ApkSourceRepository
+import dev.appforge.manager.source.DeviceTarget
 import dev.appforge.manager.source.TargetVersionPreferences
 import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.manager.update.UpdateInfo
@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun DashboardScreen(
     onApkSelected: (Uri) -> Unit,
-    onBrowseApkMirror: (String?) -> Unit,
+    onBrowseApkMirror: (String?, Boolean) -> Unit,
     accent: AccentPalette,
     darkTheme: Boolean,
     dynamicColor: Boolean,
@@ -79,6 +79,9 @@ fun DashboardScreen(
     // Target YouTube version: recommended by the patches, but user-overridable
     // because Google blocks old clients and the device also limits what runs.
     var targetVersion by remember { mutableStateOf(TargetVersionPreferences.target(context)) }
+    var hasVersionOverride by remember {
+        mutableStateOf(TargetVersionPreferences.hasOverride(context))
+    }
     var showVersionDialog by remember { mutableStateOf(false) }
     var versionInput by remember { mutableStateOf(targetVersion) }
 
@@ -259,8 +262,9 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "This device runs Android ${Build.VERSION.RELEASE} " +
-                                "(API ${Build.VERSION.SDK_INT}). Choose a version it supports.",
+                            text = "Device: ${DeviceTarget.deviceSummary()} — " +
+                                (if (hasVersionOverride) "custom version"
+                                 else "auto-selected for your Android version"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                         )
@@ -292,7 +296,7 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedButton(
-                    onClick = { onBrowseApkMirror(targetVersion) },
+                    onClick = { onBrowseApkMirror(targetVersion, hasVersionOverride) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.CloudDownload, contentDescription = null)
@@ -368,6 +372,7 @@ fun DashboardScreen(
                         val value = versionInput.trim()
                         if (value.isNotEmpty()) {
                             targetVersion = value
+                            hasVersionOverride = true
                             TargetVersionPreferences.setTarget(context, value)
                         }
                         showVersionDialog = false
@@ -379,6 +384,7 @@ fun DashboardScreen(
                     onClick = {
                         TargetVersionPreferences.reset(context)
                         targetVersion = TargetVersionPreferences.target(context)
+                        hasVersionOverride = false
                         showVersionDialog = false
                     }
                 ) { Text("Use recommended") }

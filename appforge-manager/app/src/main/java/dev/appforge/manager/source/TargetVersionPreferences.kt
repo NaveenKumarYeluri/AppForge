@@ -1,15 +1,14 @@
 package dev.appforge.manager.source
 
 import android.content.Context
-import dev.appforge.patches.youtube.YouTubePatches
 
 /**
  * Remembers which YouTube release the user wants to patch.
  *
- * A single hardcoded version is not enough: Google blocks very old clients, patch
- * compatibility moves, and the device's Android version limits what can even be
- * installed. The dashboard therefore shows the recommended default but lets the
- * user override it, and the choice is used for the APKMirror search.
+ * The default is **device-aware** ([DeviceTarget]): modern phones get the latest
+ * stable build, while older Android versions are pointed at the last release that
+ * still supports them. Users can override the version, and the choice is used for
+ * the APKMirror search.
  */
 object TargetVersionPreferences {
 
@@ -17,19 +16,20 @@ object TargetVersionPreferences {
     private const val KEY_VERSION = "version"
 
     /**
-     * The user's chosen version, falling back to the patches' recommended version
-     * and finally to [YouTubePatches.TARGET_VERSION].
+     * The user's chosen version, or the device-appropriate default.
      */
     fun target(context: Context): String =
-        prefs(context).getString(KEY_VERSION, null)
-            ?: YouTubePatches.recommendedVersion()
-            ?: YouTubePatches.TARGET_VERSION
+        prefs(context).getString(KEY_VERSION, null) ?: DeviceTarget.recommendedVersion()
+
+    /** Whether the user explicitly picked a version. */
+    fun hasOverride(context: Context): Boolean =
+        prefs(context).contains(KEY_VERSION)
 
     fun setTarget(context: Context, version: String) {
         prefs(context).edit().putString(KEY_VERSION, version.trim()).apply()
     }
 
-    /** Clears the override so the recommended version is used again. */
+    /** Clears the override so the device-aware default is used again. */
     fun reset(context: Context) {
         prefs(context).edit().remove(KEY_VERSION).apply()
     }

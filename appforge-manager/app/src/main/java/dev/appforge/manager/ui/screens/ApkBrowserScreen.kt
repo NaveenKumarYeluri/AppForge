@@ -30,8 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import dev.appforge.manager.source.ApkMirror
 import dev.appforge.manager.source.ApkSourceRepository
+import dev.appforge.manager.source.DeviceTarget
 import kotlinx.coroutines.launch
 
 /**
@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ApkBrowserScreen(
     version: String?,
+    hasOverride: Boolean,
     onCancel: () -> Unit,
     onFileReady: (Uri) -> Unit
 ) {
@@ -98,7 +99,11 @@ fun ApkBrowserScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = version?.let { "Suggested YouTube $it" } ?: "Choose a YouTube release",
+                    text = if (hasOverride) {
+                        "Searching YouTube $version"
+                    } else {
+                        "Builds for ${DeviceTarget.deviceSummary()}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
                 )
@@ -120,7 +125,7 @@ fun ApkBrowserScreen(
                         setDownloadListener { url, userAgent, _, _, _ ->
                             if (url != null) startDownload(url, userAgent)
                         }
-                        loadUrl(ApkMirror.searchUrl(version = version))
+                        loadUrl(DeviceTarget.browseUrl(version, hasOverride))
                     }
                 },
                 onRelease = { webView -> webView.destroy() }

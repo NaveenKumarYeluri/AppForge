@@ -30,7 +30,7 @@ sealed class Screen {
     object Dashboard : Screen()
     data class PatchSelect(val apkUri: Uri) : Screen()
     data class PatchExecution(val apkUri: Uri, val patches: List<Patch>) : Screen()
-    data class ApkBrowser(val version: String?) : Screen()
+    data class ApkBrowser(val version: String?, val hasOverride: Boolean) : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -106,8 +106,8 @@ fun AppNavigation(
                 onApkSelected = { uri ->
                     currentScreen = Screen.PatchSelect(uri)
                 },
-                onBrowseApkMirror = { version ->
-                    currentScreen = Screen.ApkBrowser(version)
+                onBrowseApkMirror = { version, hasOverride ->
+                    currentScreen = Screen.ApkBrowser(version, hasOverride)
                 },
                 accent = accent,
                 darkTheme = darkTheme,
@@ -122,6 +122,7 @@ fun AppNavigation(
         is Screen.ApkBrowser -> {
             ApkBrowserScreen(
                 version = screen.version,
+                hasOverride = screen.hasOverride,
                 onCancel = { currentScreen = Screen.Dashboard },
                 onFileReady = { uri -> currentScreen = Screen.PatchSelect(uri) }
             )
