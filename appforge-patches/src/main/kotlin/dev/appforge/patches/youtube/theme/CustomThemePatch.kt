@@ -28,10 +28,9 @@ class CustomThemePatch : BytecodePatch(
 ) {
     override fun execute(context: BytecodeContext) {
         // Force dark-mode / AMOLED style resolution to succeed.
-        ThemeFingerprints.themeResolverFingerprint.result?.let { result ->
-            context.proxy(result.classDef)
-                .findMutableMethod(result.method.name)
-                ?.replaceBodyWithBoolean(true)
-        }
+        val resolver = ThemeFingerprints.themeResolverFingerprint.resultOrThrow
+        context.proxy(resolver.classDef)
+            .findMutableMethod(resolver.method.name)
+            ?.replaceBodyWithBoolean(true)
     }
 }

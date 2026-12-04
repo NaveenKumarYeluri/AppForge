@@ -33,17 +33,15 @@ class BackgroundPlayPatch : BytecodePatch(
 ) {
     override fun execute(context: BytecodeContext) {
         // 1. Force the background policy check to return true.
-        BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint.result?.let { result ->
-            context.proxy(result.classDef)
-                .findMutableMethod(result.method.name)
-                ?.replaceBodyWithBoolean(true)
-        }
+        val policy = BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint.resultOrThrow
+        context.proxy(policy.classDef)
+            .findMutableMethod(policy.method.name)
+            ?.replaceBodyWithBoolean(true)
 
         // 2. Disable the screen-off playback termination handler.
-        BackgroundPlayFingerprints.screenOffHandlerFingerprint.result?.let { result ->
-            context.proxy(result.classDef)
-                .findMutableMethod(result.method.name)
-                ?.insertReturnVoidAtStart()
-        }
+        val screenOff = BackgroundPlayFingerprints.screenOffHandlerFingerprint.resultOrThrow
+        context.proxy(screenOff.classDef)
+            .findMutableMethod(screenOff.method.name)
+            ?.insertReturnVoidAtStart()
     }
 }

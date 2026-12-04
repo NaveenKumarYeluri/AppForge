@@ -8,28 +8,19 @@ import dev.appforge.patcher.fingerprint.MethodFingerprint
  */
 object DownloadFingerprints {
 
-    /**
-     * Matches the button visibility logic for the download action in the video action bar.
-     */
+    /** Boolean visibility check for the download action button. */
     val downloadButtonVisibilityFingerprint = MethodFingerprint.build {
-        returnType("Z") // boolean visibility/availability
-        strings("offline_button_visible", "download_action_button")
-        opcodes(
-            Opcode.CONST_STRING,
-            Opcode.RETURN
-        )
+        name("downloadButtonVisibility")
+        returnType("Z")
+        stringsAny("offline_button_visible", "download_action_button", "offline_download")
+        opcodes(Opcode.CONST_STRING, Opcode.RETURN)
     }
 
-    /**
-     * Matches the click handler for the download action button.
-     */
+    /** Void click handler that starts an offline download request. */
     val downloadButtonActionFingerprint = MethodFingerprint.build {
+        name("downloadButtonAction")
         returnType("V")
-        strings("offline_download_request")
-        opcodes(
-            Opcode.CONST_STRING,
-            Opcode.INVOKE_VIRTUAL
-        )
+        stringsAny("offline_download_request", "download_request", "offline_download")
+        opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
     }
 }
-

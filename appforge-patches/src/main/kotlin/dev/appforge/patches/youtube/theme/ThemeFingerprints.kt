@@ -8,16 +8,11 @@ import dev.appforge.patcher.fingerprint.MethodFingerprint
  */
 object ThemeFingerprints {
 
-    /**
-     * Matches the theme resolver method that checks if dark theme is active or forces dark theme colors.
-     */
+    /** Boolean resolver that decides whether the dark/AMOLED theme is active. */
     val themeResolverFingerprint = MethodFingerprint.build {
+        name("themeResolver")
         returnType("Z")
-        strings("app_theme_dark", "theme_style")
-        opcodes(
-            Opcode.CONST_STRING,
-            Opcode.RETURN
-        )
+        stringsAny("app_theme_dark", "theme_style", "amoled", "dark_theme")
+        opcodes(Opcode.CONST_STRING, Opcode.RETURN)
     }
 }
-

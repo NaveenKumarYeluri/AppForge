@@ -49,7 +49,16 @@ import dev.appforge.patcher.fingerprint.MethodFingerprint
  *                      on its own.
  */
 abstract class BytecodePatch(
-    val fingerprints: Set<MethodFingerprint> = emptySet()
+    val fingerprints: Set<MethodFingerprint> = emptySet(),
+    /**
+     * When `true` (the default), the patch fails with a descriptive
+     * [FingerprintMatchException] if any declared fingerprint cannot be located.
+     *
+     * Failing loudly is intentional: a patch that silently applies nothing would
+     * hand the user an APK that looks patched but is not. Set this to `false` for
+     * patches that tolerate missing optional targets.
+     */
+    private val requireAllFingerprints: Boolean = true
 ) : Patch {
 
     /**
@@ -88,10 +97,14 @@ abstract class BytecodePatch(
      */
     override fun execute() {
         // Step 1: Resolve all fingerprints so patches can use their results.
-        // Each fingerprint scans the DEX classes to find the method matching its
-        // criteria (return type, parameter types, opcode pattern, etc.).
-        fingerprints.forEach { fingerprint ->
-            fingerprint.resolve(context)
+        val unresolved = fingerprints.filterNot { fingerprint -> fingerprint.resolve(context) }
+
+        if (requireAllFingerprints && unresolved.isNotEmpty()) {
+            throw FingerprintMatchException(
+                fingerprintName = this::class.simpleName ?: "BytecodePatch",
+                details = "could not locate " + unresolved.joinToString(", ") { it.describe } +
+                    ". The installed app version may be unsupported"
+            )
         }
 
         // Step 2: Hand control to the patch author's implementation.

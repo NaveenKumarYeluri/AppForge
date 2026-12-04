@@ -11,8 +11,8 @@ import dev.appforge.patcher.patch.PatchMetadata
  * Removes in-stream video ads, banner ads, and sponsored feed elements from YouTube.
  *
  * ## How it works:
- * 1. Fingerprint locates the ad playback trigger methods.
- * 2. Rewrites their bodies so ads can never run:
+ * 1. Fingerprints locate the ad playback trigger methods.
+ * 2. Their bodies are rewritten so ads can never run:
  *    - `void` trigger methods get an early `return-void`.
  *    - `boolean` checks such as `isAdPlayback()` are forced to return `false`.
  */
@@ -35,24 +35,21 @@ class HideAdsPatch : BytecodePatch(
 ) {
     override fun execute(context: BytecodeContext) {
         // 1. Short-circuit video ad initialisation.
-        HideAdsFingerprints.videoAdFingerprint.result?.let { result ->
-            context.proxy(result.classDef)
-                .findMutableMethod(result.method.name)
-                ?.insertReturnVoidAtStart()
-        }
+        val videoAd = HideAdsFingerprints.videoAdFingerprint.resultOrThrow
+        context.proxy(videoAd.classDef)
+            .findMutableMethod(videoAd.method.name)
+            ?.insertReturnVoidAtStart()
 
         // 2. Short-circuit banner ad initialisation.
-        HideAdsFingerprints.bannerAdFingerprint.result?.let { result ->
-            context.proxy(result.classDef)
-                .findMutableMethod(result.method.name)
-                ?.insertReturnVoidAtStart()
-        }
+        val bannerAd = HideAdsFingerprints.bannerAdFingerprint.resultOrThrow
+        context.proxy(bannerAd.classDef)
+            .findMutableMethod(bannerAd.method.name)
+            ?.insertReturnVoidAtStart()
 
         // 3. Force the "is this an ad?" check to return false.
-        HideAdsFingerprints.isAdPlaybackFingerprint.result?.let { result ->
-            context.proxy(result.classDef)
-                .findMutableMethod(result.method.name)
-                ?.replaceBodyWithBoolean(false)
-        }
+        val adCheck = HideAdsFingerprints.isAdPlaybackFingerprint.resultOrThrow
+        context.proxy(adCheck.classDef)
+            .findMutableMethod(adCheck.method.name)
+            ?.replaceBodyWithBoolean(false)
     }
 }

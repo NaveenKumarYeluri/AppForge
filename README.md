@@ -122,11 +122,11 @@ Output: `appforge-manager/app/build/outputs/apk/release/app-release.apk`
 
 ## Status & limitations
 
-- **Fingerprints need per-version tuning.** The patch fingerprints currently match
-  on opcode shapes and string constants. YouTube renames and restructures code
-  every release, so a fingerprint may stop matching on a new version. This is the
-  same maintenance burden real ReVanced patches carry; expect to update the
-  fingerprints in `appforge-patches` as versions change.
+- **Fingerprints need per-version tuning.** YouTube renames and restructures code
+  every release. The matcher now tolerates that better: access flags are matched
+  as a bitmask, `stringsAny` accepts renamed constants, NOPs are ignored in opcode
+  patterns, and each target can declare fallback fingerprints. If nothing matches,
+  the patch **fails with a descriptive error** instead of silently applying nothing.
 - **Resource patching is desktop-only.** `ResourceContext` and the
   `ResourceDecoder` SPI are implemented, and `appforge-resources` wires them to
   Apktool. Re-encoding calls `aapt2`, which cannot run inside an Android app, so

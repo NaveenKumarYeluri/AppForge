@@ -23,16 +23,17 @@ import dev.appforge.patcher.patch.PatchMetadata
 )
 class DownloadPatch : BytecodePatch(
     fingerprints = setOf(
-        DownloadFingerprints.downloadButtonVisibilityFingerprint,
-        DownloadFingerprints.downloadButtonActionFingerprint
+        // Only the visibility gate is required; the click handler
+        // (DownloadFingerprints.downloadButtonActionFingerprint) is kept as a
+        // reference for future patches but must not fail this one.
+        DownloadFingerprints.downloadButtonVisibilityFingerprint
     )
 ) {
     override fun execute(context: BytecodeContext) {
         // Force the download button visibility check to always return true.
-        DownloadFingerprints.downloadButtonVisibilityFingerprint.result?.let { result ->
-            context.proxy(result.classDef)
-                .findMutableMethod(result.method.name)
-                ?.replaceBodyWithBoolean(true)
-        }
+        val visibility = DownloadFingerprints.downloadButtonVisibilityFingerprint.resultOrThrow
+        context.proxy(visibility.classDef)
+            .findMutableMethod(visibility.method.name)
+            ?.replaceBodyWithBoolean(true)
     }
 }

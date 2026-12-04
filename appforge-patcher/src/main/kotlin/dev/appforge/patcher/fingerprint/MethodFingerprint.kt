@@ -79,7 +79,29 @@ open class MethodFingerprint(
     val parameters: List<String>? = null,
     val opcodes: List<Opcode>? = null,
     val strings: List<String>? = null,
-    val customFilter: ((Method, ClassDef) -> Boolean)? = null
+    val customFilter: ((Method, ClassDef) -> Boolean)? = null,
+
+    /** Human-readable label shown in match-failure messages. */
+    val name: String? = null,
+
+    /** Access-flag bits that **must** be present (bitwise AND). */
+    val forbiddenAccessFlags: Int = 0,
+
+    /** Strings of which **at least one** must appear (in addition to [strings]). */
+    val stringsAny: List<String>? = null,
+
+    /** Regex the method name must fully match. */
+    val nameRegex: Regex? = null,
+
+    /** Opcodes ignored while matching [opcodes]; NOPs by default. */
+    val ignoredOpcodes: Set<Opcode> = setOf(Opcode.NOP),
+
+    /**
+     * Fallback fingerprints tried when this one finds nothing. Useful when an
+     * app version renames methods or drops a string constant: declare a specific
+     * fingerprint first and looser ones behind it.
+     */
+    val alternatives: List<MethodFingerprint> = emptyList()
 ) {
 
     // ──────────────────────────────────────────────────────────────
@@ -129,11 +151,24 @@ open class MethodFingerprint(
      * @return `true` if a matching method was found, `false` otherwise.
      */
     fun resolve(context: BytecodeContext): Boolean {
+        if (resolveSelf(context)) return true
+
+        // Try fallback fingerprints in order. Their result is adopted so patches
+        // can keep using `result` / `resultOrThrow` regardless of which variant hit.
+        for (alternative in alternatives) {
+            if (alternative.resolveSelf(context)) {
+                result = alternative.result
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Scans [context] using only this fingerprint's own criteria. */
+    private fun resolveSelf(context: BytecodeContext): Boolean {
         // Iterate over every class loaded from the APK's DEX files.
         for (classDef in context.classes) {
             // Iterate over every method declared in this class.
-            // We check both direct methods (static, private, constructors)
-            // and virtual methods (public, protected, package-private instance methods).
             for (method in classDef.methods) {
 
                 // ── Short-circuit checks (cheapest first) ───────────
@@ -141,20 +176,23 @@ open class MethodFingerprint(
                 // 1. Return type — simple string comparison, very cheap.
                 if (!matchesReturnType(method)) continue
 
-                // 2. Access flags — bitwise comparison, very cheap.
+                // 2. Name regex — cheap and highly selective when provided.
+                if (!matchesName(method)) continue
+
+                // 3. Access flags — bitwise comparison, very cheap.
                 if (!matchesAccessFlags(method)) continue
 
-                // 3. Parameter types — list comparison, cheap.
+                // 4. Parameter types — list comparison, cheap.
                 if (!matchesParameters(method)) continue
 
-                // 4. String constants — requires iterating instructions.
+                // 5. String constants — requires iterating instructions.
                 if (!matchesStrings(method)) continue
 
-                // 5. Opcode pattern — sliding window over instructions.
+                // 6. Opcode pattern — sliding window over instructions.
                 val opcodeMatchRange = matchesOpcodes(method)
                 if (opcodes != null && opcodeMatchRange == null) continue
 
-                // 6. Custom filter — arbitrary user logic, run last.
+                // 7. Custom filter — arbitrary user logic, run last.
                 if (!matchesCustomFilter(method, classDef)) continue
 
                 // ── All criteria passed — we have a match! ──────────
@@ -188,15 +226,24 @@ open class MethodFingerprint(
     }
 
     /**
-     * Checks whether [method]'s access flags exactly equal the fingerprint's
-     * [accessFlags]. Returns `true` if [accessFlags] is `null` (wildcard).
+     * Checks whether [method]'s access flags satisfy this fingerprint.
      *
-     * We compare the full bitmask so that `public static` does not match a
-     * method that is only `public`.
+     * [accessFlags] is treated as a **required bitmask**: every set bit must be
+     * present. Any bit in [forbiddenAccessFlags] must be absent. This is far more
+     * robust than exact equality, which broke whenever an app added `static` or
+     * `final`.
      */
     private fun matchesAccessFlags(method: Method): Boolean {
-        // null means "don't care" — treat it as a wildcard.
-        return accessFlags == null || method.accessFlags == accessFlags
+        val required = accessFlags ?: 0
+        val flags = method.accessFlags
+        if ((flags and required) != required) return false
+        if (forbiddenAccessFlags != 0 && (flags and forbiddenAccessFlags) != 0) return false
+        return true
+    }
+
+    /** Checks the optional [nameRegex] against the method name. */
+    private fun matchesName(method: Method): Boolean {
+        return nameRegex == null || nameRegex.matches(method.name)
     }
 
     /**
@@ -219,33 +266,19 @@ open class MethodFingerprint(
     }
 
     /**
-     * Checks whether **all** fingerprint [strings] appear as `const-string`
-     * operands somewhere in [method]'s instruction list.
+     * Checks string-constant criteria:
+     * - every entry in [strings] must be present (AND), and
+     * - at least one entry in [stringsAny] must be present (OR), when set.
      *
-     * Returns `true` if [strings] is `null` (wildcard) or if the method
-     * contains every required string.
-     *
-     * ### Algorithm
-     * 1. Collect all string constants referenced by the method into a set.
-     * 2. Check that every fingerprint string is present in that set.
-     *
-     * We build a set instead of searching one-by-one so that methods with
-     * many instructions are only scanned once, regardless of how many strings
-     * the fingerprint requires.
+     * Returns `true` when both lists are `null` (wildcard).
      */
     private fun matchesStrings(method: Method): Boolean {
-        // null means "don't care" — treat it as a wildcard.
-        if (strings == null) return true
+        if (strings == null && stringsAny == null) return true
 
-        // Methods without an implementation (abstract / native) have no
-        // instructions to scan, so they cannot contain any strings.
+        // Abstract / native methods have no instructions to scan.
         val implementation = method.implementation ?: return false
 
-        // Step 1: Walk every instruction and collect referenced string values.
-        //   - Only instructions that implement ReferenceInstruction can hold
-        //     a reference operand.
-        //   - Among those, only references of type StringReference are string
-        //     constants (from const-string and const-string/jumbo opcodes).
+        // Collect every string constant referenced by the method once.
         val methodStrings: Set<String> = buildSet {
             for (instruction in implementation.instructions) {
                 if (instruction is ReferenceInstruction) {
@@ -257,75 +290,58 @@ open class MethodFingerprint(
             }
         }
 
-        // Step 2: Verify that every fingerprint string exists in the method.
-        return strings.all { requiredString -> requiredString in methodStrings }
+        // All required strings must be present.
+        if (strings != null && !strings.all { it in methodStrings }) return false
+
+        // At least one "any" string must be present.
+        if (stringsAny != null && stringsAny.none { it in methodStrings }) return false
+
+        return true
     }
 
     /**
      * Searches for the fingerprint's [opcodes] as a **contiguous subsequence**
-     * within [method]'s instruction list.
+     * within [method]'s instruction list, after dropping any opcodes listed in
+     * [ignoredOpcodes] (NOPs by default). Ignoring NOPs makes the pattern survive
+     * compiler padding, which otherwise breaks matches between app versions.
      *
-     * @return A [Pair] of `(startIndex, endIndex)` (both inclusive) if found,
-     *     or `null` if the sequence is not present. Also returns `null` when
-     *     [opcodes] is `null` (wildcard) — but the caller handles that case.
-     *
-     * ### Algorithm — Sliding window
-     *
-     * Given a method with instructions `[A, B, C, D, E]` and a fingerprint
-     * opcode pattern `[C, D]`, the algorithm slides a window of size 2 across
-     * the instruction list:
-     *
-     * ```
-     * Window 0: [A, B] → no match
-     * Window 1: [B, C] → no match
-     * Window 2: [C, D] → MATCH at indices 2..3
-     * ```
-     *
-     * This is essentially the "substring search" problem applied to opcodes.
+     * @return A [Pair] of `(startIndex, endIndex)` (inclusive, into the filtered
+     *     instruction list) if found, or `null` when [opcodes] is `null` or the
+     *     pattern is absent.
      */
     private fun matchesOpcodes(method: Method): Pair<Int, Int>? {
-        // null means "don't care" — caller should treat a null return
-        // as "not applicable" rather than "no match".
+        // null means "don't care" — caller treats a null return as "not applicable".
         if (opcodes == null) return null
 
         // Abstract and native methods have no instruction body.
         val implementation = method.implementation ?: return null
 
-        // Materialise the instruction list so we can index into it.
-        val instructions: List<Instruction> = implementation.instructions.toList()
+        // Drop ignored opcodes (e.g. NOP padding) before matching.
+        val instructions: List<Instruction> = implementation.instructions
+            .filter { it.opcode !in ignoredOpcodes }
+
         val patternSize = opcodes.size
 
-        // Edge case: if the pattern is empty, it trivially matches at index 0.
+        // An empty pattern trivially matches at index 0.
         if (patternSize == 0) return 0 to -1
 
-        // Edge case: the method has fewer instructions than the pattern —
-        // no possible window can contain the full pattern.
+        // Not enough instructions for any window to fit the pattern.
         if (instructions.size < patternSize) return null
 
-        // Slide a window of `patternSize` across the instruction list.
-        // `windowStart` is the index of the first instruction in the current window.
         val lastPossibleStart = instructions.size - patternSize
         for (windowStart in 0..lastPossibleStart) {
-
-            // Check every opcode in the pattern against the corresponding
-            // instruction in the current window.
             var matched = true
             for (offset in opcodes.indices) {
                 if (instructions[windowStart + offset].opcode != opcodes[offset]) {
-                    // Mismatch — break out of the inner loop immediately.
                     matched = false
                     break
                 }
             }
-
             if (matched) {
-                // The entire pattern was found starting at `windowStart`.
-                val windowEnd = windowStart + patternSize - 1
-                return windowStart to windowEnd
+                return windowStart to (windowStart + patternSize - 1)
             }
         }
 
-        // No window matched — the pattern is not in this method.
         return null
     }
 
@@ -369,15 +385,27 @@ open class MethodFingerprint(
     override fun toString(): String = buildString {
         append("MethodFingerprint(")
         val parts = mutableListOf<String>()
+        name?.let { parts += "name=$it" }
         returnType?.let { parts += "returnType=$it" }
         accessFlags?.let { parts += "accessFlags=$it" }
+        forbiddenAccessFlags.takeIf { it != 0 }?.let { parts += "forbiddenAccessFlags=$it" }
+        nameRegex?.let { parts += "nameRegex=$it" }
         parameters?.let { parts += "parameters=$it" }
         opcodes?.let { parts += "opcodes=[${it.joinToString()}] (${it.size} ops)" }
         strings?.let { parts += "strings=$it" }
+        stringsAny?.let { parts += "stringsAny=$it" }
+        alternatives.takeIf { it.isNotEmpty() }?.let { parts += "alternatives=${it.size}" }
         customFilter?.let { parts += "customFilter=<present>" }
         append(parts.joinToString(", "))
         append(")")
     }
+
+    /**
+     * A short label for diagnostics: [name] when set, otherwise the full
+     * structural description.
+     */
+    val describe: String
+        get() = name ?: toString()
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -403,13 +431,29 @@ open class MethodFingerprint(
  */
 class FingerprintBuilder {
 
-    // Internal mutable state — each field starts as null (wildcard).
+    // Internal mutable state — each field starts as null/wildcard.
+    private var name: String? = null
     private var returnType: String? = null
     private var accessFlags: Int? = null
+    private var forbiddenAccessFlags: Int = 0
     private var parameters: List<String>? = null
     private var opcodes: List<Opcode>? = null
     private var strings: List<String>? = null
+    private var stringsAny: List<String>? = null
+    private var nameRegex: Regex? = null
+    private var ignoredOpcodes: Set<Opcode> = setOf(Opcode.NOP)
+    private var alternatives: List<MethodFingerprint> = emptyList()
     private var customFilter: ((Method, ClassDef) -> Boolean)? = null
+
+    /**
+     * Sets a human-readable label used in match-failure messages.
+     *
+     * @param value Short identifier such as `"videoAdTrigger"`.
+     * @return This builder for chaining.
+     */
+    fun name(value: String): FingerprintBuilder = apply {
+        this.name = value
+    }
 
     /**
      * Sets the expected Smali return type.
@@ -543,6 +587,71 @@ class FingerprintBuilder {
     }
 
     /**
+     * Requires that **at least one** of [stringList] appears in the method body.
+     *
+     * Combine with [strings] when some constants are mandatory and others are
+     * version-dependent (e.g. renamed analytics keys).
+     *
+     * @param stringList Candidate string constants; one must be present.
+     * @return This builder for chaining.
+     */
+    fun stringsAny(vararg stringList: String): FingerprintBuilder = apply {
+        this.stringsAny = stringList.toList()
+    }
+
+    /**
+     * Adds access-flag bits that must **not** be present (e.g. `ABSTRACT`).
+     *
+     * @param flags Bitmask of forbidden flags.
+     * @return This builder for chaining.
+     */
+    fun forbiddenAccessFlags(flags: Int): FingerprintBuilder = apply {
+        this.forbiddenAccessFlags = flags
+    }
+
+    /**
+     * Requires the method name to match [regex] (fully).
+     *
+     * Useful for unobfuscated helper methods such as `isAdPlayback`.
+     *
+     * @param regex Pattern the method name must match.
+     * @return This builder for chaining.
+     */
+    fun nameRegex(regex: Regex): FingerprintBuilder = apply {
+        this.nameRegex = regex
+    }
+
+    /**
+     * Sets opcodes ignored while matching [opcodes]. Defaults to `NOP`.
+     *
+     * @param opcodeList Opcodes to skip during pattern matching.
+     * @return This builder for chaining.
+     */
+    fun ignoreOpcodes(vararg opcodeList: Opcode): FingerprintBuilder = apply {
+        this.ignoredOpcodes = opcodeList.toSet()
+    }
+
+    /**
+     * Registers fallback fingerprints tried when this one does not match.
+     *
+     * ```kotlin
+     * val fp = MethodFingerprint.build {
+     *     name("adTrigger")
+     *     strings("ad_break")
+     *     alternatives(listOf(
+     *         MethodFingerprint.build { name("adTrigger#fallback"); opcodes(Opcode.RETURN_VOID) }
+     *     ))
+     * }
+     * ```
+     *
+     * @param fallbacks Ordered list of alternative fingerprints.
+     * @return This builder for chaining.
+     */
+    fun alternatives(fallbacks: List<MethodFingerprint>): FingerprintBuilder = apply {
+        this.alternatives = fallbacks
+    }
+
+    /**
      * Builds the [MethodFingerprint] from the currently configured criteria.
      *
      * Any criterion left unset will act as a wildcard (matches everything).
@@ -555,6 +664,12 @@ class FingerprintBuilder {
         parameters = parameters,
         opcodes = opcodes,
         strings = strings,
-        customFilter = customFilter
+        customFilter = customFilter,
+        name = name,
+        forbiddenAccessFlags = forbiddenAccessFlags,
+        stringsAny = stringsAny,
+        nameRegex = nameRegex,
+        ignoredOpcodes = ignoredOpcodes,
+        alternatives = alternatives
     )
 }
