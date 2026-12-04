@@ -20,6 +20,7 @@ import dev.appforge.manager.ui.screens.DashboardScreen
 import dev.appforge.manager.ui.screens.PatchExecutionScreen
 import dev.appforge.manager.ui.screens.PatchSelectScreen
 import dev.appforge.manager.ui.theme.AppForgeTheme
+import dev.appforge.manager.ui.theme.ThemePreferences
 import dev.appforge.patcher.patch.Patch
 import kotlinx.coroutines.launch
 
@@ -38,7 +39,17 @@ class MainActivity : ComponentActivity() {
         patcherEngine = PatcherExecutionEngine(this)
 
         setContent {
-            AppForgeTheme {
+            // Theme choices are read once per process start; the picker UI (added
+            // with the manager redesign) updates these through ThemePreferences.
+            val accent = remember { ThemePreferences.accent(this) }
+            val darkTheme = remember { ThemePreferences.isDark(this) }
+            val dynamicColor = remember { ThemePreferences.isDynamic(this) }
+
+            AppForgeTheme(
+                accent = accent,
+                darkTheme = darkTheme,
+                dynamicColor = dynamicColor
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
