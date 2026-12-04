@@ -23,7 +23,7 @@ jobs:
           java-version: 17
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 8.5
           cache-read-only: false
@@ -41,7 +41,7 @@ jobs:
         working-directory: appforge-resources
 
       - name: Upload engine JARs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: appforge-engine-jars
           path: |
@@ -65,7 +65,7 @@ jobs:
           java-version: 17
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 8.5
           cache-read-only: false
@@ -115,7 +115,7 @@ jobs:
           ls -la appforge-manager/app/build/outputs/apk/release/
 
       - name: Upload Manager signed APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: appforge-manager
           path: appforge-manager/app/build/outputs/apk/release/*.apk
