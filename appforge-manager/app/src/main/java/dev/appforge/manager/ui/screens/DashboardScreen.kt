@@ -1,6 +1,7 @@
 package dev.appforge.manager.ui.screens
 
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.appforge.manager.source.ApkSourceRepository
+import dev.appforge.manager.source.TargetVersionPreferences
 import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.manager.update.UpdateInfo
 import dev.appforge.manager.ui.theme.AccentPalette
@@ -74,7 +76,11 @@ fun DashboardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val recommendedVersion = remember { YouTubePatches.recommendedVersion() }
+    // Target YouTube version: recommended by the patches, but user-overridable
+    // because Google blocks old clients and the device also limits what runs.
+    var targetVersion by remember { mutableStateOf(TargetVersionPreferences.target(context)) }
+    var showVersionDialog by remember { mutableStateOf(false) }
+    var versionInput by remember { mutableStateOf(targetVersion) }
 
     // In-app updates
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -244,18 +250,29 @@ fun DashboardScreen(
                     }
                 }
 
-                recommendedVersion?.let { version ->
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Recommended version: $version",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Newer releases often break patches — use this build.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Target version: $targetVersion",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "This device runs Android ${Build.VERSION.RELEASE} " +
+                                "(API ${Build.VERSION.SDK_INT}). Choose a version it supports.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            versionInput = targetVersion
+                            showVersionDialog = true
+                        }
+                    ) {
+                        Text("Change")
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -275,7 +292,7 @@ fun DashboardScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 OutlinedButton(
-                    onClick = { onBrowseApkMirror(recommendedVersion) },
+                    onClick = { onBrowseApkMirror(targetVersion) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.CloudDownload, contentDescription = null)
@@ -320,6 +337,53 @@ fun DashboardScreen(
                 )
             }
         }
+    }
+
+    // ── Target version dialog ────────────────────────────────────────
+    if (showVersionDialog) {
+        AlertDialog(
+            onDismissRequest = { showVersionDialog = false },
+            title = { Text("Target YouTube version") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = versionInput,
+                        onValueChange = { versionInput = it },
+                        label = { Text("e.g. 21.47.483") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "The newest build on APKMirror may already be newer. " +
+                            "Google blocks very old versions from signing in.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val value = versionInput.trim()
+                        if (value.isNotEmpty()) {
+                            targetVersion = value
+                            TargetVersionPreferences.setTarget(context, value)
+                        }
+                        showVersionDialog = false
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        TargetVersionPreferences.reset(context)
+                        targetVersion = TargetVersionPreferences.target(context)
+                        showVersionDialog = false
+                    }
+                ) { Text("Use recommended") }
+            }
+        )
     }
 
     // ── Direct URL dialog ────────────────────────────────────────────

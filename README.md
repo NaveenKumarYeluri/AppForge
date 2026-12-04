@@ -124,8 +124,9 @@ The dashboard offers three ways to obtain the YouTube APK:
    (same approach as ReVanced Manager), so no extra tooling is needed.
 3. **Download from URL** — paste a direct link to an `.apk`/`.apkm`.
 
-The dashboard shows the **recommended YouTube version** — the version most patches
-declare compatibility with — because the newest release often breaks patches.
+The dashboard shows a **target version** (default: the current stable, `21.47.483`)
+which you can change at any time with **Change** — Google blocks very old clients
+server-side, and the device's Android version limits what can be installed.
 
 Then choose patches → **Start** → **Install**. GmsCore is required for Google
 account sign-in (the patched app is re-signed).
