@@ -23,11 +23,12 @@ object YouTubePatches {
     /**
      * Suggested YouTube version for patching.
      *
-     * Update this when tuning fingerprints for a new release; every patch
-     * declares it via `CompatiblePackage.versions`, and the Manager surfaces the
-     * most common value as the recommended download.
+     * Set to the latest stable release at the time of writing (Nov 2026). Google
+     * blocks very old clients server-side, so this must track reality — and users
+     * can override it from the dashboard, because patch compatibility and the
+     * device's Android version both constrain the choice.
      */
-    const val TARGET_VERSION = "19.16.39"
+    const val TARGET_VERSION = "21.47.483"
 
     /** List of all patch classes for YouTube. */
     val allPatches: List<Class<out Patch>> = listOf(
