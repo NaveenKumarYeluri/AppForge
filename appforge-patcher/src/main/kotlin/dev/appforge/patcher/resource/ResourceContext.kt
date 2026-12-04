@@ -59,7 +59,23 @@ import java.io.File
  *                    └── …
  *                    ```
  */
-class ResourceContext(val resourceDir: File) {
+class ResourceContext(
+    val resourceDir: File,
+    /**
+     * How [resourceDir] is laid out.
+     *
+     * - [Mode.RAW] — the APK exactly as extracted. AndroidManifest.xml is still
+     *   compiled binary XML and `resources.arsc` is untouched. File-level edits
+     *   (assets, drawables, raw files) work directly and need no toolchain, so
+     *   this is the mode used on-device.
+     * - [Mode.DECODED] — Apktool output, where manifest/values are human-readable
+     *   XML and changes must be re-encoded before repackaging.
+     */
+    val mode: Mode = Mode.DECODED
+) {
+
+    /** Layout of [resourceDir]. */
+    enum class Mode { RAW, DECODED }
 
     init {
         require(resourceDir.exists() && resourceDir.isDirectory) {
@@ -289,4 +305,52 @@ class ResourceContext(val resourceDir: File) {
         file.parentFile?.mkdirs()
         file.writeBytes(content)
     }
+
+    // ── Raw file operations (work in both RAW and DECODED mode) ──────────────
+
+    /**
+     * Reads a file from the APK tree as raw bytes.
+     *
+     * @throws IllegalStateException if the file does not exist.
+     */
+    fun readFile(relativePath: String): ByteArray {
+        val file = File(resourceDir, relativePath)
+        check(file.exists()) { "File not found in APK: ${file.absolutePath}" }
+        return file.readBytes()
+    }
+
+    /** @return `true` when [relativePath] exists in the APK tree. */
+    fun hasFile(relativePath: String): Boolean = File(resourceDir, relativePath).isFile
+
+    /**
+     * Replaces an existing file in the APK tree.
+     *
+     * Unlike [addFile] this refuses to create a new file, which catches typo'd
+     * paths early (e.g. a drawable that does not exist in this app version).
+     *
+     * @throws IllegalStateException if the file does not exist.
+     */
+    fun replaceFile(relativePath: String, content: ByteArray) {
+        val file = File(resourceDir, relativePath)
+        check(file.exists()) { "Cannot replace missing file: ${file.absolutePath}" }
+        file.writeBytes(content)
+    }
+
+    /**
+     * Deletes a file from the APK tree.
+     *
+     * @return `true` if the file existed and was deleted.
+     */
+    fun deleteFile(relativePath: String): Boolean = File(resourceDir, relativePath).delete()
+
+    /**
+     * Lists file names directly inside [relativeDir] (non-recursive).
+     *
+     * @param relativeDir Directory relative to the APK root, `""` for the root.
+     */
+    fun listFiles(relativeDir: String = ""): List<String> =
+        File(resourceDir, relativeDir).listFiles()
+            ?.filter { it.isFile }
+            ?.map { it.name }
+            ?: emptyList()
 }

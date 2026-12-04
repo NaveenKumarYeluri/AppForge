@@ -147,14 +147,17 @@ class Patcher(private val config: PatcherConfig) {
             // fail on a missing directory even though no patch touches resources.
             val needsResources = orderedPatches.any { it is ResourcePatch }
             val resourceContext: ResourceContext? = if (config.resourceDecodingEnabled && needsResources) {
-                val decoder = config.resourceDecoder ?: throw PatchException(
-                    "This patch set contains a resource patch, but no ResourceDecoder is " +
-                        "configured. Resource re-encoding requires Apktool + aapt2 and is " +
-                        "available on desktop builds only."
-                )
-                callback?.onStepStarted(PatchStep.DECODING_RESOURCES, "Decoding resources...")
-                decoder.decode(apkBundle.apkFile, apkBundle.resourcesDir)
-                ResourceContext(apkBundle.resourcesDir)
+                val decoder = config.resourceDecoder
+                if (decoder != null) {
+                    callback?.onStepStarted(PatchStep.DECODING_RESOURCES, "Decoding resources...")
+                    decoder.decode(apkBundle.apkFile, apkBundle.resourcesDir)
+                    ResourceContext(apkBundle.resourcesDir, ResourceContext.Mode.DECODED)
+                } else {
+                    // On-device path: edit the extracted APK tree directly. File-level
+                    // resource patches (assets, drawables, raw files) need no aapt2.
+                    callback?.onStepStarted(PatchStep.DECODING_RESOURCES, "Preparing resources...")
+                    ResourceContext(apkBundle.extractedDir, ResourceContext.Mode.RAW)
+                }
             } else {
                 null
             }
@@ -213,7 +216,7 @@ class Patcher(private val config: PatcherConfig) {
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             // Step 4b: Re-encode patched resources and merge them back
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            if (resourceContext != null) {
+            if (resourceContext != null && resourceContext.mode == ResourceContext.Mode.DECODED) {
                 callback?.onStepStarted(PatchStep.REBUILDING, "Repacking resources...")
                 val rebuiltApk = File(config.tempDir, "rebuilt-resources.apk")
                 config.resourceDecoder!!.encode(apkBundle.resourcesDir, rebuiltApk)

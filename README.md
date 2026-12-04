@@ -10,7 +10,7 @@ The ecosystem consists of three decoupled repositories:
 appforge/
 ├── appforge-patcher/     # Core Kotlin bytecode & DEX manipulation engine
 ├── appforge-patches/     # Official patch definitions (Hide Ads, Background Play, etc.)
-├── appforge-resources/   # Optional desktop-only Apktool resource decoder
+├── appforge-resources/   # Optional Apktool decoder (decoded XML / arsc, desktop)
 └── appforge-manager/     # Native Android Manager app (Jetpack Compose + Material 3)
 ```
 
@@ -131,11 +131,11 @@ Output: `appforge-manager/app/build/outputs/apk/release/app-release.apk`
   as a bitmask, `stringsAny` accepts renamed constants, NOPs are ignored in opcode
   patterns, and each target can declare fallback fingerprints. If nothing matches,
   the patch **fails with a descriptive error** instead of silently applying nothing.
-- **Resource patching is desktop-only.** `ResourceContext` and the
-  `ResourceDecoder` SPI are implemented, and `appforge-resources` wires them to
-  Apktool. Re-encoding calls `aapt2`, which cannot run inside an Android app, so
-  the Manager builds bytecode-only patch sets. Selecting a resource patch without
-  a decoder fails fast with a descriptive error.
+- **Resource patching works on-device for file-level changes.** The patcher hands
+  resource patches a `ResourceContext` over the extracted APK, so they can
+  add/replace/delete assets, drawables and raw files with no toolchain. Editing
+  decoded XML or `resources.arsc` (e.g. arsc string values) still requires
+  Apktool + `aapt2`, which is why that remains an optional desktop module.
 - **Patched YouTube needs GmsCore.** Because the APK is re-signed, Google account
   sign-in requires a microG/GmsCore build installed alongside it.
 - **Signing capability:** patched APKs are now signed with v1 + v2 + v3 using the
