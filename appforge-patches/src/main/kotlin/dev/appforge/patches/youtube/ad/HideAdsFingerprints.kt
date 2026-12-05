@@ -4,50 +4,44 @@ import com.android.tools.smali.dexlib2.Opcode
 import dev.appforge.patcher.fingerprint.MethodFingerprint
 
 /**
- * Fingerprints for locating ad-serving and banner ad methods in YouTube.
+ * Fingerprints for the individual ad surfaces the Hide Ads patch can neutralise.
  *
- * Each target is named (for diagnostics) and uses `stringsAny` so it survives
- * renames of individual constants. The primary fingerprint is specific; the
- * fallbacks trade precision for resilience when a version drops a string.
+ * Each surface is separate so the user can choose what to block. Anchors are
+ * string constants plus a method shape; when a surface cannot be located on a
+ * given YouTube version only that option is skipped.
  */
 object HideAdsFingerprints {
 
-    /** Void method that kicks off in-stream ad playback. */
+    /** Void handler that records/starts in-stream ad playback. */
     val videoAdFingerprint = MethodFingerprint.build {
         name("videoAdTrigger")
         returnType("V")
-        strings("ad_break")
-        stringsAny("advancement_banner", "ad_banner", "ad_break_request")
+        parameters("Ljava/lang/String;")
+        stringsAny("ad_playback", "ad_break", "ad_signals")
         opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
-        alternatives(
-            listOf(
-                MethodFingerprint.build {
-                    name("videoAdTrigger#fallback")
-                    returnType("V")
-                    stringsAny(
-                        "ad_break", "ad_banner", "advancement_banner",
-                        "ad_break_request", "ad_interstitial"
-                    )
-                    opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
-                }
-            )
-        )
     }
 
-    /** Void method that binds a promoted/sponsored card into the feed. */
-    val bannerAdFingerprint = MethodFingerprint.build {
-        name("bannerAdBinder")
+    /** Void method that binds a promoted/sponsored feed card. */
+    val feedAdFingerprint = MethodFingerprint.build {
+        name("feedAdBinder")
         returnType("V")
-        strings("ad_element")
-        stringsAny("promoted_sparkles_text_ad", "sponsored", "promoted_content")
+        stringsAny("promoted_sparkles_text_ad", "ad_element", "sponsored")
         opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
     }
 
-    /** Boolean guard that reports whether the current playback is an ad. */
-    val isAdPlaybackFingerprint = MethodFingerprint.build {
-        name("isAdPlayback")
-        returnType("Z")
-        stringsAny("playback_is_ad", "is_ad_playing", "ad_playback")
-        opcodes(Opcode.CONST_STRING, Opcode.RETURN)
+    /** Void method that triggers an ad inside Shorts. */
+    val shortsAdFingerprint = MethodFingerprint.build {
+        name("shortsAdTrigger")
+        returnType("V")
+        stringsAny("shorts_ad", "shorts_ad_break")
+        opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
+    }
+
+    /** Void method that shows a banner/overlay ad above the player. */
+    val overlayAdFingerprint = MethodFingerprint.build {
+        name("overlayAdTrigger")
+        returnType("V")
+        stringsAny("banner_ad", "ad_banner", "ad_overlay")
+        opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
     }
 }

@@ -38,12 +38,17 @@ object YouTubePatches {
         CustomThemePatch::class.java
     )
 
-    /** Factory function to instantiate fresh patch objects. */
-    fun createDefaultPatches(): List<Patch> = listOf(
-        HideAdsPatch(),
-        BackgroundPlayPatch(),
-        DownloadPatch(),
-        CustomThemePatch()
+    /** Factory function to instantiate fresh patch objects with default options. */
+    fun createDefaultPatches(): List<Patch> = getPatchDescriptions().map { description ->
+        description.patchFactory(defaultOptions(description))
+    }
+
+    /** A user-facing option of a patch (mirrors [dev.appforge.patcher.patch.PatchOption]). */
+    data class PatchOptionInfo(
+        val id: String,
+        val label: String,
+        val description: String,
+        val defaultEnabled: Boolean
     )
 
     /** Information helper for UI display in the Manager app. */
@@ -53,33 +58,36 @@ object YouTubePatches {
         val defaultEnabled: Boolean,
         /** Versions this patch declares compatibility with (empty = any). */
         val supportedVersions: List<String>,
-        val patchFactory: () -> Patch
+        /** Fine-grained toggles rendered under the patch. */
+        val options: List<PatchOptionInfo>,
+        /** Creates the patch with the chosen option ids. */
+        val patchFactory: (Set<String>) -> Patch
     )
 
     fun getPatchDescriptions(): List<PatchDescription> = listOf(
         describe(
             name = "Hide Ads",
-            description = "Blocks video stream ads and promotional banner cards.",
+            description = "Blocks selected ad types: in-stream video ads, feed cards, Shorts ads and overlays.",
             defaultEnabled = true,
-            factory = { HideAdsPatch() }
+            factory = { options -> HideAdsPatch(options) }
         ),
         describe(
             name = "Background Playback",
             description = "Allows playback to continue when app is minimized or screen is locked.",
             defaultEnabled = true,
-            factory = { BackgroundPlayPatch() }
+            factory = { _ -> BackgroundPlayPatch() }
         ),
         describe(
             name = "Download Button",
             description = "Shows the download/offline button in the player action bar.",
             defaultEnabled = true,
-            factory = { DownloadPatch() }
+            factory = { _ -> DownloadPatch() }
         ),
         describe(
             name = "Custom Theme (AMOLED Black)",
             description = "Forces pure black background for high contrast and OLED power saving.",
             defaultEnabled = false,
-            factory = { CustomThemePatch() }
+            factory = { _ -> CustomThemePatch() }
         )
     )
 
@@ -98,16 +106,31 @@ object YouTubePatches {
         return counts.maxByOrNull { it.value }?.key
     }
 
+    /** Option ids enabled by default for [description]. */
+    fun defaultOptions(description: PatchDescription): Set<String> =
+        description.options.filter { it.defaultEnabled }.map { it.id }.toSet()
+
     private fun describe(
         name: String,
         description: String,
         defaultEnabled: Boolean,
-        factory: () -> Patch
+        factory: (Set<String>) -> Patch
     ): PatchDescription {
-        val versions = factory().javaClass
-            .getAnnotation(PatchMetadata::class.java)
-            ?.compatiblePackages
+        val metadata = factory(emptySet()).javaClass.getAnnotation(PatchMetadata::class.java)
+
+        val versions = metadata?.compatiblePackages
             ?.flatMap { it.versions.toList() }
+            ?: emptyList()
+
+        val options = metadata?.options
+            ?.map { option ->
+                PatchOptionInfo(
+                    id = option.id,
+                    label = option.label,
+                    description = option.description,
+                    defaultEnabled = option.defaultEnabled
+                )
+            }
             ?: emptyList()
 
         return PatchDescription(
@@ -115,6 +138,7 @@ object YouTubePatches {
             description = description,
             defaultEnabled = defaultEnabled,
             supportedVersions = versions,
+            options = options,
             patchFactory = factory
         )
     }
