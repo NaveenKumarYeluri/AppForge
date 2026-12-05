@@ -17,7 +17,9 @@ object HideAdsFingerprints {
         name("videoAdTrigger")
         returnType("V")
         parameters("Ljava/lang/String;")
-        stringsAny("ad_playback", "ad_break", "ad_signals")
+        // "ad_playback" is unique to this handler in the pinned build; keep the
+        // anchor narrow so the fingerprint cannot match an unrelated method.
+        stringsAny("ad_playback")
         opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
     }
 
