@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import dev.appforge.manager.source.ApkSourceRepository
 import dev.appforge.manager.source.DeviceTarget
 import dev.appforge.manager.source.SourceApkStore
+import dev.appforge.manager.source.SourcePreferences
 import dev.appforge.manager.source.TargetVersionPreferences
 import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.manager.update.UpdateInfo
@@ -89,6 +90,7 @@ fun DashboardScreen(
 
     // A source APK stays on disk after a failed run so it can be reused.
     var hasSavedApk by remember { mutableStateOf(SourceApkStore.hasSource(context)) }
+    var keepSourceApk by remember { mutableStateOf(SourcePreferences.keepAfterPatch(context)) }
 
     // In-app updates
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -318,6 +320,27 @@ fun DashboardScreen(
                     Icon(Icons.Default.Link, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Download from URL")
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Keep source APK", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Saved builds stay after a failure. Enable to keep them " +
+                                "after a successful patch too.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+                    Switch(
+                        checked = keepSourceApk,
+                        onCheckedChange = { keep ->
+                            keepSourceApk = keep
+                            SourcePreferences.setKeepAfterPatch(context, keep)
+                        }
+                    )
                 }
             }
         }

@@ -3,6 +3,8 @@ package dev.appforge.manager.service
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import dev.appforge.manager.source.SourceApkStore
+import dev.appforge.manager.source.SourcePreferences
 import dev.appforge.manager.util.PatchSigningKey
 import dev.appforge.patcher.Patcher
 import dev.appforge.patcher.PatcherConfig
@@ -112,6 +114,12 @@ class PatcherExecutionEngine(private val context: Context) {
                         result.error.message ?: result.error.javaClass.simpleName
                     )
                 }
+            }
+
+            // A failed run keeps the source APK for a cheap retry; a successful one
+            // removes it unless the user prefers to keep it.
+            if (result.outputApkOrNull != null && !SourcePreferences.keepAfterPatch(context)) {
+                SourceApkStore.remove(context)
             }
 
             result
