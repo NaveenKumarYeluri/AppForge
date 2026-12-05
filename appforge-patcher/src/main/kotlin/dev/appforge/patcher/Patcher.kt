@@ -314,20 +314,20 @@ class Patcher(private val config: PatcherConfig) {
         }
     }
 
-    /**
-     * Extracts the human-readable name of a patch from its [PatchMetadata] annotation.
-     * Falls back to the class name if no annotation is present.
-     */
-    private fun getPatchName(patch: Patch): String {
-        val metadata = patch::class.annotations
-            .filterIsInstance<PatchMetadata>()
-            .firstOrNull()
-        return metadata?.name ?: patch::class.simpleName ?: "Unknown Patch"
-    }
-
     companion object {
         /** Library version string. */
         const val VERSION = "0.1.0"
+
+        /**
+         * Extracts the human-readable name of a patch from its [PatchMetadata]
+         * annotation. Falls back to the class name if no annotation is present.
+         */
+        internal fun getPatchName(patch: Patch): String {
+            // Java reflection: Android builds do not ship kotlin-reflect, so
+            // `patch::class.annotations` throws KotlinReflectionNotSupportedError.
+            val metadata = patch.javaClass.getAnnotation(PatchMetadata::class.java)
+            return metadata?.name ?: patch.javaClass.simpleName ?: "Unknown Patch"
+        }
     }
 }
 
