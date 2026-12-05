@@ -60,7 +60,33 @@ annotation class PatchMetadata(
     val description: String,
     val compatiblePackages: Array<CompatiblePackage> = [],
     val dependencies: Array<KClass<out Patch>> = [],
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /**
+     * Fine-grained controls shown in the Manager (e.g. which ad types to block).
+     * Patches read the chosen ids and apply only those parts.
+     */
+    val options: Array<PatchOption> = []
+)
+
+/**
+ * A user-facing toggle belonging to a patch.
+ *
+ * Options let one patch expose several independent behaviours — for example the
+ * Hide Ads patch can block in-stream video ads, feed ads and Shorts ads
+ * separately. The Manager renders these as nested switches under the patch.
+ *
+ * @property id            Stable identifier read by the patch implementation.
+ * @property label         Short label shown next to the switch.
+ * @property description   Optional one-line explanation.
+ * @property defaultEnabled Whether the option starts enabled.
+ */
+@Target()
+@Retention(AnnotationRetention.RUNTIME)
+annotation class PatchOption(
+    val id: String,
+    val label: String,
+    val description: String = "",
+    val defaultEnabled: Boolean = true
 )
 
 /**
