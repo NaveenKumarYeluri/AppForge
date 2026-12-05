@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                     AppNavigation(
                         context = activity,
                         engine = patcherEngine,
+                        initialApkUri = intent?.data,
                         accent = accent,
                         darkTheme = darkTheme,
                         dynamicColor = dynamicColor,
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
 fun AppNavigation(
     context: android.content.Context,
     engine: PatcherExecutionEngine,
+    initialApkUri: Uri?,
     accent: AccentPalette,
     darkTheme: Boolean,
     dynamicColor: Boolean,
@@ -96,7 +98,11 @@ fun AppNavigation(
     onDarkChange: (Boolean) -> Unit,
     onDynamicChange: (Boolean) -> Unit
 ) {
-    var currentScreen by remember { mutableStateOf<Screen>(Screen.Dashboard) }
+    var currentScreen by remember {
+        mutableStateOf<Screen>(
+            if (initialApkUri != null) Screen.PatchSelect(initialApkUri) else Screen.Dashboard
+        )
+    }
     val coroutineScope = rememberCoroutineScope()
     val patchState by engine.patchState.collectAsState()
 
