@@ -48,15 +48,21 @@ class ApkSigner(
     keystorePath: File? = null,
     private val keystorePassword: String = "appforge"
 ) {
+    /**
+     * Alias of the signing key entry inside the keystore.
+     *
+     * Must be declared **before** [keyStore]: the keystore is created during
+     * property initialisation, and generating one reads this alias. Declaring it
+     * later left it `null` and crashed `setKeyEntry` with an NPE.
+     */
+    private val keyAlias = "appforge"
+
     /** The keystore holding the signing key and certificate. */
     private val keyStore: KeyStore = if (keystorePath != null) {
         loadKeystore(keystorePath, keystorePassword)
     } else {
         generateDebugKeystore()
     }
-
-    /** Alias of the signing key entry inside the keystore. */
-    private val keyAlias = "appforge"
 
     /**
      * Signs [inputApk] into [outputApk] using v1 + v2 + v3 schemes.
