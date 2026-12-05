@@ -30,7 +30,9 @@ import java.util.zip.ZipOutputStream
  */
 class ApkBundle(
     val apkFile: File,
-    val workDir: File
+    val workDir: File,
+    /** Optional entry filter; entries for which this returns `false` are skipped. */
+    private val entryFilter: ((String) -> Boolean)? = null
 ) {
     /**
      * The package name of the APK (e.g., "com.example.app").
@@ -97,6 +99,10 @@ class ApkBundle(
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
                     val entry: ZipEntry = entries.nextElement()
+
+                    // Skip entries the caller does not need (e.g. other ABIs' libs).
+                    if (entryFilter?.invoke(entry.name) == false) continue
+
                     val outputFile = File(extractedDir, entry.name)
 
                     // Security check: prevent "Zip Slip" vulnerability where a

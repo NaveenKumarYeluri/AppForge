@@ -74,7 +74,16 @@ data class PatcherConfig(
      * is desktop-only). When this is `null` and a resource patch is selected, the
      * patcher fails fast with a descriptive error instead of silently skipping it.
      */
-    val resourceDecoder: dev.appforge.patcher.resource.ResourceDecoder? = null
+    val resourceDecoder: dev.appforge.patcher.resource.ResourceDecoder? = null,
+
+    /**
+     * Optional predicate applied to every ZIP entry name during extraction.
+     *
+     * Return `false` to skip an entry. The Manager uses this to drop native
+     * libraries for ABIs the device does not use: a universal YouTube APK ships
+     * ~286 MB of `.so` files across four ABIs, most of which are never loaded.
+     */
+    val entryFilter: ((String) -> Boolean)? = null
 ) {
     init {
         // Fail fast with a clear message if the input APK doesn't exist.

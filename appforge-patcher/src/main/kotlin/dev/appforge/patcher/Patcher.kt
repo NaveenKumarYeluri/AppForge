@@ -132,7 +132,7 @@ class Patcher(private val config: PatcherConfig) {
             // Step 1: Extract the APK
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             callback?.onStepStarted(PatchStep.EXTRACTING, "Extracting APK...")
-            apkBundle = ApkBundle(config.apkPath, config.tempDir)
+            apkBundle = ApkBundle(config.apkPath, config.tempDir, config.entryFilter)
             apkBundle.extract()
 
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

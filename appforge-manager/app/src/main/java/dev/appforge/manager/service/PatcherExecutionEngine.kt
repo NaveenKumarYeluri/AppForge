@@ -2,7 +2,9 @@ package dev.appforge.manager.service
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import dev.appforge.manager.source.AbiFilter
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.source.SourcePreferences
 import dev.appforge.manager.util.PatchSigningKey
@@ -65,7 +67,9 @@ class PatcherExecutionEngine(private val context: Context) {
                 resourceDecodingEnabled = true,
                 // Reuse one persistent key so re-patched APKs update in place.
                 keystorePath = PatchSigningKey.keystore(context),
-                keystorePassword = PatchSigningKey.PASSWORD
+                keystorePassword = PatchSigningKey.PASSWORD,
+                // Universal APKs carry every ABI; keep only the one this device uses.
+                entryFilter = AbiFilter.forPrimaryAbi(Build.SUPPORTED_ABIS.firstOrNull())
             )
 
             val patcher = Patcher(config)
