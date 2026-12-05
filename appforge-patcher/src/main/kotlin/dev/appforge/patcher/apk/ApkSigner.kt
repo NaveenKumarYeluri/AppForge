@@ -4,7 +4,6 @@ import com.android.apksig.ApkSigner as ApksigEngine
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.io.File
 import java.io.FileInputStream
@@ -13,7 +12,6 @@ import java.math.BigInteger
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
-import java.security.Security
 import java.security.cert.X509Certificate
 import java.util.Date
 import java.util.zip.ZipEntry
@@ -143,11 +141,12 @@ class ApkSigner(
         val certBuilder = JcaX509v3CertificateBuilder(
             issuer, serialNumber, now, notAfter, issuer, keyPair.public
         )
+        // Use the platform's default JCA provider. Explicitly selecting "BC" breaks
+        // on Android P+: the system BouncyCastle provider is deprecated for
+        // SHA256withRSA and throws NoSuchAlgorithmException.
         val contentSigner = JcaContentSignerBuilder(SIGNATURE_ALGORITHM)
-            .setProvider(BouncyCastleProvider.PROVIDER_NAME)
             .build(keyPair.private)
         val certificate: X509Certificate = JcaX509CertificateConverter()
-            .setProvider(BouncyCastleProvider.PROVIDER_NAME)
             .getCertificate(certBuilder.build(contentSigner))
 
         val ks = KeyStore.getInstance("PKCS12")
@@ -223,12 +222,6 @@ class ApkSigner(
     companion object {
         private const val SIGNATURE_ALGORITHM = "SHA256withRSA"
         private const val CERT_VALIDITY_MS = 30L * 365 * 24 * 60 * 60 * 1000
-
-        init {
-            if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-                Security.addProvider(BouncyCastleProvider())
-            }
-        }
     }
 }
 
