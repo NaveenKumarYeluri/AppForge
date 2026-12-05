@@ -26,6 +26,11 @@ captures/
 # If lost, existing installs can never be updated; they must be uninstalled/reinstalled.
 signing/
 
+# Local APK test fixtures / downloads — never commit (private)
+temp-store/
+*.apkm
+*.xapk
+
 # OS
 .DS_Store
 Thumbs.db
