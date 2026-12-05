@@ -2,6 +2,7 @@ package dev.appforge.manager.service
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import dev.appforge.manager.util.PatchSigningKey
 import dev.appforge.patcher.Patcher
 import dev.appforge.patcher.PatcherConfig
@@ -18,6 +19,10 @@ import java.io.FileOutputStream
  * Manages the background execution of the AppForge patcher on an Android device.
  */
 class PatcherExecutionEngine(private val context: Context) {
+
+    private companion object {
+        private const val TAG = "AppForge"
+    }
 
     sealed class PatchState {
         object Idle : PatchState()
@@ -88,7 +93,7 @@ class PatcherExecutionEngine(private val context: Context) {
                 }
 
                 override fun onPatchFailed(patchName: String, error: Throwable) {
-                    // Log or handle
+                    Log.e(TAG, "Patch '$patchName' failed", error)
                 }
             }
 
@@ -102,14 +107,21 @@ class PatcherExecutionEngine(private val context: Context) {
                     _patchState.value = PatchState.Completed(result.outputApk, result.appliedPatches.size)
                 }
                 is PatcherResult.Failure -> {
-                    _patchState.value = PatchState.Error(result.error.message ?: "Unknown patching error")
+                    Log.e(TAG, "Patching failed", result.error)
+                    _patchState.value = PatchState.Error(
+                        result.error.message ?: result.error.javaClass.simpleName
+                    )
                 }
             }
 
             result
-        } catch (e: Exception) {
-            _patchState.value = PatchState.Error(e.message ?: "Unexpected failure")
-            PatcherResult.Failure(e, null)
+        } catch (cancellation: kotlin.coroutines.cancellation.CancellationException) {
+            throw cancellation
+        } catch (t: Throwable) {
+            // Report instead of crashing — an OOM on a large APK lands here.
+            Log.e(TAG, "Unexpected failure while patching", t)
+            _patchState.value = PatchState.Error(t.message ?: t.javaClass.simpleName)
+            PatcherResult.Failure(t, null)
         }
     }
 }

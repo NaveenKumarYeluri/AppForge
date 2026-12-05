@@ -210,9 +210,9 @@ class Patcher(private val config: PatcherConfig) {
                     appliedPatches.add(patchName)
                     callback?.onPatchCompleted(patchName)
 
-                } catch (e: Exception) {
-                    failedPatches.add(PatchFailure(patchName, e))
-                    callback?.onPatchFailed(patchName, e)
+                } catch (t: Throwable) {
+                    failedPatches.add(PatchFailure(patchName, t))
+                    callback?.onPatchFailed(patchName, t)
                     // Continue with remaining patches — don't abort everything
                 } finally {
                     // Let the patch clean up
@@ -220,10 +220,17 @@ class Patcher(private val config: PatcherConfig) {
                 }
             }
 
-            // If ALL patches failed, treat it as a total failure
+            // If ALL patches failed, treat it as a total failure and surface the
+            // individual reasons — a bare "all failed" message is impossible to act on.
             if (appliedPatches.isEmpty() && failedPatches.isNotEmpty()) {
+                val details = failedPatches.joinToString("; ") { failure ->
+                    "${failure.patchName}: ${failure.error.message ?: failure.error.javaClass.simpleName}"
+                }
                 return PatcherResult.Failure(
-                    error = PatchException("All ${failedPatches.size} patches failed."),
+                    error = PatchException(
+                        "All ${failedPatches.size} patches failed. $details",
+                        failedPatches.first().error
+                    ),
                     failedAtPatch = failedPatches.firstOrNull()?.patchName
                 )
             }
@@ -293,10 +300,12 @@ class Patcher(private val config: PatcherConfig) {
                 )
             }
 
-        } catch (e: Exception) {
-            // A fatal error that stopped the entire pipeline
+        } catch (t: Throwable) {
+            // A fatal error that stopped the entire pipeline. Catching Throwable
+            // (not just Exception) means an OutOfMemoryError on a huge APK becomes a
+            // reported failure instead of crashing the app.
             return PatcherResult.Failure(
-                error = e,
+                error = t,
                 failedAtPatch = null
             )
         } finally {
