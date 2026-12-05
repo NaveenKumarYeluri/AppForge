@@ -2,7 +2,6 @@ package dev.appforge.manager.source
 
 import android.content.Context
 import android.net.Uri
-import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -36,7 +35,7 @@ object ApkSourceRepository {
         onProgress: (Int?) -> Unit = {}
     ): Uri = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "apk-sources").apply { mkdirs() }
-        // Keep only the current download to avoid filling the cache.
+        // Transient download area only; the usable APK is persisted by SourceApkStore.
         dir.listFiles()?.forEach { it.delete() }
 
         val downloaded = File(dir, "download.bin")
@@ -46,14 +45,16 @@ object ApkSourceRepository {
             throw SourceException(e.message ?: "Download failed", e)
         }
 
-        val prepared = File(dir, "source.apk")
+        val prepared = File(dir, "prepared.apk")
         prepare(downloaded, prepared)
 
-        FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            prepared
-        )
+        // Persist across failures so a retry can reuse the exact same build.
+        SourceApkStore.save(context, prepared)
+
+        downloaded.delete()
+        prepared.delete()
+
+        SourceApkStore.uri(context)
     }
 
     private fun prepare(downloaded: File, output: File) {
