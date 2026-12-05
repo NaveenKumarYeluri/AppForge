@@ -39,6 +39,16 @@ fun PatchSelectScreen(
             patchList.forEach { put(it.name, it.defaultEnabled) }
         }
     }
+    // Per-option switches, keyed by "<patch name>/<option id>".
+    val optionMap = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            patchList.forEach { patch ->
+                patch.options.forEach { option ->
+                    put("${patch.name}/${option.id}", option.defaultEnabled)
+                }
+            }
+        }
+    }
 
     // System back returns to the dashboard.
     BackHandler(enabled = true) { onCancel() }
@@ -74,7 +84,14 @@ fun PatchSelectScreen(
                     name = patchInfo.name,
                     description = patchInfo.description,
                     isSelected = selectionMap[patchInfo.name] ?: false,
-                    onToggle = { isChecked -> selectionMap[patchInfo.name] = isChecked }
+                    onToggle = { isChecked -> selectionMap[patchInfo.name] = isChecked },
+                    options = patchInfo.options,
+                    optionSelected = { optionId ->
+                        optionMap["${patchInfo.name}/$optionId"] ?: false
+                    },
+                    onOptionToggle = { optionId, checked ->
+                        optionMap["${patchInfo.name}/$optionId"] = checked
+                    }
                 )
             }
         }
@@ -96,7 +113,13 @@ fun PatchSelectScreen(
                 onClick = {
                     val activePatches = patchList
                         .filter { selectionMap[it.name] == true }
-                        .map { it.patchFactory() }
+                        .map { patchInfo ->
+                            val chosenOptions = patchInfo.options
+                                .filter { optionMap["${patchInfo.name}/${it.id}"] == true }
+                                .map { it.id }
+                                .toSet()
+                            patchInfo.patchFactory(chosenOptions)
+                        }
                     onStartPatching(activePatches)
                 },
                 modifier = Modifier.weight(1f),
