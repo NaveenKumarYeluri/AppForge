@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.appforge.manager.source.ApkSourceRepository
 import dev.appforge.manager.source.DeviceTarget
+import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.source.TargetVersionPreferences
 import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.manager.update.UpdateInfo
@@ -60,6 +61,7 @@ import dev.appforge.manager.ui.theme.AccentPalette
 import dev.appforge.manager.util.ApkInstaller
 import dev.appforge.patches.youtube.YouTubePatches
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun DashboardScreen(
@@ -84,6 +86,9 @@ fun DashboardScreen(
     }
     var showVersionDialog by remember { mutableStateOf(false) }
     var versionInput by remember { mutableStateOf(targetVersion) }
+
+    // A source APK stays on disk after a failed run so it can be reused.
+    var hasSavedApk by remember { mutableStateOf(SourceApkStore.hasSource(context)) }
 
     // In-app updates
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
@@ -317,6 +322,46 @@ fun DashboardScreen(
             }
         }
 
+        // ── Saved source APK ────────────────────────────────────────
+        if (hasSavedApk) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Saved APK",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${formatMegabytes(SourceApkStore.sizeBytes(context))} — kept for retries",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onApkSelected(SourceApkStore.uri(context)) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Use saved APK")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                SourceApkStore.remove(context)
+                                hasSavedApk = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Remove")
+                        }
+                    }
+                }
+            }
+        }
+
         // ── Instructions ─────────────────────────────────────────────
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -478,3 +523,7 @@ fun DashboardScreen(
         )
     }
 }
+
+/** Formats a byte count as megabytes for display. */
+private fun formatMegabytes(bytes: Long): String =
+    String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
