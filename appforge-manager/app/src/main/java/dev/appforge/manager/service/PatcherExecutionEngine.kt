@@ -114,9 +114,7 @@ class PatcherExecutionEngine(private val context: Context) {
                 }
                 is PatcherResult.Failure -> {
                     Log.e(TAG, "Patching failed", result.error)
-                    _patchState.value = PatchState.Error(
-                        result.error.message ?: result.error.javaClass.simpleName
-                    )
+                    _patchState.value = PatchState.Error(describeFailure(result.error))
                 }
             }
 
@@ -132,9 +130,27 @@ class PatcherExecutionEngine(private val context: Context) {
         } catch (t: Throwable) {
             // Report instead of crashing — an OOM on a large APK lands here.
             Log.e(TAG, "Unexpected failure while patching", t)
-            _patchState.value = PatchState.Error(t.message ?: t.javaClass.simpleName)
+            _patchState.value = PatchState.Error(describeFailure(t))
             PatcherResult.Failure(t, null)
         }
+    }
+
+    /**
+     * Turns a failure into a message the user can act on.
+     *
+     * Out-of-memory is the most common failure when loading a multi-dex APK and
+     * its raw message is not helpful, so it gets a dedicated explanation.
+     */
+    private fun describeFailure(error: Throwable): String {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is OutOfMemoryError) {
+                return "Not enough memory to patch this APK. Close other apps and " +
+                    "try again, or use a smaller APK."
+            }
+            current = current.cause
+        }
+        return error.message ?: error.javaClass.simpleName
     }
 }
 
