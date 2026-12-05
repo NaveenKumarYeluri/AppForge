@@ -79,7 +79,7 @@ jobs:
         working-directory: appforge-patcher
 
       - name: Test Manager URL logic
-        run: gradle testReleaseUnitTest
+        run: gradle testDebugUnitTest
         working-directory: appforge-manager
 
       - name: Decode signing keystore from secret

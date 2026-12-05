@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    // Kotlin is built into AGP 9; only the Compose compiler plugin is applied.
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
@@ -99,14 +99,6 @@ android {
             excludes += "/META-INF/versions/9/module-info.class"
             excludes += "/META-INF/versions/**"
         }
-    }
-}
-
-// Kotlin 2.x configures the JVM target here rather than via the removed
-// `android.kotlinOptions` block.
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
