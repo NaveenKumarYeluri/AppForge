@@ -7,7 +7,8 @@ import android.util.Log
 import dev.appforge.manager.source.AbiFilter
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.source.SourcePreferences
-import dev.appforge.manager.util.PatchSigningKeyimport dev.appforge.patcher.Patcher
+import dev.appforge.manager.util.PatchSigningKey
+import dev.appforge.patcher.Patcher
 import dev.appforge.patcher.PatcherConfig
 import dev.appforge.patcher.PatcherResult
 import dev.appforge.patcher.patch.Patch
