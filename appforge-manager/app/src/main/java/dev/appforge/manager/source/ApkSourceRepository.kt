@@ -2,6 +2,7 @@ package dev.appforge.manager.source
 
 import android.content.Context
 import android.net.Uri
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,14 +48,15 @@ object ApkSourceRepository {
 
         val prepared = File(dir, "prepared.apk")
         prepare(downloaded, prepared)
-
-        // Persist across failures so a retry can reuse the exact same build.
-        SourceApkStore.save(context, prepared)
-
         downloaded.delete()
-        prepared.delete()
 
-        SourceApkStore.uri(context)
+        // The patch run copies this into SourceApkStore when it starts, so failed
+        // runs can be retried without downloading again.
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            prepared
+        )
     }
 
     private fun prepare(downloaded: File, output: File) {

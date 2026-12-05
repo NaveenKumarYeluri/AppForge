@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.IOException
 
 /**
  * Durable storage for the APK the user is patching.
@@ -32,6 +33,42 @@ object SourceApkStore {
         val target = file(context)
         source.copyTo(target, overwrite = true)
         return target
+    }
+
+    /**
+     * Persists the APK behind [uri] (storage pick, download, or the saved build).
+     *
+     * Called at the start of every patch run so a failure can be retried without
+     * asking the user to pick or download the file again.
+     *
+     * @throws IOException if the URI cannot be read.
+     */
+    fun saveFromUri(context: Context, uri: Uri): File {
+        val target = file(context)
+
+        // "Use saved APK" hands us a URI for this very file; don't copy it onto itself.
+        if (uri.authority == "${context.packageName}.fileprovider" &&
+            uri.lastPathSegment == FILE_NAME &&
+            target.isFile && target.length() > 0
+        ) {
+            return target
+        }
+
+        val temp = File(context.cacheDir, "source-import.apk")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IOException("Unable to read the selected APK (permission denied?)")
+
+            if (!temp.isFile || temp.length() == 0L) {
+                throw IOException("The selected APK is empty or unreadable")
+            }
+
+            temp.copyTo(target, overwrite = true)
+            return target
+        } finally {
+            temp.delete()
+        }
     }
 
     /** Deletes the stored APK. @return `true` if a file was removed. */

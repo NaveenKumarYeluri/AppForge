@@ -7,8 +7,7 @@ import android.util.Log
 import dev.appforge.manager.source.AbiFilter
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.source.SourcePreferences
-import dev.appforge.manager.util.PatchSigningKey
-import dev.appforge.patcher.Patcher
+import dev.appforge.manager.util.PatchSigningKeyimport dev.appforge.patcher.Patcher
 import dev.appforge.patcher.PatcherConfig
 import dev.appforge.patcher.PatcherResult
 import dev.appforge.patcher.patch.Patch
@@ -17,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 
 /**
  * Manages the background execution of the AppForge patcher on an Android device.
@@ -47,18 +45,14 @@ class PatcherExecutionEngine(private val context: Context) {
     ): PatcherResult = withContext(Dispatchers.IO) {
         val cacheDir = context.cacheDir
         val workDir = File(cacheDir, "patcher_work_${System.currentTimeMillis()}").apply { mkdirs() }
-        val inputApkFile = File(workDir, "input_target.apk")
         val outputApkFile = File(context.getExternalFilesDir(null) ?: context.filesDir, "AppForge-Patched.apk")
 
         try {
-            _patchState.value = PatchState.Progress("Preparing", "Copying APK to staging...", 0.05f)
+            _patchState.value = PatchState.Progress("Preparing", "Saving APK for patching...", 0.05f)
 
-            // Copy user selected APK from SAF content URI into local app storage
-            context.contentResolver.openInputStream(inputApkUri)?.use { input ->
-                FileOutputStream(inputApkFile).use { output ->
-                    input.copyTo(output)
-                }
-            } ?: throw IllegalStateException("Unable to read selected APK file")
+            // Persist the source (storage pick or download) so a failed run can be
+            // retried from the dashboard without selecting or downloading it again.
+            val inputApkFile = SourceApkStore.saveFromUri(context, inputApkUri)
 
             val config = PatcherConfig(
                 apkPath = inputApkFile,
