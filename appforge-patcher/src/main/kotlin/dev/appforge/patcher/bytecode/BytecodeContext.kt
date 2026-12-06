@@ -326,7 +326,6 @@ class BytecodeContext(private val dexFiles: List<File>) {
         val currentByType = classes.associateBy { it.type }
         val consumedTypes = mutableSetOf<String>()
         val written = mutableListOf<File>()
-        val writer = RawDexIO()
 
         dexFiles.forEachIndexed { index, sourceDex ->
             // Reload the original DEX so we can keep its class order (and therefore
@@ -342,7 +341,7 @@ class BytecodeContext(private val dexFiles: List<File>) {
 
             // Write to a temp file first: the source DEX is also the destination.
             val temp = File(outputDir, "$fileName.tmp")
-            writer.writeRawDexFile(temp, ImmutableDexFile(opcodes, orderedClasses), MAX_POOL_SIZE)
+            RawDexIO.writeRawDexFile(temp, ImmutableDexFile(opcodes, orderedClasses), MAX_POOL_SIZE)
 
             if (output.exists()) output.delete()
             temp.renameTo(output)
@@ -356,7 +355,7 @@ class BytecodeContext(private val dexFiles: List<File>) {
             val output = File(outputDir, fileName)
             val temp = File(outputDir, "$fileName.tmp")
 
-            writer.writeRawDexFile(temp, ImmutableDexFile(opcodes, extras), MAX_POOL_SIZE)
+            RawDexIO.writeRawDexFile(temp, ImmutableDexFile(opcodes, extras), MAX_POOL_SIZE)
 
             if (output.exists()) output.delete()
             temp.renameTo(output)
