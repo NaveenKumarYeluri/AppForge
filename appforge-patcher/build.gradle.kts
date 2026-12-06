@@ -17,10 +17,10 @@ kotlin {
 
 dependencies {
     // ── Bytecode manipulation ─────────────────────────────────
-    // dexlib2: parse, inspect, and mutate DEX bytecode in memory
+    // dexlib2: parse, inspect, and mutate DEX bytecode in memory.
+    // Pinned to 3.0.2 to match multidexlib2's ABI: mixing 3.0.7 with
+    // multidexlib2 3.0.2 writes corrupt debug-info parameter indices.
     implementation(libs.smali.dexlib2)
-    // smali: compile Smali text → DEX instructions at runtime
-    implementation(libs.smali.core)
     // multidexlib2: write DEX files while preserving their pools (jumbo strings)
     implementation("io.github.canny1913:multidexlib2:3.0.2")
 

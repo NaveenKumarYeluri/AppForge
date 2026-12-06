@@ -122,9 +122,8 @@ dependencies {
     implementation(files("../../appforge-patcher/build/libs/appforge-patcher-0.1.0.jar"))
     implementation(files("../../appforge-patches/build/libs/appforge-patches-0.1.0.jar"))
 
-    // Dexlib2 & Smali
-    implementation("com.android.tools.smali:smali-dexlib2:3.0.7")
-    implementation("com.android.tools.smali:smali:3.0.7")
+    // Dexlib2 (must match multidexlib2's version)
+    implementation("com.android.tools.smali:smali-dexlib2:3.0.2")
     // multidexlib2: DEX writer that preserves pools for large apps
     implementation("io.github.canny1913:multidexlib2:3.0.2")
 

@@ -27,7 +27,7 @@ dependencies {
     implementation("dev.appforge:patcher:0.1.0")
 
     // Dexlib2 opcodes and AST
-    implementation("com.android.tools.smali:smali-dexlib2:3.0.7")
+    implementation("com.android.tools.smali:smali-dexlib2:3.0.2")
 
     // Testing
     testImplementation("org.junit.jupiter:junit-jupiter-api:5.10.2")
