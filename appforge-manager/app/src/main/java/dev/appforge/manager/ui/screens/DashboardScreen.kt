@@ -60,6 +60,7 @@ import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.manager.update.UpdateInfo
 import dev.appforge.manager.ui.theme.AccentPalette
 import dev.appforge.manager.util.ApkInstaller
+import dev.appforge.patches.PatchCatalog
 import dev.appforge.patches.youtube.YouTubePatches
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -89,7 +90,7 @@ fun DashboardScreen(
     var versionInput by remember { mutableStateOf(targetVersion) }
 
     // A source APK stays on disk after a failed run so it can be reused.
-    var hasSavedApk by remember { mutableStateOf(SourceApkStore.hasSource(context)) }
+    var savedSource by remember { mutableStateOf(SourceApkStore.last(context)) }
     var keepSourceApk by remember { mutableStateOf(SourcePreferences.keepAfterPatch(context)) }
 
     // In-app updates
@@ -346,7 +347,7 @@ fun DashboardScreen(
         }
 
         // ── Saved source APK ────────────────────────────────────────
-        if (hasSavedApk) {
+        savedSource?.let { source ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -359,22 +360,23 @@ fun DashboardScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${formatMegabytes(SourceApkStore.sizeBytes(context))} — kept for retries",
+                        text = "${source.label} ${source.versionName ?: ""} — " +
+                            "${formatMegabytes(source.file.length())} kept for retries",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { onApkSelected(SourceApkStore.uri(context)) },
+                            onClick = { onApkSelected(SourceApkStore.uri(context, source)) },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Use saved APK")
                         }
                         OutlinedButton(
                             onClick = {
-                                SourceApkStore.remove(context)
-                                hasSavedApk = false
+                                SourceApkStore.remove(context, source)
+                                savedSource = null
                             },
                             modifier = Modifier.weight(1f)
                         ) {
@@ -400,10 +402,14 @@ fun DashboardScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "1. Pick a YouTube APK — your own file, an APKMirror download " +
-                        "(bundles are merged automatically), or a direct link.\n" +
-                        "2. Choose the patches you want and tap Start.\n" +
-                        "3. Install the patched app; GmsCore is required for Google sign-in.",
+                    text = "1. Pick an APK — YouTube or another supported app. AppForge " +
+                        "detects the package and shows that app's patches.\n" +
+                        "2. Choose patches and whether to install alongside the original.\n" +
+                        "3. Install the result; the original app stays untouched." +
+                        if (PatchCatalog.bundles.isNotEmpty()) {
+                            "\n\nSupported apps: " +
+                                PatchCatalog.bundles.joinToString { it.displayName } + "."
+                        } else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                 )

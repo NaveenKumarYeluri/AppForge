@@ -2,12 +2,14 @@ package dev.appforge.manager
 
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,20 +18,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import dev.appforge.manager.service.PatcherExecutionEngine
+import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.ui.screens.ApkBrowserScreen
 import dev.appforge.manager.ui.screens.DashboardScreen
 import dev.appforge.manager.ui.screens.PatchExecutionScreen
 import dev.appforge.manager.ui.screens.PatchSelectScreen
+import dev.appforge.manager.ui.screens.PreparingScreen
 import dev.appforge.manager.ui.theme.AccentPalette
 import dev.appforge.manager.ui.theme.AppForgeTheme
 import dev.appforge.manager.ui.theme.ThemePreferences
 import dev.appforge.patcher.patch.Patch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed class Screen {
     object Dashboard : Screen()
-    data class PatchSelect(val apkUri: Uri) : Screen()
-    data class PatchExecution(val apkUri: Uri, val patches: List<Patch>) : Screen()
+    object Preparing : Screen()
+    data class PatchSelect(val source: SourceApkStore.SourceApk) : Screen()
+    data class PatchExecution(
+        val source: SourceApkStore.SourceApk,
+        val patches: List<Patch>,
+        val packageSuffix: String?
+    ) : Screen()
     data class ApkBrowser(val version: String?, val hasOverride: Boolean) : Screen()
 }
 
@@ -98,20 +109,43 @@ fun AppNavigation(
     onDarkChange: (Boolean) -> Unit,
     onDynamicChange: (Boolean) -> Unit
 ) {
-    var currentScreen by remember {
-        mutableStateOf<Screen>(
-            if (initialApkUri != null) Screen.PatchSelect(initialApkUri) else Screen.Dashboard
-        )
-    }
+    var currentScreen by remember { mutableStateOf<Screen>(Screen.Dashboard) }
     val coroutineScope = rememberCoroutineScope()
     val patchState by engine.patchState.collectAsState()
+
+    // Copy + inspect the APK off the main thread, then show the patches for the
+    // detected app. Doing this up front means the picker can use app-specific
+    // bundles instead of assuming YouTube.
+    fun openApk(uri: Uri) {
+        if (currentScreen is Screen.Preparing) return
+        currentScreen = Screen.Preparing
+        coroutineScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { SourceApkStore.import(context, uri) }
+            }.onSuccess { source ->
+                currentScreen = Screen.PatchSelect(source)
+            }.onFailure { error ->
+                Toast.makeText(
+                    context,
+                    error.message ?: "Could not read the selected APK",
+                    Toast.LENGTH_LONG
+                ).show()
+                currentScreen = Screen.Dashboard
+            }
+        }
+    }
+
+    // Opening the activity with an APK URI (share/open-with) starts the same flow.
+    LaunchedEffect(initialApkUri) {
+        if (initialApkUri != null && currentScreen is Screen.Dashboard) {
+            openApk(initialApkUri)
+        }
+    }
 
     when (val screen = currentScreen) {
         is Screen.Dashboard -> {
             DashboardScreen(
-                onApkSelected = { uri ->
-                    currentScreen = Screen.PatchSelect(uri)
-                },
+                onApkSelected = { uri -> openApk(uri) },
                 onBrowseApkMirror = { version, hasOverride ->
                     currentScreen = Screen.ApkBrowser(version, hasOverride)
                 },
@@ -125,22 +159,30 @@ fun AppNavigation(
             )
         }
 
+        is Screen.Preparing -> {
+            PreparingScreen()
+        }
+
         is Screen.ApkBrowser -> {
             ApkBrowserScreen(
                 version = screen.version,
                 hasOverride = screen.hasOverride,
                 onCancel = { currentScreen = Screen.Dashboard },
-                onFileReady = { uri -> currentScreen = Screen.PatchSelect(uri) }
+                onFileReady = { uri -> openApk(uri) }
             )
         }
 
         is Screen.PatchSelect -> {
             PatchSelectScreen(
-                apkUri = screen.apkUri,
-                onStartPatching = { selectedPatches ->
-                    currentScreen = Screen.PatchExecution(screen.apkUri, selectedPatches)
+                source = screen.source,
+                onStartPatching = { selectedPatches, packageSuffix ->
+                    currentScreen = Screen.PatchExecution(
+                        source = screen.source,
+                        patches = selectedPatches,
+                        packageSuffix = packageSuffix
+                    )
                     coroutineScope.launch {
-                        engine.executePatching(screen.apkUri, selectedPatches)
+                        engine.executePatching(screen.source, selectedPatches, packageSuffix)
                     }
                 },
                 onCancel = {
@@ -153,6 +195,7 @@ fun AppNavigation(
             PatchExecutionScreen(
                 context = context,
                 patchState = patchState,
+                appLabel = screen.source.label,
                 onDone = {
                     currentScreen = Screen.Dashboard
                 }

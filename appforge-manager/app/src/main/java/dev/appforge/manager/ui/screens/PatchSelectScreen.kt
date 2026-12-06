@@ -1,6 +1,6 @@
 package dev.appforge.manager.ui.screens
 
-import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,36 +11,48 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.ui.components.PatchItemCard
 import dev.appforge.patcher.patch.Patch
-import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.PatchCatalog
+import dev.appforge.patches.PatchDescription
+
+/** Suffix used for side-by-side clones. Kept in one place for UI and engine. */
+const val STANDALONE_PACKAGE_SUFFIX = ".appforge"
 
 @Composable
 fun PatchSelectScreen(
-    apkUri: Uri,
-    onStartPatching: (List<Patch>) -> Unit,
+    source: SourceApkStore.SourceApk,
+    onStartPatching: (List<Patch>, String?) -> Unit,
     onCancel: () -> Unit
 ) {
-    val patchList = remember { YouTubePatches.getPatchDescriptions() }
-    val selectionMap = remember {
+    val bundle = remember(source.packageName) { PatchCatalog.bundleFor(source.packageName) }
+    val patchList: List<PatchDescription> = bundle?.patchDescriptions ?: emptyList()
+
+    val selectionMap = remember(patchList) {
         mutableStateMapOf<String, Boolean>().apply {
             patchList.forEach { put(it.name, it.defaultEnabled) }
         }
     }
     // Per-option switches, keyed by "<patch name>/<option id>".
-    val optionMap = remember {
+    val optionMap = remember(patchList) {
         mutableStateMapOf<String, Boolean>().apply {
             patchList.forEach { patch ->
                 patch.options.forEach { option ->
@@ -50,7 +62,10 @@ fun PatchSelectScreen(
         }
     }
 
-    // System back returns to the dashboard.
+    // Cloning is the safe default: the stock app stays installed, and later
+    // AppForge builds update the clone in place.
+    var standalone by remember(source.packageName) { mutableStateOf(true) }
+
     BackHandler(enabled = true) { onCancel() }
 
     Column(
@@ -68,12 +83,96 @@ fun PatchSelectScreen(
         )
 
         Text(
-            text = "Target: YouTube (${apkUri.lastPathSegment ?: "APK"})",
-            style = MaterialTheme.typography.bodySmall,
+            text = source.label,
+            style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            text = "${source.packageName} · ${source.versionName ?: "unknown version"}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        if (bundle == null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "No patches for this app yet",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "AppForge currently ships patches for " +
+                            PatchCatalog.bundles.joinToString { it.displayName } +
+                            ". Support for other apps is added as dedicated bundles — " +
+                            "generic patches are intentionally not offered.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                Text("Back")
+            }
+            return@Column
+        }
+
+        // ── Installation mode ────────────────────────────────────────────
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Install alongside the original",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (standalone) {
+                            "Keeps ${source.label} installed. The clone is " +
+                                "${source.packageName}$STANDALONE_PACKAGE_SUFFIX."
+                        } else {
+                            "Replaces the existing app. This only works if it was " +
+                                "previously installed from AppForge."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                }
+                Switch(
+                    checked = standalone,
+                    onCheckedChange = { standalone = it }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "${bundle.displayName} patches",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -120,9 +219,13 @@ fun PatchSelectScreen(
                                 .toSet()
                             patchInfo.patchFactory(chosenOptions)
                         }
-                    onStartPatching(activePatches)
+                    onStartPatching(
+                        activePatches,
+                        if (standalone) STANDALONE_PACKAGE_SUFFIX else null
+                    )
                 },
                 modifier = Modifier.weight(1f),
+                enabled = patchList.any { selectionMap[it.name] == true },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
                 )
@@ -132,4 +235,3 @@ fun PatchSelectScreen(
         }
     }
 }
-

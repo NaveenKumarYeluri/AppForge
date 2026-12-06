@@ -1,7 +1,6 @@
 package dev.appforge.manager.service
 
 import android.content.Context
-import android.net.Uri
 import android.os.Build
 import android.util.Log
 import dev.appforge.manager.source.AbiFilter
@@ -38,25 +37,27 @@ class PatcherExecutionEngine(private val context: Context) {
     val patchState: StateFlow<PatchState> = _patchState
 
     /**
-     * Executes the patching pipeline asynchronously.
+     * Executes the patching pipeline asynchronously for an already-imported
+     * source APK.
+     *
+     * @param packageSuffix When set (e.g. `".appforge"`), the output is a clone
+     *                      that installs alongside the original app.
      */
     suspend fun executePatching(
-        inputApkUri: Uri,
-        patchesToApply: List<Patch>
+        source: SourceApkStore.SourceApk,
+        patchesToApply: List<Patch>,
+        packageSuffix: String? = null
     ): PatcherResult = withContext(Dispatchers.IO) {
         val cacheDir = context.cacheDir
         val workDir = File(cacheDir, "patcher_work_${System.currentTimeMillis()}").apply { mkdirs() }
-        val outputApkFile = File(context.getExternalFilesDir(null) ?: context.filesDir, "AppForge-Patched.apk")
+        val outputDir = context.getExternalFilesDir(null) ?: context.filesDir
+        val outputApkFile = File(outputDir, "${source.packageName}-patched.apk")
 
         try {
-            _patchState.value = PatchState.Progress("Preparing", "Saving APK for patching...", 0.05f)
-
-            // Persist the source (storage pick or download) so a failed run can be
-            // retried from the dashboard without selecting or downloading it again.
-            val inputApkFile = SourceApkStore.saveFromUri(context, inputApkUri)
+            _patchState.value = PatchState.Progress("Preparing", "Preparing ${source.label}...", 0.05f)
 
             val config = PatcherConfig(
-                apkPath = inputApkFile,
+                apkPath = source.file,
                 outputPath = outputApkFile,
                 tempDir = workDir,
                 resourceDecodingEnabled = true,
@@ -64,7 +65,8 @@ class PatcherExecutionEngine(private val context: Context) {
                 keystorePath = PatchSigningKey.keystore(context),
                 keystorePassword = PatchSigningKey.PASSWORD,
                 // Universal APKs carry every ABI; keep only the one this device uses.
-                entryFilter = AbiFilter.forPrimaryAbi(Build.SUPPORTED_ABIS.firstOrNull())
+                entryFilter = AbiFilter.forPrimaryAbi(Build.SUPPORTED_ABIS.firstOrNull()),
+                packageSuffix = packageSuffix
             )
 
             val patcher = Patcher(config)
@@ -76,6 +78,7 @@ class PatcherExecutionEngine(private val context: Context) {
                         Patcher.PatchStep.LOADING_BYTECODE -> 0.30f
                         Patcher.PatchStep.DECODING_RESOURCES -> 0.45f
                         Patcher.PatchStep.PATCHING -> 0.60f
+                        Patcher.PatchStep.RENAMING -> 0.65f
                         Patcher.PatchStep.WRITING_BYTECODE -> 0.75f
                         Patcher.PatchStep.REBUILDING -> 0.85f
                         Patcher.PatchStep.ALIGNING -> 0.90f
@@ -116,7 +119,7 @@ class PatcherExecutionEngine(private val context: Context) {
             // A failed run keeps the source APK for a cheap retry; a successful one
             // removes it unless the user prefers to keep it.
             if (result.outputApkOrNull != null && !SourcePreferences.keepAfterPatch(context)) {
-                SourceApkStore.remove(context)
+                SourceApkStore.remove(context, source)
             }
 
             result

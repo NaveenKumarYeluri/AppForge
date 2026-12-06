@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.PatchOptionInfo
 
 /**
  * A patch card with an optional nested list of fine-grained toggles.
@@ -29,7 +29,7 @@ fun PatchItemCard(
     description: String,
     isSelected: Boolean,
     onToggle: (Boolean) -> Unit,
-    options: List<YouTubePatches.PatchOptionInfo> = emptyList(),
+    options: List<PatchOptionInfo> = emptyList(),
     optionSelected: (String) -> Boolean = { false },
     onOptionToggle: (String, Boolean) -> Unit = { _, _ -> }
 ) {

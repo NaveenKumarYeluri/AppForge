@@ -33,6 +33,7 @@ import dev.appforge.manager.util.ApkInstaller
 fun PatchExecutionScreen(
     context: Context,
     patchState: PatcherExecutionEngine.PatchState,
+    appLabel: String,
     onDone: () -> Unit
 ) {
     Column(
@@ -49,7 +50,7 @@ fun PatchExecutionScreen(
 
             is PatcherExecutionEngine.PatchState.Progress -> {
                 Text(
-                    text = "Patching YouTube",
+                    text = "Patching $appLabel",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary

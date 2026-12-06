@@ -1,60 +1,52 @@
 package dev.appforge.manager.source
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
 
 /**
- * Durable storage for the APK the user is patching.
+ * Durable, per-app storage for APKs the user is patching.
  *
- * Downloads used to live in the cache directory, which meant a failed patch threw
- * the file away (and the OS could clear it anyway). YouTube builds are 60–200 MB,
- * so re-downloading on every retry is painful. This store keeps the prepared APK
- * in app-private `filesDir` until:
- *
- * - the user removes it from the dashboard, or
- * - a patch run succeeds and the "keep" preference is disabled.
+ * A source APK is kept in app-private `filesDir/sources/<package>.apk` until the
+ * user removes it or a successful patch run discards it (depending on the
+ * "keep source APK" preference). Keeping one file per package means switching
+ * between supported apps no longer throws away the previous download.
  */
 object SourceApkStore {
 
     private const val DIR_NAME = "sources"
-    private const val FILE_NAME = "source.apk"
+    private const val LAST_FILE = "last.txt"
 
-    /** The persisted source APK (may not exist yet). */
-    fun file(context: Context): File = File(sourcesDir(context), FILE_NAME)
+    /** Metadata read from an APK's manifest via [PackageManager]. */
+    data class SourceApk(
+        val file: File,
+        val packageName: String,
+        val label: String,
+        val versionName: String?,
+        val versionCode: Long
+    )
 
-    /** Whether a usable source APK is stored. */
-    fun hasSource(context: Context): Boolean = file(context).let { it.isFile && it.length() > 0 }
+    /** The stored APK for [packageName] (may not exist yet). */
+    fun fileFor(context: Context, packageName: String): File =
+        File(sourcesDir(context), "$packageName.apk")
 
-    /** Copies [source] into persistent storage, replacing any previous build. */
-    fun save(context: Context, source: File): File {
-        val target = file(context)
-        source.copyTo(target, overwrite = true)
-        return target
-    }
-
-    /**
-     * Persists the APK behind [uri] (storage pick, download, or the saved build).
-     *
-     * Called at the start of every patch run so a failure can be retried without
-     * asking the user to pick or download the file again.
-     *
-     * @throws IOException if the URI cannot be read.
-     */
-    fun saveFromUri(context: Context, uri: Uri): File {
-        val target = file(context)
-
-        // "Use saved APK" hands us a URI for this very file; don't copy it onto itself.
-        if (uri.authority == "${context.packageName}.fileprovider" &&
-            uri.lastPathSegment == FILE_NAME &&
-            target.isFile && target.length() > 0
-        ) {
-            return target
+    /** Imports the APK behind [uri], replacing any previous build of the same app. */
+    @Throws(IOException::class)
+    fun import(context: Context, uri: Uri): SourceApk {
+        // "Use saved APK" points at a file we already own: read it in place.
+        if (uri.authority == "${context.packageName}.fileprovider") {
+            val name = File(uri.lastPathSegment ?: "").name
+            val existing = File(sourcesDir(context), name)
+            if (existing.isFile && existing.length() > 0) {
+                return remember(context, inspect(context, existing))
+            }
         }
 
-        val temp = File(context.cacheDir, "source-import.apk")
+        val temp = File(context.cacheDir, "source-import-${System.nanoTime()}.apk")
         try {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 temp.outputStream().use { output -> input.copyTo(output) }
@@ -64,26 +56,91 @@ object SourceApkStore {
                 throw IOException("The selected APK is empty or unreadable")
             }
 
+            val inspected = inspect(context, temp)
+            val target = fileFor(context, inspected.packageName)
             temp.copyTo(target, overwrite = true)
-            return target
+            return remember(context, inspected.copy(file = target))
         } finally {
             temp.delete()
         }
     }
 
-    /** Deletes the stored APK. @return `true` if a file was removed. */
-    fun remove(context: Context): Boolean = file(context).delete()
+    /** The most recently imported source, or `null` when none is stored. */
+    fun last(context: Context): SourceApk? {
+        val marker = lastMarker(context)
+        if (!marker.isFile) return null
+        val packageName = marker.readText().trim()
+        if (packageName.isEmpty()) return null
+        val file = fileFor(context, File(packageName).name)
+        if (!file.isFile || file.length() == 0L) return null
+        return runCatching { inspect(context, file) }.getOrNull()
+    }
 
-    /** Size of the stored APK in bytes, or `0` when absent. */
+    /** Deletes the most recently used source APK. */
+    fun remove(context: Context): Boolean {
+        val source = last(context) ?: return false
+        return remove(context, source)
+    }
+
+    /** Deletes [source], clearing the "last used" marker when it points at it. */
+    fun remove(context: Context, source: SourceApk): Boolean {
+        val marker = lastMarker(context)
+        if (marker.isFile && marker.readText().trim() == source.packageName) {
+            marker.delete()
+        }
+        return source.file.delete()
+    }
+
+    /** Whether a usable source APK is stored. */
+    fun hasSource(context: Context): Boolean = last(context) != null
+
+    /** Size of the most recent stored APK in bytes, or `0` when absent. */
     fun sizeBytes(context: Context): Long =
-        file(context).takeIf { it.isFile }?.length() ?: 0L
+        last(context)?.file?.takeIf { it.isFile }?.length() ?: 0L
 
-    /** A `content://` URI for the stored APK, suitable for [android.content.ContentResolver]. */
-    fun uri(context: Context): Uri = FileProvider.getUriForFile(
+    /** A `content://` URI for [source], suitable for [android.content.ContentResolver]. */
+    fun uri(context: Context, source: SourceApk): Uri = FileProvider.getUriForFile(
         context,
         "${context.packageName}.fileprovider",
-        file(context)
+        source.file
     )
+
+    /** Reads package metadata from an APK file. */
+    @Throws(IOException::class)
+    fun inspect(context: Context, file: File): SourceApk {
+        val manager = context.packageManager
+        @Suppress("DEPRECATION")
+        val info = manager.getPackageArchiveInfo(file.absolutePath, 0)
+        val app = info?.applicationInfo
+            ?: throw IOException("This file is not a readable APK")
+
+        // PackageManager needs these paths to resolve the label from resources.
+        app.sourceDir = file.absolutePath
+        app.publicSourceDir = file.absolutePath
+
+        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+
+        return SourceApk(
+            file = file,
+            packageName = info.packageName,
+            label = runCatching { manager.getApplicationLabel(app).toString() }
+                .getOrDefault(info.packageName),
+            versionName = info.versionName,
+            versionCode = versionCode
+        )
+    }
+
+    private fun remember(context: Context, source: SourceApk): SourceApk {
+        lastMarker(context).writeText(source.packageName)
+        return source
+    }
+
+    private fun lastMarker(context: Context): File = File(sourcesDir(context), LAST_FILE)
 
     private fun sourcesDir(context: Context): File =
         File(context.filesDir, DIR_NAME).apply { mkdirs() }
