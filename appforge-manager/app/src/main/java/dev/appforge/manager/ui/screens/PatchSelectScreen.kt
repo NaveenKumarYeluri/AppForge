@@ -219,6 +219,10 @@ fun PatchSelectScreen(
                                 .toSet()
                             patchInfo.patchFactory(chosenOptions)
                         }
+                        .toMutableList()
+                    if (standalone) {
+                        activePatches += bundle.cloneSupportPatches()
+                    }
                     onStartPatching(
                         activePatches,
                         if (standalone) STANDALONE_PACKAGE_SUFFIX else null

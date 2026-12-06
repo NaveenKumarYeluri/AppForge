@@ -56,6 +56,13 @@ interface AppPatchBundle {
             .filter { it.defaultEnabled }
             .map { it.patchFactory(defaultOptions(it)) }
 
+    /**
+     * Patches applied automatically when the result is installed as a clone
+     * (alongside the original app). They fix package-name assumptions in the
+     * target app and are not offered as user-facing toggles.
+     */
+    fun cloneSupportPatches(): List<Patch> = emptyList()
+
     /** Option ids enabled by default for [description]. */
     fun defaultOptions(description: PatchDescription): Set<String> =
         description.options.filter { it.defaultEnabled }.map { it.id }.toSet()
