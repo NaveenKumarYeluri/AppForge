@@ -140,7 +140,6 @@ src/main/kotlin/dev/appforge/patcher/
 ## Dependencies
 
 - **dexlib2** — DEX bytecode parsing and mutation
-- **smali** — Smali text compilation
 - **multidexlib2** — per-DEX writing that preserves large string pools
 - **apksig** — official v1/v2/v3 APK signing
 - **BouncyCastle** — keystore and certificate handling
