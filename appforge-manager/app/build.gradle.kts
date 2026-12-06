@@ -125,6 +125,8 @@ dependencies {
     // Dexlib2 & Smali
     implementation("com.android.tools.smali:smali-dexlib2:3.0.7")
     implementation("com.android.tools.smali:smali:3.0.7")
+    // multidexlib2: DEX writer that preserves pools for large apps
+    implementation("io.github.canny1913:multidexlib2:3.0.2")
 
     // APK signing & Crypto
     implementation("org.bouncycastle:bcprov-jdk18on:1.78")

@@ -42,8 +42,7 @@ import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableClassDef
 import com.android.tools.smali.dexlib2.immutable.ImmutableDexFile
-import com.android.tools.smali.dexlib2.writer.io.MemoryDataStore
-import com.android.tools.smali.dexlib2.writer.pool.DexPool
+import lanchon.multidexlib2.RawDexIO
 import java.io.File
 
 /**
@@ -57,17 +56,19 @@ import java.io.File
  * @param dexFiles List of DEX files extracted from the APK (e.g., `classes.dex`,
  *                 `classes2.dex`, …). Each file is parsed eagerly in the constructor.
  */
-class BytecodeContext(dexFiles: List<File>) {
+class BytecodeContext(private val dexFiles: List<File>) {
 
     // ── Constants ─────────────────────────────────────────────────────────────
 
     companion object {
         /**
-         * Maximum number of method references allowed in a single DEX file.
-         * The Dalvik/ART specification limits a DEX file to 65 536 method IDs.
-         * When we exceed this, we must split into multiple DEX files (multi-dex).
+         * Maximum number of items allowed in one DEX pool.
+         *
+         * The DEX format limits type/proto/field/method ids to 65 535. String
+         * indices may exceed this through `const-string/jumbo`, which
+         * multidexlib2 handles while preserving the original pool order.
          */
-        private const val MAX_METHOD_REFS_PER_DEX = 65536
+        private const val MAX_POOL_SIZE = 0xFFFF
     }
 
     // ── Loaded classes ────────────────────────────────────────────────────────
@@ -300,90 +301,75 @@ class BytecodeContext(dexFiles: List<File>) {
     // ── Serialisation ─────────────────────────────────────────────────────────
 
     /**
-     * Writes all classes back to DEX files in [outputDir].
+     * Writes the (possibly modified) classes back to DEX files in [outputDir].
      *
-     * If the total number of method references exceeds [MAX_METHOD_REFS_PER_DEX]
-     * (65 536), the classes are automatically split across multiple DEX files
-     * (`classes.dex`, `classes2.dex`, `classes3.dex`, …). This is the standard
-     * Android **multi-dex** approach.
+     * ### Why per-DEX writing?
+     * YouTube's DEX files contain more than 65 535 strings. Re-pooling every class
+     * into a fresh `DexPool` reorders those strings, which pushes a plain
+     * `const-string` operand above 65 535 and makes dexlib2 fail with
+     * `Unsigned short value out of range`.
      *
-     * ### How the split works
-     * We fill a [DexPool] until it approaches the method-reference limit, then flush
-     * it to a file and start a new pool. This is a simplified heuristic — the Android
-     * build tools use a more sophisticated algorithm, but this works for patching.
+     * Instead we rewrite **each original DEX separately** with multidexlib2's
+     * `RawDexIO`, preserving its existing pool order. Only classes that changed
+     * are substituted; everything else is kept as-is.
+     *
+     * Classes added by patches (not present in any original DEX) are appended to
+     * a new trailing DEX file.
      *
      * @param outputDir Directory where DEX files are written. Created if it doesn't exist.
      * @return List of [File]s written (e.g., `[classes.dex, classes2.dex]`).
      */
     fun writeDexFiles(outputDir: File): List<File> {
-        // Ensure the output directory exists.
         outputDir.mkdirs()
 
-        val writtenFiles = mutableListOf<File>()
+        val opcodes = Opcodes.getDefault()
+        val currentByType = classes.associateBy { it.type }
+        val consumedTypes = mutableSetOf<String>()
+        val written = mutableListOf<File>()
+        val writer = RawDexIO()
 
-        // We use a simple strategy: try to fit all classes into one DEX first.
-        // If the DexPool reports too many method references, we split.
-        var dexIndex = 1           // 1 → "classes.dex", 2 → "classes2.dex", …
-        var currentPool = DexPool(Opcodes.getDefault())
-        var methodCount = 0        // rough estimate of method references in current pool
-
-        for (classDef in classes) {
-            // Estimate the method references this class contributes.
-            // Each method definition is at least one method reference, and method
-            // bodies may reference additional methods (invoke-* instructions).
-            // For simplicity, we count defined methods as a lower-bound proxy.
-            val classMethodCount = classDef.methods.count()
-
-            // Check if adding this class would push us over the limit.
-            if (methodCount + classMethodCount > MAX_METHOD_REFS_PER_DEX && methodCount > 0) {
-                // Flush the current pool to a file and start a new one.
-                val dexFile = writeDexPool(currentPool, outputDir, dexIndex)
-                writtenFiles.add(dexFile)
-                dexIndex++
-                currentPool = DexPool(Opcodes.getDefault())
-                methodCount = 0
+        dexFiles.forEachIndexed { index, sourceDex ->
+            // Reload the original DEX so we can keep its class order (and therefore
+            // its pool order) intact.
+            val original = DexFileFactory.loadDexFile(sourceDex, opcodes)
+            val orderedClasses = original.classes.map { classDef ->
+                consumedTypes += classDef.type
+                currentByType[classDef.type] ?: classDef
             }
 
-            // Intern (add) the class into the current pool.
-            currentPool.internClass(classDef)
-            methodCount += classMethodCount
+            val fileName = dexFileName(index + 1)
+            val output = File(outputDir, fileName)
+
+            // Write to a temp file first: the source DEX is also the destination.
+            val temp = File(outputDir, "$fileName.tmp")
+            writer.writeRawDexFile(temp, ImmutableDexFile(opcodes, orderedClasses), MAX_POOL_SIZE)
+
+            if (output.exists()) output.delete()
+            temp.renameTo(output)
+            written += output
         }
 
-        // Flush any remaining classes in the last pool.
-        if (methodCount > 0 || writtenFiles.isEmpty()) {
-            val dexFile = writeDexPool(currentPool, outputDir, dexIndex)
-            writtenFiles.add(dexFile)
+        // Classes introduced by patches that were not in any original DEX.
+        val extras = classes.filter { it.type !in consumedTypes }
+        if (extras.isNotEmpty()) {
+            val fileName = dexFileName(written.size + 1)
+            val output = File(outputDir, fileName)
+            val temp = File(outputDir, "$fileName.tmp")
+
+            writer.writeRawDexFile(temp, ImmutableDexFile(opcodes, extras), MAX_POOL_SIZE)
+
+            if (output.exists()) output.delete()
+            temp.renameTo(output)
+            written += output
         }
 
-        return writtenFiles
+        return written
     }
+
+    private fun dexFileName(index: Int): String =
+        if (index == 1) "classes.dex" else "classes$index.dex"
 
     // ── Private helpers ───────────────────────────────────────────────────────
-
-    /**
-     * Writes a single [DexPool] to a file within [outputDir].
-     *
-     * @param pool     The populated DexPool to serialise.
-     * @param outputDir Target directory.
-     * @param index    1-based index: 1 → `classes.dex`, 2 → `classes2.dex`, etc.
-     * @return The written [File].
-     */
-    private fun writeDexPool(pool: DexPool, outputDir: File, index: Int): File {
-        // Android convention: the first DEX is "classes.dex", subsequent ones are
-        // "classes2.dex", "classes3.dex", etc.
-        val fileName = if (index == 1) "classes.dex" else "classes$index.dex"
-        val outputFile = File(outputDir, fileName)
-
-        // DexPool.writeTo expects a DataStore. MemoryDataStore buffers in memory,
-        // which is fine for the sizes we deal with (a few MB per DEX).
-        val dataStore = MemoryDataStore()
-        pool.writeTo(dataStore)
-
-        // Write the in-memory buffer to disk.
-        outputFile.writeBytes(dataStore.data)
-
-        return outputFile
-    }
 
     /**
      * Rebuilds the [classIndex] from the current contents of [classes].

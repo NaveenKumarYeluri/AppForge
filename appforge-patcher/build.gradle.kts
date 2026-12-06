@@ -21,6 +21,8 @@ dependencies {
     implementation(libs.smali.dexlib2)
     // smali: compile Smali text → DEX instructions at runtime
     implementation(libs.smali.core)
+    // multidexlib2: write DEX files while preserving their pools (jumbo strings)
+    implementation("io.github.canny1913:multidexlib2:3.0.2")
 
     // ── Resource decoding ─────────────────────────────────────
     // Apktool is only needed by the desktop `appforge-resources` module, so the
