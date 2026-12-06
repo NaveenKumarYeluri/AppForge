@@ -26,7 +26,7 @@ class HideAdsOptionsTest {
 
     @Test
     fun `manager sees the ad options`() {
-        val hideAds = YouTubePatches.getPatchDescriptions().first { it.name == "Hide Ads" }
+        val hideAds = YouTubePatches.patchDescriptions.first { it.name == "Hide Ads" }
 
         assertEquals(
             listOf("video", "feed", "shorts", "overlay"),
