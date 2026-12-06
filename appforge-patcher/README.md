@@ -26,16 +26,16 @@ Input APK ──► Extract ──► Parse DEX ──► Apply Patches ──�
 | `BytecodeContext` | Provides access to all DEX classes and methods |
 | `ResourceContext` | Provides access to decoded Android resources |
 | `ApkBundle` | Handles APK extraction and repackaging |
-| `ApkSigner` | Signs the output APK with a debug certificate |
+| `ApkSigner` | Signs the output APK with v1 + v2 + v3 using a stable key |
 
 ## Building
 
 ```bash
 # Build the library
-./gradlew build
+gradle build
 
 # Publish to local Maven (so other projects can use it)
-./gradlew publishToMavenLocal
+gradle publishToMavenLocal
 ```
 
 Requires **JDK 17+**.
@@ -51,7 +51,8 @@ import java.io.File
 // 1. Configure
 val config = PatcherConfig(
     apkPath = File("youtube.apk"),
-    outputPath = File("youtube-patched.apk")
+    outputPath = File("youtube-patched.apk"),
+    packageSuffix = ".appforge"   // optional: install alongside the original
 )
 
 // 2. Create patcher and apply patches
@@ -126,7 +127,10 @@ src/main/kotlin/dev/appforge/patcher/
 │   └── SmaliCompiler.kt     # Smali text → instructions
 ├── resource/
 │   ├── ResourceContext.kt   # Resource file access
-│   └── XmlEditor.kt         # XML manipulation
+│   ├── ManifestContext.kt   # Compiled-manifest edits + package renames
+│   ├── XmlEditor.kt         # XML manipulation
+│   ├── axml/AndroidBinaryXml.kt # AXML attribute/string-pool editor
+│   └── arsc/ResourceTable.kt    # resources.arsc package rename
 └── apk/
     ├── ApkBundle.kt         # APK extraction/repackaging
     ├── ApkSigner.kt         # APK signing
@@ -137,7 +141,8 @@ src/main/kotlin/dev/appforge/patcher/
 
 - **dexlib2** — DEX bytecode parsing and mutation
 - **smali** — Smali text compilation
-- **apktool-lib** — Android resource decoding
-- **BouncyCastle** — Cryptographic APK signing
-- **Kotlin Coroutines** — Async operations with progress
+- **multidexlib2** — per-DEX writing that preserves large string pools
+- **apksig** — official v1/v2/v3 APK signing
+- **BouncyCastle** — keystore and certificate handling
+- **Kotlin Coroutines** — async operations with progress
 
