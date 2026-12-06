@@ -25,6 +25,8 @@ Patches are implemented specifically for this project against each app's code.
   YouTube (split `.apkm` bundles are merged automatically), or a direct URL.
 - **Source retention** — downloaded APKs stay available for retries until a run
   succeeds (or longer, if "Keep source APK" is enabled).
+- **Install or save** — after a successful run, install the result directly or
+  save the APK anywhere through the system file picker.
 - **Themes** — custom accent palettes plus dark/light mode; Material You
   wallpaper colours are offered only on Android 12+.
 
