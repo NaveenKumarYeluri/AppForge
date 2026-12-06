@@ -78,7 +78,10 @@ class ApkSigner(
         }
 
         outputApk.parentFile?.mkdirs()
-        val sanitized = File(outputApk.parentFile, "${inputApk.nameWithoutExtension}.unsigned.apk")
+        // Keep the stripped copy next to the (temporary) input rather than next to
+        // the final output: the output folder is user-visible through FileProvider,
+        // and a leftover 90 MB file there would be surprising.
+        val sanitized = File(inputApk.parentFile, "${inputApk.nameWithoutExtension}.unsigned.apk")
 
         try {
             stripExistingSignatures(inputApk, sanitized)
