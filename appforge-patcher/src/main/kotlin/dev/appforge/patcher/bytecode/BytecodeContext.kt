@@ -62,13 +62,15 @@ class BytecodeContext(private val dexFiles: List<File>) {
 
     companion object {
         /**
-         * Maximum number of items allowed in one DEX pool.
+         * Pool-size threshold for a single DEX write.
          *
-         * The DEX format limits type/proto/field/method ids to 65 535. String
-         * indices may exceed this through `const-string/jumbo`, which
-         * multidexlib2 handles while preserving the original pool order.
+         * multidexlib2 treats this as the maximum number of pool items before it
+         * reports overflow (used when splitting into multiple DEX files). We are
+         * rewriting an existing DEX, so we pass a large value to disable splitting
+         * — YouTube DEX files already contain more than 65 535 strings and rely on
+         * `const-string/jumbo`.
          */
-        private const val MAX_POOL_SIZE = 0xFFFF
+        private const val MAX_POOL_SIZE = Int.MAX_VALUE
     }
 
     // ── Loaded classes ────────────────────────────────────────────────────────
