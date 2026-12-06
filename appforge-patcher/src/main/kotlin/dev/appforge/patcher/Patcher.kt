@@ -83,6 +83,8 @@ class Patcher(private val config: PatcherConfig) {
         DECODING_RESOURCES,
         /** Applying patches */
         PATCHING,
+        /** Renaming the package so the clone installs alongside the original */
+        RENAMING,
         /** Writing modified bytecode back to DEX */
         WRITING_BYTECODE,
         /** Rebuilding the APK file */
@@ -243,6 +245,16 @@ class Patcher(private val config: PatcherConfig) {
                 val rebuiltApk = File(config.tempDir, "rebuilt-resources.apk")
                 config.resourceDecoder!!.encode(apkBundle.resourcesDir, rebuiltApk)
                 apkBundle.mergeEntriesFrom(rebuiltApk)
+            }
+
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // Step 4c: Optional package rename for a side-by-side install
+            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            if (!config.packageSuffix.isNullOrEmpty()) {
+                callback?.onStepStarted(PatchStep.RENAMING, "Renaming package...")
+                val renameContext = manifestContext
+                    ?: ManifestContext(File(apkBundle.extractedDir, "AndroidManifest.xml"))
+                renameContext.renamePackage(config.packageSuffix)
             }
 
             // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

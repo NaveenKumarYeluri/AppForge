@@ -83,7 +83,22 @@ data class PatcherConfig(
      * libraries for ABIs the device does not use: a universal YouTube APK ships
      * ~286 MB of `.so` files across four ABIs, most of which are never loaded.
      */
-    val entryFilter: ((String) -> Boolean)? = null
+    val entryFilter: ((String) -> Boolean)? = null,
+
+    /**
+     * Optional suffix appended to the app's package name, producing a **clone**
+     * that installs alongside the original instead of replacing it.
+     *
+     * For example, `".appforge"` turns `com.google.android.youtube` into
+     * `com.google.android.youtube.appforge`. Both the manifest and
+     * `resources.arsc` are rewritten; the output is still signed with the regular
+     * AppForge key, so later clone builds update in place.
+     *
+     * `null` (the default) keeps the original package name, which means the
+     * patched APK updates the installed app — possible only when it was signed
+     * with the same key, so freshly patched stock apps normally need the clone.
+     */
+    val packageSuffix: String? = null
 ) {
     init {
         // Fail fast with a clear message if the input APK doesn't exist.
