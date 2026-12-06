@@ -61,6 +61,46 @@ class AndroidBinaryXmlTest {
         }
     }
 
+    @Test
+    fun `reads a string attribute such as the package name`() {
+        val file = manifestFileWithPackage("com.example.app")
+
+        assertEquals(
+            "com.example.app",
+            AndroidBinaryXml.readString(file, "manifest", "package")
+        )
+    }
+
+    @Test
+    fun `replacing strings keeps the rest of the document readable`() {
+        val file = manifestFileWithPackage("com.example.app")
+
+        val changed = AndroidBinaryXml.replaceStrings(file) { value ->
+            if (value == "com.example.app" || value.startsWith("com.example.app.")) {
+                "com.example.app.forge" + value.removePrefix("com.example.app")
+            } else {
+                value
+            }
+        }
+
+        assertEquals(2, changed)
+        assertEquals(
+            "com.example.app.forge",
+            AndroidBinaryXml.readString(file, "manifest", "package")
+        )
+        assertEquals(
+            "com.example.app.forge.fileprovider",
+            AndroidBinaryXml.readString(file, "provider", "authorities")
+        )
+
+        // Following chunks were shifted but must still be locatable.
+        val debuggable = assertNotNull(
+            AndroidBinaryXml.read(file, "application", "debuggable")
+        )
+        assertEquals(0, debuggable.data)
+        assertTrue(AndroidBinaryXml.setBoolean(file, "application", "debuggable", true))
+    }
+
     // ── Fixture construction ──────────────────────────────────────────────
 
     private fun manifestFile(debuggable: Boolean): File {
@@ -68,6 +108,92 @@ class AndroidBinaryXmlTest {
         file.writeBytes(buildManifest(debuggable))
         file.deleteOnExit()
         return file
+    }
+
+    private fun manifestFileWithPackage(packageName: String): File {
+        val file = File.createTempFile("AndroidManifest", ".xml")
+        file.writeBytes(buildManifestWithPackage(packageName))
+        file.deleteOnExit()
+        return file
+    }
+
+    /** Manifest with a string package attribute, a provider authority and a boolean. */
+    private fun buildManifestWithPackage(packageName: String): ByteArray {
+        val pool = buildStringPool(
+            listOf(
+                "manifest",
+                "package",
+                packageName,
+                "provider",
+                "authorities",
+                "$packageName.fileprovider",
+                "application",
+                "debuggable"
+            )
+        )
+        val manifest = buildStartElementWithStringAttribute(
+            nameIndex = 0,
+            attributeNameIndex = 1,
+            stringIndex = 2
+        )
+        val provider = buildStartElementWithStringAttribute(
+            nameIndex = 3,
+            attributeNameIndex = 4,
+            stringIndex = 5
+        )
+        val application = buildStartElement(
+            nameIndex = 6,
+            attributeNameIndex = 7,
+            debuggable = false
+        )
+        return buildDocument(listOf(pool, manifest, provider, application))
+    }
+
+    private fun buildDocument(chunks: List<ByteArray>): ByteArray {
+        val total = 8 + chunks.sumOf { it.size }
+        val buf = ByteBuffer.allocate(total).order(little)
+        buf.putShort(0, 0x0003.toShort())   // RES_XML_TYPE
+        buf.putShort(2, 0x0008.toShort())   // header size
+        buf.putInt(4, total)
+        var position = 8
+        chunks.forEach { chunk ->
+            buf.put(position, chunk)
+            position += chunk.size
+        }
+        return buf.array()
+    }
+
+    private fun buildStartElementWithStringAttribute(
+        nameIndex: Int,
+        attributeNameIndex: Int,
+        stringIndex: Int
+    ): ByteArray {
+        val size = 16 + 20 + 20
+        val buf = ByteBuffer.allocate(size).order(little)
+
+        buf.putShort(0, 0x0102.toShort())     // RES_XML_START_ELEMENT_TYPE
+        buf.putShort(2, 16.toShort())         // header size
+        buf.putInt(4, size)
+        buf.putInt(8, 0)                      // line number
+        buf.putInt(12, -1)                    // comment
+        buf.putInt(16, -1)                    // namespace
+        buf.putInt(20, nameIndex)
+        buf.putShort(24, 20.toShort())        // attributeStart
+        buf.putShort(26, 20.toShort())        // attributeSize
+        buf.putShort(28, 1.toShort())         // attributeCount
+        buf.putShort(30, 0.toShort())
+        buf.putShort(32, 0.toShort())
+        buf.putShort(34, 0.toShort())
+
+        buf.putInt(36, -1)                    // namespace
+        buf.putInt(40, attributeNameIndex)
+        buf.putInt(44, stringIndex)           // rawValue
+        buf.putShort(48, 8.toShort())         // Res_value.size
+        buf.put(50, 0.toByte())
+        buf.put(51, AndroidBinaryXml.TYPE_STRING.toByte())
+        buf.putInt(52, stringIndex)
+
+        return buf.array()
     }
 
     /** Assembles a minimal AXML document containing one element and one attribute. */
