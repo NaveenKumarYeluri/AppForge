@@ -44,9 +44,21 @@ class StandaloneCompatPatch : BytecodePatch(
             ?: throw PatchException("Primes lifecycle method disappeared")
 
         method.replaceBodyWithReturnVoid()
+
+        // A re-signed app is rejected by the real Play Services package verifier.
+        // Point the bundled GMS client at microG/GmsCore instead; the AIDL
+        // interface names stay untouched, only the host package changes.
+        val redirected = context.replaceStringConstants { value ->
+            if (value == GOOGLE_PLAY_SERVICES_PACKAGE) GMS_CORE_PACKAGE else value
+        }
+        if (redirected == 0) {
+            throw PatchException("No Google Play Services package references were found")
+        }
     }
 
     companion object {
+        const val GOOGLE_PLAY_SERVICES_PACKAGE = "com.google.android.gms"
+        const val GMS_CORE_PACKAGE = "app.revanced.android.gms"
         /**
          * The method that logs/throws when a lifecycle event arrives before the
          * application finished Primes initialisation. It contains the full error
