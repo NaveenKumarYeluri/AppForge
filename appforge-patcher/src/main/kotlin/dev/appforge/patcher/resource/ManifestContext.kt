@@ -64,13 +64,18 @@ class ManifestContext(val manifestFile: File) {
         require(suffix.startsWith(".")) { "Package suffix must start with '.', got '$suffix'" }
 
         val target = current + suffix
+
+        // Rename package-qualified values (authorities, permissions, process
+        // names, …) first. The exact package string is left alone so values such
+        // as microG's spoofed package declaration keep the original name.
         AndroidBinaryXml.replaceStrings(manifestFile) { value ->
-            if (value == current || value.startsWith("$current.")) {
+            if (value.startsWith("$current.")) {
                 target + value.removePrefix(current)
             } else {
                 value
             }
         }
+        AndroidBinaryXml.setString(manifestFile, "manifest", "package", target)
 
         val resourceTable = File(manifestFile.parentFile, "resources.arsc")
         if (resourceTable.isFile) {
@@ -78,6 +83,14 @@ class ManifestContext(val manifestFile: File) {
         }
         return target
     }
+
+    /**
+     * Adds `<meta-data>` entries to the `<application>` element.
+     *
+     * @return `true` if the entries were inserted.
+     */
+    fun addMetaData(entries: List<Pair<String, String>>): Boolean =
+        AndroidBinaryXml.addMetaData(manifestFile, entries)
 
     /**
      * Throws if an attribute could not be updated.

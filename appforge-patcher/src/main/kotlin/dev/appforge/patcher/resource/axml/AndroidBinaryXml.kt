@@ -99,9 +99,188 @@ object AndroidBinaryXml {
         val changed = strings.indices.count { strings[it] != pool.strings[it] }
         if (changed == 0) return 0
 
+        writeStringPool(file, bytes, buf, pool, strings)
+        return changed
+    }
+
+    /**
+     * Appends [values] to the string pool and returns their indices.
+     *
+     * Existing indices are preserved, so references in XML chunks remain valid.
+     */
+    fun addStrings(file: File, values: List<String>): List<Int> {
+        if (values.isEmpty()) return emptyList()
+
+        val bytes = file.readBytes()
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (buf.capacity() < 8 || u16(buf, 0) != RES_XML_TYPE) return emptyList()
+        val pool = findStringPool(bytes) ?: return emptyList()
+
+        val strings = pool.strings + values
+        writeStringPool(file, bytes, buf, pool, strings)
+        return (pool.strings.size until strings.size).toList()
+    }
+
+    /**
+     * Adds `<meta-data android:name="…" android:value="…">` elements to the
+     * `<application>` element.
+     *
+     * Existing chunks are used as templates, so the new elements are structurally
+     * identical to ones produced by `aapt2`. This is required for microG host
+     * declarations, which cannot be expressed by editing existing attributes.
+     *
+     * @return `true` if the elements were inserted.
+     */
+    fun addMetaData(file: File, entries: List<Pair<String, String>>): Boolean {
+        if (entries.isEmpty()) return false
+
+        val added = addStrings(file, entries.flatMap { listOf(it.first, it.second) })
+        if (added.isEmpty()) return false
+        val indices = added.chunked(2).map { it[0] to it[1] }
+
+        var bytes = file.readBytes()
+        var buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (u16(buf, 0) != RES_XML_TYPE) return false
+        val headerSize = u16(buf, 2)
+        val totalSize = minOf(buf.getInt(4), bytes.size)
+        val pool = findStringPool(bytes) ?: return false
+
+        val metaDataName = pool.strings.indexOf("meta-data")
+        val applicationName = pool.strings.indexOf("application")
+        val nameAttribute = pool.strings.indexOf("name")
+        val valueAttribute = pool.strings.indexOf("value")
+        if (metaDataName < 0 || applicationName < 0 || nameAttribute < 0 || valueAttribute < 0) {
+            return false
+        }
+
+        var templateStart = -1
+        var templateEnd = -1
+        var templateSize = 0
+        var nameAttributeOffset = -1
+        var valueAttributeOffset = -1
+
+        var insertionPoint = -1
+        var depth = 0
+        var insideApplication = false
+
+        var pos = headerSize
+        while (pos + 8 <= totalSize) {
+            val type = u16(buf, pos)
+            val size = buf.getInt(pos + 4)
+            if (size < 8 || pos + size > totalSize) break
+
+            if (type == RES_XML_START_ELEMENT_TYPE) {
+                val elementHeaderSize = u16(buf, pos + 2)
+                val elementNameIndex = buf.getInt(pos + 20)
+                val elementName = pool.strings.getOrNull(elementNameIndex)
+
+                if (templateStart < 0 && elementName == "meta-data") {
+                    val attributeStart = u16(buf, pos + 24)
+                    val attributeSize = u16(buf, pos + 26)
+                    val attributeCount = u16(buf, pos + 28)
+                    val attributesPos = pos + elementHeaderSize + attributeStart
+                    var namePos = -1
+                    var valuePos = -1
+                    for (i in 0 until attributeCount) {
+                        val attrPos = attributesPos + i * attributeSize
+                        if (attrPos + 20 > totalSize) break
+                        when (pool.strings.getOrNull(buf.getInt(attrPos + 4))) {
+                            "name" -> namePos = attrPos
+                            "value" -> valuePos = attrPos
+                        }
+                    }
+                    if (namePos >= 0 && valuePos >= 0 &&
+                        (buf.get(namePos + 15).toInt() and 0xFF) == TYPE_STRING &&
+                        (buf.get(valuePos + 15).toInt() and 0xFF) == TYPE_STRING
+                    ) {
+                        var end = pos + size
+                        while (end + 8 <= totalSize) {
+                            val endType = u16(buf, end)
+                            if (endType == 0x0103) {
+                                templateStart = pos
+                                templateSize = size
+                                templateEnd = end
+                                nameAttributeOffset = namePos - pos
+                                valueAttributeOffset = valuePos - pos
+                                break
+                            }
+                            val endSize = buf.getInt(end + 4)
+                            if (endSize < 8) break
+                            end += endSize
+                        }
+                    }
+                }
+
+                if (!insideApplication && elementName == "application") {
+                    insideApplication = true
+                    depth = 1
+                } else if (insideApplication) {
+                    depth++
+                }
+            } else if (type == 0x0103 && insideApplication) {
+                depth--
+                if (depth == 0) {
+                    insertionPoint = pos
+                    break
+                }
+            }
+            pos += size
+        }
+
+        if (templateStart < 0 || templateEnd < 0 || insertionPoint < 0) return false
+
+        val templateEndSize = buf.getInt(templateEnd + 4)
+        val template = bytes.copyOfRange(templateStart, templateEnd + templateEndSize)
+        val endOffset = templateEnd - templateStart
+        val output = ByteArrayOutputStream()
+
+        entries.forEachIndexed { index, _ ->
+            val clone = template.copyOf()
+            val cloneBuf = ByteBuffer.wrap(clone).order(ByteOrder.LITTLE_ENDIAN)
+            val (nameIndex, valueIndex) = indices[index]
+
+            cloneBuf.putInt(nameAttributeOffset + 8, nameIndex)
+            cloneBuf.putShort(nameAttributeOffset + 12, 8.toShort())
+            cloneBuf.put(nameAttributeOffset + 14, 0)
+            cloneBuf.put(nameAttributeOffset + 15, TYPE_STRING.toByte())
+            cloneBuf.putInt(nameAttributeOffset + 16, nameIndex)
+
+            cloneBuf.putInt(valueAttributeOffset + 8, valueIndex)
+            cloneBuf.putShort(valueAttributeOffset + 12, 8.toShort())
+            cloneBuf.put(valueAttributeOffset + 14, 0)
+            cloneBuf.put(valueAttributeOffset + 15, TYPE_STRING.toByte())
+            cloneBuf.putInt(valueAttributeOffset + 16, valueIndex)
+
+            output.write(clone, 0, endOffset + templateEndSize)
+        }
+
+        val inserted = output.toByteArray()
+        val result = ByteArray(totalSize + inserted.size)
+        System.arraycopy(bytes, 0, result, 0, insertionPoint)
+        System.arraycopy(inserted, 0, result, insertionPoint, inserted.size)
+        System.arraycopy(
+            bytes,
+            insertionPoint,
+            result,
+            insertionPoint + inserted.size,
+            totalSize - insertionPoint
+        )
+        ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN).putInt(4, result.size)
+        file.writeBytes(result)
+        return true
+    }
+
+    /** Rebuilds the string-pool chunk with [strings] and shifts following chunks. */
+    private fun writeStringPool(
+        file: File,
+        bytes: ByteArray,
+        buf: ByteBuffer,
+        pool: StringPool,
+        strings: List<String>
+    ) {
+        val totalSize = minOf(buf.getInt(4), bytes.size)
         val utf8 = (pool.flags and 0x100) != 0
         val encoded = strings.map { if (utf8) encodeUtf8(it) else encodeUtf16(it) }
-
         val offsets = IntArray(encoded.size)
         val data = ByteArrayOutputStream()
         encoded.forEachIndexed { index, bytesForString ->
@@ -112,7 +291,7 @@ object AndroidBinaryXml {
         val paddedDataSize = align4(stringData.size)
 
         // Layout: header | string offsets | style offsets | string data | style data
-        val stringsStart = pool.headerSize + 4 * pool.stringCount + 4 * pool.styleCount
+        val stringsStart = pool.headerSize + 4 * strings.size + 4 * pool.styleCount
         val styleDataSize =
             if (pool.styleCount > 0) pool.chunkSize - pool.stylesStart else 0
         val stylesStart =
@@ -123,7 +302,7 @@ object AndroidBinaryXml {
         chunk.putShort(0, RES_STRING_POOL_TYPE.toShort())
         chunk.putShort(2, pool.headerSize.toShort())
         chunk.putInt(4, newChunkSize)
-        chunk.putInt(8, pool.stringCount)
+        chunk.putInt(8, strings.size)
         chunk.putInt(12, pool.styleCount)
         // Clear the SORTED flag only: the new values may no longer be sorted.
         // (`and 0xFE` would also drop the UTF-8 flag at bit 8.)
@@ -139,7 +318,7 @@ object AndroidBinaryXml {
         val styleOffsetsStart = pool.chunkPos + pool.headerSize + 4 * pool.stringCount
         for (index in 0 until pool.styleCount) {
             chunk.putInt(
-                pool.headerSize + 4 * pool.stringCount + index * 4,
+                pool.headerSize + 4 * strings.size + index * 4,
                 buf.getInt(styleOffsetsStart + index * 4)
             )
         }
@@ -160,7 +339,6 @@ object AndroidBinaryXml {
         ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN).putInt(4, output.size)
 
         file.writeBytes(output)
-        return changed
     }
 
     /**
@@ -168,8 +346,7 @@ object AndroidBinaryXml {
      *
      * @return `true` if at least one matching attribute was updated.
      */
-    fun patch(file: File, element: String, attribute: String, dataType: Int, data: Int): Boolean {
-        var bytes = file.readBytes()
+    fun patch(file: File, element: String, attribute: String, dataType: Int, data: Int): Boolean {        var bytes = file.readBytes()
         val position = findAttribute(bytes, element, attribute) ?: return false
 
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -178,6 +355,27 @@ object AndroidBinaryXml {
         buf.put(position + 14, 0.toByte())               // Res_value.res0
         buf.put(position + 15, dataType.toByte())        // Res_value.dataType
         buf.putInt(position + 16, data)                  // Res_value.data
+
+        file.writeBytes(bytes)
+        return true
+    }
+
+    /**
+     * Sets a string attribute, appending [value] to the pool when needed.
+     *
+     * @return `true` if the attribute was found and updated.
+     */
+    fun setString(file: File, element: String, attribute: String, value: String): Boolean {
+        val index = addStrings(file, listOf(value)).firstOrNull() ?: return false
+        val bytes = file.readBytes()
+        val position = findAttribute(bytes, element, attribute) ?: return false
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+
+        buf.putInt(position + 8, index)
+        buf.putShort(position + 12, 8.toShort())
+        buf.put(position + 14, 0.toByte())
+        buf.put(position + 15, TYPE_STRING.toByte())
+        buf.putInt(position + 16, index)
 
         file.writeBytes(bytes)
         return true
