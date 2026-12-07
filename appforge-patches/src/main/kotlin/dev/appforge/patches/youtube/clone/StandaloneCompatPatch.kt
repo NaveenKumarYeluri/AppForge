@@ -54,6 +54,59 @@ class StandaloneCompatPatch : BytecodePatch(
         if (redirected == 0) {
             throw PatchException("No Google Play Services package references were found")
         }
+
+        // microG is not signed with Google's key, so the bundled GMS client's
+        // availability/signature checks report error 9 even though the redirected
+        // service is present. Treat Play Services as available for the clone.
+        val relaxed = relaxPlayServicesChecks(context)
+        if (relaxed == 0) {
+            throw PatchException("Could not relax Google Play Services availability checks")
+        }
+    }
+
+    internal fun relaxPlayServicesChecks(context: BytecodeContext): Int {
+        var patched = 0
+
+        fun patch(
+            type: String,
+            name: String,
+            parameters: List<String>,
+            returnType: String,
+            body: (dev.appforge.patcher.bytecode.MutableMethod) -> Unit
+        ) {
+            val classDef = context.findClassByType(type) ?: return
+            val mutableClass = context.proxy(classDef)
+            val method = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
+                .firstOrNull { candidate ->
+                    candidate.name == name &&
+                        candidate.returnType == returnType &&
+                        candidate.original.parameterTypes == parameters
+                } ?: return
+            body(method)
+            patched++
+        }
+
+        // GooglePlayServicesUtil.isGooglePlayServicesAvailable(Context[, int])
+        patch(
+            type = "Lrqn;",
+            name = "a",
+            parameters = listOf("Landroid/content/Context;"),
+            returnType = "I"
+        ) { it.replaceBodyWithInt(0) }
+        patch(
+            type = "Lrqn;",
+            name = "b",
+            parameters = listOf("Landroid/content/Context;", "I"),
+            returnType = "I"
+        ) { it.replaceBodyWithInt(0) }
+        patch(
+            type = "Lrqn;",
+            name = "e",
+            parameters = listOf("Landroid/content/Context;"),
+            returnType = "Z"
+        ) { it.replaceBodyWithBoolean(true) }
+
+        return patched
     }
 
     companion object {

@@ -6,6 +6,7 @@ import dev.appforge.patches.PatchDescription
 import dev.appforge.patches.patchDescription
 import dev.appforge.patches.youtube.ad.HideAdsPatch
 import dev.appforge.patches.youtube.background.BackgroundPlayPatch
+import dev.appforge.patches.youtube.clone.CloneManifestPatch
 import dev.appforge.patches.youtube.clone.StandaloneCompatPatch
 import dev.appforge.patches.youtube.download.DownloadPatch
 import dev.appforge.patches.youtube.theme.CustomThemePatch
@@ -55,5 +56,8 @@ object YouTubePatches : AppPatchBundle {
     )
 
     /** Fixes package-name assumptions that would crash the cloned app at startup. */
-    override fun cloneSupportPatches(): List<Patch> = listOf(StandaloneCompatPatch())
+    override fun cloneSupportPatches(): List<Patch> = listOf(
+        CloneManifestPatch(),
+        StandaloneCompatPatch()
+    )
 }
