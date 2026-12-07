@@ -62,9 +62,9 @@ fun PatchSelectScreen(
         }
     }
 
-    // Cloning is the safe default: the stock app stays installed, and later
-    // AppForge builds update the clone in place.
-    var standalone by remember(source.packageName) { mutableStateOf(true) }
+    // Cloning is experimental for Google apps: it needs microG and can still be
+    // rejected by Play Services, so in-place patching stays the safe default.
+    var standalone by remember(source.packageName) { mutableStateOf(false) }
 
     BackHandler(enabled = true) { onCancel() }
 
@@ -141,14 +141,14 @@ fun PatchSelectScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Install alongside the original",
+                        text = "Install alongside the original (experimental)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = if (standalone) {
-                            "Keeps ${source.label} installed. The clone is " +
-                                "${source.packageName}$STANDALONE_PACKAGE_SUFFIX."
+                            "Keeps ${source.label} installed. Requires microG/GmsCore; " +
+                                "the clone is ${source.packageName}$STANDALONE_PACKAGE_SUFFIX."
                         } else {
                             "Replaces the existing app. This only works if it was " +
                                 "previously installed from AppForge."
