@@ -1,6 +1,7 @@
 package dev.appforge.patcher.bytecode
 
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderInstruction
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
@@ -114,6 +115,17 @@ class MutableMethod(val original: Method) {
     }
 
     // ── Serialisation ─────────────────────────────────────────────
+
+    /**
+     * Replaces one instruction and marks the method dirty so [toImmutable] emits
+     * the modified implementation. Prefer this over mutating [implementation]
+     * directly: dexlib2's mutable bodies do not notify this wrapper.
+     */
+    fun replaceInstruction(index: Int, instruction: BuilderInstruction) {
+        val impl = implementation ?: return
+        impl.replaceInstruction(index, instruction)
+        dirty = true
+    }
 
     /**
      * Converts this mutable view back into an immutable [Method] for DEX

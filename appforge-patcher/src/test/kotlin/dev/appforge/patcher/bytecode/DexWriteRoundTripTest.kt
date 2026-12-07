@@ -6,10 +6,14 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.iface.MethodImplementation
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableClassDef
 import com.android.tools.smali.dexlib2.immutable.ImmutableDexFile
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import org.junit.jupiter.api.Test
 import java.io.File
 import java.nio.file.Files
@@ -25,6 +29,71 @@ import kotlin.test.assertTrue
  * JVM without needing a real APK.
  */
 class DexWriteRoundTripTest {
+
+    @Test
+    fun `rewrites string constants and persists them`() {
+        val dir = Files.createTempDirectory("appforge-dex-strings").toFile()
+        try {
+            val sourceDex = File(dir, "classes.dex")
+            val implementation: MethodImplementation = MutableMethodImplementation(1).apply {
+                addInstruction(
+                    BuilderInstruction21c(
+                        Opcode.CONST_STRING,
+                        0,
+                        ImmutableStringReference("com.google.android.gms")
+                    )
+                )
+                addInstruction(BuilderInstruction10x(Opcode.RETURN_VOID))
+            }
+            val method = ImmutableMethod(
+                "Lcom/example/Foo;",
+                "bar",
+                null,
+                "V",
+                AccessFlags.PUBLIC.value,
+                null,
+                null,
+                implementation
+            )
+            val classDef = ImmutableClassDef(
+                "Lcom/example/Foo;",
+                AccessFlags.PUBLIC.value,
+                "Ljava/lang/Object;",
+                null,
+                null,
+                null,
+                null,
+                listOf(method)
+            )
+            DexFileFactory.writeDexFile(
+                sourceDex.absolutePath,
+                ImmutableDexFile(Opcodes.getDefault(), listOf(classDef))
+            )
+
+            val context = BytecodeContext(listOf(sourceDex))
+            val first = context.replaceStringConstants { value ->
+                if (value == "com.google.android.gms") "app.revanced.android.gms" else value
+            }
+            val second = context.replaceStringConstants { value ->
+                if (value == "com.google.android.gms") "app.revanced.android.gms" else value
+            }
+            assertEquals(1, first)
+            assertEquals(0, second)
+
+            val written = context.writeDexFiles(dir).first()
+            val reloaded = DexFileFactory.loadDexFile(written, Opcodes.getDefault())
+            val reloadedMethod = reloaded.classes
+                .first { it.type == "Lcom/example/Foo;" }
+                .methods.first { it.name == "bar" }
+            val strings = reloadedMethod.implementation!!.instructions
+                .filterIsInstance<ReferenceInstruction>()
+                .mapNotNull { (it.reference as? StringReference)?.string }
+
+            assertTrue(strings.contains("app.revanced.android.gms"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 
     @Test
     fun `round-trips a class through writeDexFiles`() {

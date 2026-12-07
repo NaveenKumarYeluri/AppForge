@@ -35,13 +35,19 @@
 package dev.appforge.patcher.bytecode
 
 import com.android.tools.smali.dexlib2.DexFileFactory
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.Opcodes
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
 import com.android.tools.smali.dexlib2.iface.ClassDef
 import com.android.tools.smali.dexlib2.iface.DexFile
 import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableClassDef
 import com.android.tools.smali.dexlib2.immutable.ImmutableDexFile
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import lanchon.multidexlib2.RawDexIO
 import java.io.File
 
@@ -301,6 +307,78 @@ class BytecodeContext(private val dexFiles: List<File>) {
     }
 
     // ── Serialisation ─────────────────────────────────────────────────────────
+
+    /**
+     * Rewrites string constants in every method for which [transform] returns a
+     * different value.
+     *
+     * Replaced instructions are emitted as `const-string/jumbo`, so the new string
+     * can live anywhere in the (possibly large) string pool. Branch offsets and
+     * try/catch ranges are updated by dexlib2's mutable implementation.
+     *
+     * @return The number of instructions that changed.
+     */
+    fun replaceStringConstants(transform: (String) -> String): Int {
+        var replaced = 0
+
+        // Collect first: proxy() replaces entries in [classes] while iterating.
+        val snapshot = classes.toList()
+        for (classDef in snapshot) {
+            fun collect(methods: Iterable<Method>): List<Pair<Int, List<Int>>> {
+                val hits = mutableListOf<Pair<Int, List<Int>>>()
+                methods.forEachIndexed { methodIndex, method ->
+                    val implementation = method.implementation ?: return@forEachIndexed
+                    val indices = implementation.instructions.mapIndexedNotNull { index, instruction ->
+                        val reference = (instruction as? ReferenceInstruction)?.reference
+                        val value = (reference as? StringReference)?.string
+                        if (value != null && transform(value) != value) index else null
+                    }
+                    if (indices.isNotEmpty()) hits += methodIndex to indices
+                }
+                return hits
+            }
+
+            val directHits = collect(classDef.directMethods)
+            val virtualHits = collect(classDef.virtualMethods)
+            if (directHits.isEmpty() && virtualHits.isEmpty()) continue
+
+            val mutableClass = proxy(classDef)
+            fun apply(
+                methods: List<MutableMethod>,
+                hits: List<Pair<Int, List<Int>>>
+            ) {
+                for ((methodIndex, indices) in hits) {
+                    val mutableMethod = methods.getOrNull(methodIndex) ?: continue
+                    val implementation = mutableMethod.implementation ?: continue
+
+                    for (index in indices) {
+                        val current = implementation.instructions.getOrNull(index) ?: continue
+                        val reference = (current as? ReferenceInstruction)?.reference
+                            as? StringReference ?: continue
+                        val replacement = transform(reference.string)
+                        if (replacement == reference.string) continue
+
+                        val register = (current as? OneRegisterInstruction)?.registerA
+                            ?: continue
+
+                        mutableMethod.replaceInstruction(
+                            index,
+                            BuilderInstruction31c(
+                                Opcode.CONST_STRING_JUMBO,
+                                register,
+                                ImmutableStringReference(replacement)
+                            )
+                        )
+                        replaced++
+                    }
+                }
+            }
+
+            apply(mutableClass.mutableDirectMethods, directHits)
+            apply(mutableClass.mutableVirtualMethods, virtualHits)
+        }
+        return replaced
+    }
 
     /**
      * Writes the (possibly modified) classes back to DEX files in [outputDir].
