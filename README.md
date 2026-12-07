@@ -16,9 +16,10 @@ Patches are implemented specifically for this project against each app's code.
 - **App-specific patch bundles** — the Manager reads the selected APK's package
   name and shows only patches written for that app. Unknown apps are rejected
   instead of being offered patches that cannot work.
-- **Side-by-side installs** — the patcher can append `.appforge` to the package
-  name (updating both `AndroidManifest.xml` and `resources.arsc`), so the patched
-  app installs next to the original. The original is never removed.
+- **Side-by-side installs (experimental for Google apps)** — the patcher can
+  append `.appforge` to the package name (updating both `AndroidManifest.xml` and
+  `resources.arsc`), so a clone installs next to the original. Google apps also
+  need microG; see the limitations below.
 - **Stable signatures** — patched APKs are signed with a persistent on-device
   key using v1 + v2 + v3 schemes, so later AppForge builds update in place.
 - **Multiple APK sources** — a local file, an in-app APKMirror browser for
@@ -161,6 +162,11 @@ from version control.
   package renames and file-level asset replacement.
 - A re-signed Google app usually needs a microG/GmsCore build installed for
   Google account sign-in; the patched app itself contains no credentials.
+- **Standalone clones are experimental for Google apps.** They rely on microG
+  (`app.revanced.android.gms`) and the patcher relaxes Play Services checks, but
+  some YouTube versions still fail package verification and exit at startup.
+  In-place patching (replacing a previously AppForge-signed build) remains the
+  reliable path until GmsCore support is complete.
 - The in-app APKMirror browser and target-version guidance currently target
   YouTube only. Other apps can be selected from storage or a direct URL.
 - Patching large apps is memory-hungry. Close other apps if the Manager reports
