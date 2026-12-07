@@ -67,8 +67,8 @@ class MutableMethod(val original: Method) {
      * Only valid for methods that return `void`.
      */
     fun replaceBodyWithReturnVoid() {
-        val impl = implementation ?: return
-        clear(impl)
+        if (implementation == null) return
+        val impl = freshImplementation(0)
         impl.addInstruction(BuilderInstruction10x(Opcode.RETURN_VOID))
         dirty = true
     }
@@ -90,8 +90,8 @@ class MutableMethod(val original: Method) {
      * Only valid for methods that return `Z` (boolean).
      */
     fun replaceBodyWithBoolean(value: Boolean) {
-        val impl = implementationWithRegisters(1) ?: return
-        clear(impl)
+        if (implementation == null) return
+        val impl = freshImplementation(1)
         impl.addInstruction(BuilderInstruction11n(Opcode.CONST_4, 0, if (value) 1 else 0))
         impl.addInstruction(BuilderInstruction11x(Opcode.RETURN, 0))
         dirty = true
@@ -107,8 +107,8 @@ class MutableMethod(val original: Method) {
      */
     fun replaceBodyWithInt(literal: Int) {
         require(literal in -8..7) { "Literal $literal does not fit in const/4 (-8..7)" }
-        val impl = implementationWithRegisters(1) ?: return
-        clear(impl)
+        if (implementation == null) return
+        val impl = freshImplementation(1)
         impl.addInstruction(BuilderInstruction11n(Opcode.CONST_4, 0, literal))
         impl.addInstruction(BuilderInstruction11x(Opcode.RETURN, 0))
         dirty = true
@@ -148,22 +148,17 @@ class MutableMethod(val original: Method) {
     // ── Internals ─────────────────────────────────────────────────
 
     /**
-     * Returns the implementation, ensuring it has at least [minRegisters]
-     * registers. `registerCount` is final on [MutableMethodImplementation], so
-     * a body that is too small is replaced with a fresh empty one sized to fit.
+     * Replaces the implementation with a fresh, empty body that keeps the
+     * original register count (but at least [minRegisters]).
+     *
+     * Whole-body rewrites must not reuse the old implementation: its try/catch
+     * ranges and debug items refer to instructions that no longer exist. A fresh
+     * body avoids invalid handler addresses when the DEX is verified.
      */
-    private fun implementationWithRegisters(minRegisters: Int): MutableMethodImplementation? {
-        val current = implementation ?: return null
-        if (current.registerCount >= minRegisters) return current
-        val fresh = MutableMethodImplementation(minRegisters)
+    private fun freshImplementation(minRegisters: Int): MutableMethodImplementation {
+        val registerCount = maxOf(implementation?.registerCount ?: 0, minRegisters)
+        val fresh = MutableMethodImplementation(registerCount)
         implementation = fresh
         return fresh
-    }
-
-    /** Removes every instruction from the end, which keeps indices stable. */
-    private fun clear(impl: MutableMethodImplementation) {
-        while (impl.instructions.isNotEmpty()) {
-            impl.removeInstruction(impl.instructions.size - 1)
-        }
     }
 }
