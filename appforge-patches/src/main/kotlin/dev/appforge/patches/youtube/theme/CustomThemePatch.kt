@@ -17,7 +17,7 @@ import dev.appforge.patches.youtube.YouTubePatches
     description = "Replaces the dark gray YouTube background with pure AMOLED pitch black for battery efficiency and high contrast.",
     compatiblePackages = [
         CompatiblePackage(
-            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.TARGET_VERSION]
+            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
     enabled = true

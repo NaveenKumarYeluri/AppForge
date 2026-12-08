@@ -25,7 +25,7 @@ import dev.appforge.patches.youtube.YouTubePatches
     compatiblePackages = [
         CompatiblePackage(
             packageName = YouTubePatches.PACKAGE_NAME,
-            versions = [YouTubePatches.TARGET_VERSION]
+            versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
     enabled = true

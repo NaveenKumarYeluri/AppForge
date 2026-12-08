@@ -17,7 +17,7 @@ import dev.appforge.patches.youtube.YouTubePatches
     description = "Enables the download button in the video controls and action bar for offline saving.",
     compatiblePackages = [
         CompatiblePackage(
-            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.TARGET_VERSION]
+            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
     enabled = true

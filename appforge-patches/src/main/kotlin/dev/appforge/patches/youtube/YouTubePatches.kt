@@ -33,6 +33,9 @@ object YouTubePatches : AppPatchBundle {
      */
     const val TARGET_VERSION = "21.47.483"
 
+    /** The build verified on Android 9 (the oldest supported device class). */
+    const val VERSION_21_23 = "21.23.485"
+
     /** List of all patch classes for YouTube. */
     val allPatches: List<Class<out Patch>> = listOf(
         HideAdsPatch::class.java,

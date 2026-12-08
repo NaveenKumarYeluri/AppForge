@@ -21,7 +21,7 @@ import dev.appforge.patches.youtube.YouTubePatches
     description = "Enables uninterrupted video audio playback in the background and with the screen turned off.",
     compatiblePackages = [
         CompatiblePackage(
-            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.TARGET_VERSION]
+            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
     enabled = true
