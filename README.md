@@ -24,6 +24,11 @@ Patches are implemented specifically for this project against each app's code.
   key using v1 + v2 + v3 schemes, so later AppForge builds update in place.
 - **Multiple APK sources** — a local file, an in-app APKMirror browser for
   YouTube (split `.apkm` bundles are merged automatically), or a direct URL.
+- **Signed patch bundles** — patch code is also published as a DEX bundle. The
+  Manager checks the release feed, verifies the bundle's RSA signature against its
+  own APK signing certificate, then loads it with `DexClassLoader`. Built-in
+  patches remain the offline fallback, so patch updates no longer require a new
+  Manager release.
 - **Source retention** — downloaded APKs stay available for retries until a run
   succeeds (or longer, if "Keep source APK" is enabled).
 - **Install or save** — after a successful run, install the result directly or
@@ -74,6 +79,19 @@ object MyAppPatches : AppPatchBundle {
 
 Add it to `PatchCatalog.bundles` and the Manager will show it automatically when
 an APK with that package is selected — no UI changes required.
+
+**Runtime bundles.** The same catalog is also compiled into
+`appforge-patch-bundle.jar`:
+
+```
+classes.dex          patch implementations (DEX, loaded on device)
+patch-bundle.json    app/patch metadata, class names and option defaults
+```
+
+The bundle is signed with the Manager release key (`SHA256withRSA` over the jar
+bytes, published as `.sig`). The Manager verifies the signature against its own
+APK signing certificate before creating a `DexClassLoader`; unsigned or
+tampered bundles are ignored and the built-in patches are used instead.
 
 A patch declares its metadata (`@PatchMetadata`), compatible package/versions and
 optional fine-grained toggles (`@PatchOption`). Options are rendered as nested
@@ -129,6 +147,10 @@ gradle test jar publishToMavenLocal
 # 3. Manager APK
 cd ../appforge-manager
 gradle :app:assembleDebug    # or :app:assembleRelease with signing configured
+
+# 4. Signed patch bundle (local signing needs the release keystore env vars)
+cd ../appforge-patches
+gradle buildPatchBundle signPatchBundle -PbundleVersion=1.9.3
 ```
 
 Release builds are triggered by a version tag:
@@ -148,6 +170,9 @@ Two independent keys are involved:
   CI through encrypted repository secrets. Local release builds read a
   gitignored signing-properties file. The keystore is never committed; losing it
   means installed builds can no longer be updated in place.
+- **Patch bundles** are signed with the same release key. The Manager verifies a
+  bundle against its own APK signing certificate, so a stolen/foreign bundle
+  cannot be loaded and no second signing secret is needed.
 - **Patched apps** are signed by the Manager with a key generated on first use
   and stored in app-private storage. It stays stable across runs, which is what
   makes clone updates seamless.

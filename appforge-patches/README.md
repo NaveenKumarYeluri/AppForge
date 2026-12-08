@@ -23,6 +23,21 @@ object MyAppPatches : AppPatchBundle {
 `patchDescription` reads the patch's `@PatchMetadata`, so names, descriptions,
 compatible versions and per-patch switches stay defined next to the patch code.
 
+## Signed runtime bundles
+
+`gradle buildPatchBundle` compiles the catalog into a DEX bundle:
+
+```
+appforge-patch-bundle.jar
+├── classes.dex
+└── patch-bundle.json
+```
+
+`gradle signPatchBundle` (CI) signs the jar bytes with the Manager release key
+and writes `appforge-patch-bundle.sig`. The Manager verifies that signature
+against its own APK certificate before loading the DEX; built-in patches are the
+fallback when no valid bundle is installed.
+
 **Generic/universal patches are intentionally not provided.** Every patch is
 written for a specific app and its supported versions.
 
