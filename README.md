@@ -162,6 +162,13 @@ git push origin v1.9.0
 
 The release publishes the signed Manager APK and the engine JARs.
 
+Patch-only updates do not need a Manager release:
+
+1. Run **Actions → Patch Bundle** with a new `bundleVersion`.
+2. The workflow builds the DEX bundle, signs it with the release key, and uploads
+   `appforge-patch-bundle.jar` + `.sig` to the latest release.
+3. Installed Managers download and verify it on the next launch.
+
 ### Signing
 
 Two independent keys are involved:
