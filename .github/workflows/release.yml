@@ -53,6 +53,15 @@ jobs:
           keytool -list -keystore signing/appforge-release.keystore \
             -storepass "$CI_STORE_PASSWORD" -alias "$CI_KEY_ALIAS"
 
+      - name: Build signed patch bundle
+        env:
+          CI_KEYSTORE_FILE: ${{ github.workspace }}/signing/appforge-release.keystore
+          CI_STORE_PASSWORD: ${{ secrets.APPFORGE_STORE_PASSWORD }}
+          CI_KEY_ALIAS: ${{ secrets.APPFORGE_KEY_ALIAS }}
+          CI_KEY_PASSWORD: ${{ secrets.APPFORGE_KEY_PASSWORD }}
+        run: gradle buildPatchBundle signPatchBundle "-PbundleVersion=${GITHUB_REF_NAME#v}"
+        working-directory: appforge-patches
+
       - name: Build Manager signed release APK
         env:
           CI_KEYSTORE_FILE: ${{ github.workspace }}/signing/appforge-release.keystore
@@ -68,6 +77,8 @@ jobs:
           cp appforge-manager/app/build/outputs/apk/release/*.apk release/appforge-manager.apk
           cp appforge-patcher/build/libs/appforge-patcher-*.jar release/
           cp appforge-patches/build/libs/appforge-patches-*.jar release/
+          cp appforge-patches/build/patch-bundle/appforge-patch-bundle.jar release/
+          cp appforge-patches/build/patch-bundle/appforge-patch-bundle.sig release/
           cp appforge-resources/build/libs/appforge-resources-*.jar release/
           ls -la release
 
