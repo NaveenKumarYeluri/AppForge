@@ -88,6 +88,9 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Download Button | Restores the offline download action. |
 | Custom Theme (AMOLED) | Pure black background. |
 
+Verified on YouTube 21.23.485: Hide Ads and Background Playback. The Download
+Button fingerprint does not match this build and is reported as skipped.
+
 Patch compatibility is version-specific. YouTube's code changes every release;
 the dashboard shows the recommended target version and lets you override it.
 
@@ -163,10 +166,12 @@ from version control.
 - A re-signed Google app usually needs a microG/GmsCore build installed for
   Google account sign-in; the patched app itself contains no credentials.
 - **Standalone clones are experimental for Google apps.** They rely on microG
-  (`app.revanced.android.gms`) and the patcher relaxes Play Services checks, but
-  some YouTube versions still fail package verification and exit at startup.
-  In-place patching (replacing a previously AppForge-signed build) remains the
-  reliable path until GmsCore support is complete.
+  (app.revanced.android.gms) and the patcher relaxes Play Services checks, but
+  microG must also support the GMS client shipped by the target app. A microG
+  build packaged for YouTube 20.x cannot serve the newer client in 21.23.485
+  (phenotype/icing service connections fail), so the clone still exits. Match
+  the YouTube version to the installed microG build until a newer microG is
+  available. In-place patching remains the reliable path.
 - The in-app APKMirror browser and target-version guidance currently target
   YouTube only. Other apps can be selected from storage or a direct URL.
 - Patching large apps is memory-hungry. Close other apps if the Manager reports
