@@ -60,9 +60,12 @@ import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.manager.update.UpdateInfo
 import dev.appforge.manager.ui.theme.AccentPalette
 import dev.appforge.manager.util.ApkInstaller
-import dev.appforge.patches.PatchCatalog
+import dev.appforge.manager.patch.PatchBundleUpdater
+import dev.appforge.manager.patch.PatchRepository
 import dev.appforge.patches.youtube.YouTubePatches
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
@@ -96,7 +99,17 @@ fun DashboardScreen(
     // In-app updates
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     var downloadingUpdate by remember { mutableStateOf(false) }
+    var patchBundleVersion by remember { mutableStateOf(PatchRepository.bundleVersion()) }
     LaunchedEffect(Unit) { update = UpdateChecker.check(context) }
+    LaunchedEffect(Unit) {
+        val installed = withContext(Dispatchers.IO) {
+            PatchBundleUpdater.checkAndInstall(context)
+        }
+        if (installed) {
+            PatchRepository.refresh(context)
+            patchBundleVersion = PatchRepository.bundleVersion()
+        }
+    }
 
     // Direct-URL download dialog
     var showUrlDialog by remember { mutableStateOf(false) }
@@ -406,10 +419,9 @@ fun DashboardScreen(
                         "detects the package and shows that app's patches.\n" +
                         "2. Choose patches and whether to install alongside the original.\n" +
                         "3. Install the result; the original app stays untouched." +
-                        if (PatchCatalog.bundles.isNotEmpty()) {
-                            "\n\nSupported apps: " +
-                                PatchCatalog.bundles.joinToString { it.displayName } + "."
-                        } else "",
+                        "\n\nSupported apps: " +
+                        PatchRepository.supportedApps().joinToString { it.second } +
+                        ".\nPatch bundle: " + (patchBundleVersion ?: "built-in") + ".",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                 )

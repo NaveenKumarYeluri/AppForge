@@ -28,10 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.appforge.manager.patch.PatchRepository
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.ui.components.PatchItemCard
 import dev.appforge.patcher.patch.Patch
-import dev.appforge.patches.PatchCatalog
 import dev.appforge.patches.PatchDescription
 
 /** Suffix used for side-by-side clones. Kept in one place for UI and engine. */
@@ -43,8 +43,12 @@ fun PatchSelectScreen(
     onStartPatching: (List<Patch>, String?) -> Unit,
     onCancel: () -> Unit
 ) {
-    val bundle = remember(source.packageName) { PatchCatalog.bundleFor(source.packageName) }
-    val patchList: List<PatchDescription> = bundle?.patchDescriptions ?: emptyList()
+    val supported = remember(source.packageName) {
+        PatchRepository.isSupported(source.packageName)
+    }
+    val patchList: List<PatchDescription> = remember(source.packageName) {
+        PatchRepository.descriptionsFor(source.packageName)
+    }
 
     val selectionMap = remember(patchList) {
         mutableStateMapOf<String, Boolean>().apply {
@@ -95,7 +99,7 @@ fun PatchSelectScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (bundle == null) {
+        if (!supported) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -111,8 +115,8 @@ fun PatchSelectScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "AppForge currently ships patches for " +
-                            PatchCatalog.bundles.joinToString { it.displayName } +
-                            ". Support for other apps is added as dedicated bundles — " +
+                            PatchRepository.supportedApps().joinToString { it.second } +
+                            ". Support for other apps is added as dedicated bundles - " +
                             "generic patches are intentionally not offered.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
@@ -167,7 +171,7 @@ fun PatchSelectScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "${bundle.displayName} patches",
+            text = "${PatchRepository.displayName(source.packageName)} patches",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary
         )
@@ -221,7 +225,7 @@ fun PatchSelectScreen(
                         }
                         .toMutableList()
                     if (standalone) {
-                        activePatches += bundle.cloneSupportPatches()
+                        activePatches += PatchRepository.cloneSupportPatches(source.packageName)
                     }
                     onStartPatching(
                         activePatches,
