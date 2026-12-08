@@ -20,6 +20,10 @@ data class PatchDescription(
     val supportedVersions: List<String>,
     /** Fine-grained toggles rendered under the patch. */
     val options: List<PatchOptionInfo>,
+    /** Fully-qualified patch class, used by signed runtime bundles. */
+    val factoryClass: String,
+    /** `"options"` when the class has a `(Set<String>)` constructor, else `"noarg"`. */
+    val factoryKind: String,
     /** Creates the patch with the chosen option ids. */
     val patchFactory: (Set<String>) -> Patch
 )
@@ -63,6 +67,13 @@ interface AppPatchBundle {
      */
     fun cloneSupportPatches(): List<Patch> = emptyList()
 
+    /**
+     * Class names corresponding to [cloneSupportPatches], used by signed runtime
+     * bundles to recreate them through reflection.
+     */
+    val cloneSupportClassNames: List<String>
+        get() = emptyList()
+
     /** Option ids enabled by default for [description]. */
     fun defaultOptions(description: PatchDescription): Set<String> =
         description.options.filter { it.defaultEnabled }.map { it.id }.toSet()
@@ -79,6 +90,17 @@ fun patchDescription(
 ): PatchDescription {
     val sample = factory(emptySet())
     val metadata = sample.javaClass.getAnnotation(PatchMetadata::class.java)
+
+    val factoryKind = if (
+        sample.javaClass.constructors.any { constructor ->
+            constructor.parameterTypes.size == 1 &&
+                constructor.parameterTypes[0] == Set::class.java
+        }
+    ) {
+        "options"
+    } else {
+        "noarg"
+    }
 
     val versions = metadata?.compatiblePackages
         ?.flatMap { it.versions.toList() }
@@ -101,6 +123,8 @@ fun patchDescription(
         defaultEnabled = defaultEnabled,
         supportedVersions = versions,
         options = options,
+        factoryClass = sample.javaClass.name,
+        factoryKind = factoryKind,
         patchFactory = factory
     )
 }

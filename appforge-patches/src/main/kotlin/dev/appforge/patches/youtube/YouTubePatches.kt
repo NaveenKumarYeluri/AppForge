@@ -63,4 +63,9 @@ object YouTubePatches : AppPatchBundle {
         CloneManifestPatch(),
         StandaloneCompatPatch()
     )
+
+    override val cloneSupportClassNames: List<String> = listOf(
+        CloneManifestPatch::class.java.name,
+        StandaloneCompatPatch::class.java.name
+    )
 }

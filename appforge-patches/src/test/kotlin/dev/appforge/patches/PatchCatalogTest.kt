@@ -31,6 +31,8 @@ class PatchCatalogTest {
 
         assertTrue(hideAds.description.isNotBlank())
         assertTrue(hideAds.defaultEnabled)
+        assertTrue(hideAds.factoryClass.endsWith("HideAdsPatch"))
+        assertEquals("options", hideAds.factoryKind)
         assertEquals(
             listOf(YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION),
             hideAds.supportedVersions
