@@ -11,38 +11,28 @@ import dev.appforge.patches.youtube.YouTubePatches
  *
  * Enables audio playback to continue when YouTube is minimized or the device screen is locked.
  *
- * ## How it works:
- * 1. Locates the background playback authorization method.
- * 2. Forces it to return `true`, bypassing premium-only checks.
- * 3. Short-circuits the screen-off playback cessation trigger with `return-void`.
+ * The restriction is enforced by a public static boolean eligibility method. The
+ * fingerprint locates it by instruction structure and the patch forces it to
+ * return `true`. On 21.23.485 the pattern resolves to exactly one method.
  */
 @PatchMetadata(
     name = "Background Playback",
     description = "Enables uninterrupted video audio playback in the background and with the screen turned off.",
     compatiblePackages = [
         CompatiblePackage(
-            packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
+            packageName = YouTubePatches.PACKAGE_NAME,
+            versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
     enabled = true
 )
 class BackgroundPlayPatch : BytecodePatch(
-    fingerprints = setOf(
-        BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint,
-        BackgroundPlayFingerprints.screenOffHandlerFingerprint
-    )
+    fingerprints = setOf(BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
-        // 1. Force the background policy check to return true.
         val policy = BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint.resultOrThrow
         context.proxy(policy.classDef)
             .findMutableMethod(policy.method.name)
             ?.replaceBodyWithBoolean(true)
-
-        // 2. Disable the screen-off playback termination handler.
-        val screenOff = BackgroundPlayFingerprints.screenOffHandlerFingerprint.resultOrThrow
-        context.proxy(screenOff.classDef)
-            .findMutableMethod(screenOff.method.name)
-            ?.insertReturnVoidAtStart()
     }
 }
