@@ -29,7 +29,11 @@ class PatcherExecutionEngine(private val context: Context) {
     sealed class PatchState {
         object Idle : PatchState()
         data class Progress(val stepName: String, val message: String, val percent: Float) : PatchState()
-        data class Completed(val outputFile: File, val appliedCount: Int) : PatchState()
+        data class Completed(
+            val outputFile: File,
+            val appliedCount: Int,
+            val failedPatches: List<String> = emptyList()
+        ) : PatchState()
         data class Error(val message: String) : PatchState()
     }
 
@@ -105,10 +109,17 @@ class PatcherExecutionEngine(private val context: Context) {
 
             when (result) {
                 is PatcherResult.Success -> {
-                    _patchState.value = PatchState.Completed(result.outputApk, result.appliedPatches.size)
+                    _patchState.value = PatchState.Completed(
+                        outputFile = result.outputApk,
+                        appliedCount = result.appliedPatches.size
+                    )
                 }
                 is PatcherResult.PartialSuccess -> {
-                    _patchState.value = PatchState.Completed(result.outputApk, result.appliedPatches.size)
+                    _patchState.value = PatchState.Completed(
+                        outputFile = result.outputApk,
+                        appliedCount = result.appliedPatches.size,
+                        failedPatches = result.failedPatches.map { it.patchName }
+                    )
                 }
                 is PatcherResult.Failure -> {
                     Log.e(TAG, "Patching failed", result.error)

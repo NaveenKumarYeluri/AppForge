@@ -148,6 +148,22 @@ fun PatchExecutionScreen(
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
                 )
 
+                if (patchState.failedPatches.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Not applied: ${patchState.failedPatches.joinToString()}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Those patches did not match this app build. " +
+                            "The APK is still usable with the patches above.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(32.dp))
 
                 Button(
