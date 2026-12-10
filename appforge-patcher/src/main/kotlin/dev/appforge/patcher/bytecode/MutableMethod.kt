@@ -117,6 +117,16 @@ class MutableMethod(val original: Method) {
     // ── Serialisation ─────────────────────────────────────────────
 
     /**
+     * Inserts one instruction at [index], shifting existing instructions down.
+     * Marks the method dirty so [toImmutable] serialises the modified body.
+     */
+    fun insertInstruction(index: Int, instruction: BuilderInstruction) {
+        val impl = implementation ?: return
+        impl.addInstruction(index, instruction)
+        dirty = true
+    }
+
+    /**
      * Replaces one instruction and marks the method dirty so [toImmutable] emits
      * the modified implementation. Prefer this over mutating [implementation]
      * directly: dexlib2's mutable bodies do not notify this wrapper.
