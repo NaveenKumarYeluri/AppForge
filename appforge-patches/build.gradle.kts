@@ -41,6 +41,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    maxHeapSize = "3g"
 }
 
 // ── Signed runtime patch bundle ─────────────────────────────────────────────
