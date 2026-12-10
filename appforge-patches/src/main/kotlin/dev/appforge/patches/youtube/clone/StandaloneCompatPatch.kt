@@ -54,14 +54,7 @@ class StandaloneCompatPatch : BytecodePatch(
         addCloneToPrimesAllowList(context)
 
         val redirected = context.replaceStringConstants { value ->
-            when {
-                value == "com.google" -> "app.revanced"
-                value == GOOGLE_PLAY_SERVICES_PACKAGE -> GMS_CORE_PACKAGE
-                value.startsWith("content://$GOOGLE_PLAY_SERVICES_PACKAGE") ->
-                    "content://$GMS_CORE_PACKAGE" +
-                        value.removePrefix("content://$GOOGLE_PLAY_SERVICES_PACKAGE")
-                else -> value
-            }
+            redirectGmsReference(value)
         }
         if (redirected == 0) {
             throw PatchException("No Google Play Services references were found")
@@ -110,6 +103,30 @@ class StandaloneCompatPatch : BytecodePatch(
         return replaced > 0
     }
 
+    /**
+     * Redirects GMS **authorities and content URIs** to microG while leaving
+     * service actions and AIDL class names untouched. Actions such as
+     * `com.google.android.gms.phenotype.service.START` are registered verbatim by
+     * microG, so renaming them would break the connection.
+     */
+    private fun redirectGmsReference(value: String): String {
+        if (value == "com.google") return "app.revanced"
+        if (value == GOOGLE_PLAY_SERVICES_PACKAGE) return GMS_CORE_PACKAGE
+        if (value in GMS_AUTHORITIES) {
+            return value.replaceFirst("com.google", "app.revanced")
+        }
+        if (value.startsWith("content://")) {
+            val rest = value.removePrefix("content://")
+            val authority = rest.substringBefore('/')
+            if (authority in GMS_AUTHORITIES) {
+                return "content://" +
+                    authority.replaceFirst("com.google", "app.revanced") +
+                    rest.removePrefix(authority)
+            }
+        }
+        return value
+    }
+
     internal fun relaxPlayServicesChecks(context: BytecodeContext): Int {
         var patched = 0
 
@@ -154,6 +171,18 @@ class StandaloneCompatPatch : BytecodePatch(
         const val GOOGLE_PLAY_SERVICES_PACKAGE = "com.google.android.gms"
         const val GMS_CORE_PACKAGE = "app.revanced.android.gms"
         const val CLONE_PACKAGE = "${YouTubePatches.PACKAGE_NAME}.appforge"
+
+        /** GMS provider authorities that microG exposes under its own package. */
+        val GMS_AUTHORITIES = setOf(
+            "com.google.android.gms.chimera",
+            "com.google.android.gms.phenotype",
+            "com.google.android.gms.fonts",
+            "com.google.android.gms.fileprovider",
+            "com.google.android.gms.auth.accounts",
+            "com.google.android.gsf.gservices",
+            "com.google.settings",
+            "com.google.subscribedfeeds"
+        )
 
         /**
          * The method that logs/throws when a lifecycle event arrives before the
