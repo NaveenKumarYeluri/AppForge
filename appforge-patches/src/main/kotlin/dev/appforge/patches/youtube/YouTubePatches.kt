@@ -9,6 +9,7 @@ import dev.appforge.patches.youtube.background.BackgroundPlayPatch
 import dev.appforge.patches.youtube.clone.CloneManifestPatch
 import dev.appforge.patches.youtube.clone.StandaloneCompatPatch
 import dev.appforge.patches.youtube.download.DownloadPatch
+import dev.appforge.patches.youtube.spoof.SpoofAppVersionPatch
 import dev.appforge.patches.youtube.theme.CustomThemePatch
 
 /**
@@ -41,6 +42,7 @@ object YouTubePatches : AppPatchBundle {
         HideAdsPatch::class.java,
         BackgroundPlayPatch::class.java,
         DownloadPatch::class.java,
+        SpoofAppVersionPatch::class.java,
         CustomThemePatch::class.java
     )
 
@@ -52,6 +54,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(factory = { options -> HideAdsPatch(options) }),
         patchDescription(factory = { _ -> BackgroundPlayPatch() }),
         patchDescription(factory = { _ -> DownloadPatch() }),
+        patchDescription(
+            defaultEnabled = false,
+            factory = { options -> SpoofAppVersionPatch(options) }
+        ),
         patchDescription(
             defaultEnabled = false,
             factory = { _ -> CustomThemePatch() }
