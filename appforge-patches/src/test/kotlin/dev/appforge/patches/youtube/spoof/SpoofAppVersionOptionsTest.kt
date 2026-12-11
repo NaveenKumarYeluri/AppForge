@@ -24,7 +24,7 @@ class SpoofAppVersionOptionsTest {
             spoof.options.map { it.id }
         )
         assertEquals(
-            listOf(SpoofAppVersionPatch.OPTION_19_01_34),
+            listOf(SpoofAppVersionPatch.OPTION_20_40_45),
             spoof.options.filter { it.defaultEnabled }.map { it.id }
         )
     }
@@ -34,6 +34,6 @@ class SpoofAppVersionOptionsTest {
         val spoof = YouTubePatches.patchDescriptions.first { it.name == "Spoof app version" }
         val defaultOptions = spoof.options.filter { it.defaultEnabled }.map { it.id }.toSet()
 
-        assertEquals(setOf(SpoofAppVersionPatch.OPTION_19_01_34), defaultOptions)
+        assertEquals(setOf(SpoofAppVersionPatch.OPTION_20_40_45), defaultOptions)
     }
 }

@@ -1,18 +1,15 @@
 package dev.appforge.patches.youtube.spoof
 
 import com.android.tools.smali.dexlib2.Opcode
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
-import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
-import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference
-import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import dev.appforge.patcher.bytecode.BytecodeContext
-import dev.appforge.patcher.bytecode.MutableClassDef
 import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchException
@@ -24,10 +21,10 @@ import dev.appforge.patches.youtube.YouTubePatches
  * Reports an older client version in YouTube's playback request.
  *
  * Some YouTube releases begin playback and then load forever because the
- * server rejects the client version that the app puts in its Innertube
- * `ClientInfo`. ReVanced worked around this with a "Spoof app version" setting;
- * this is the equivalent targeted fix. It changes only the playback request,
- * not the version shown in the app.
+ * server rejects the client version that the app puts in its player request.
+ * A community workaround is to report an older app version; this applies that
+ * workaround only to the player request, not to the version shown in the app or
+ * the version used by browse/startup traffic.
  *
  * The patch is opt-in: enable it in the Manager and choose one target version.
  */
@@ -43,9 +40,9 @@ import dev.appforge.patches.youtube.YouTubePatches
     options = [
         PatchOption(
             id = SpoofAppVersionPatch.OPTION_19_01_34,
-            label = "19.01.34 (recommended)",
-            description = "Playback compatibility target used by ReVanced's workaround.",
-            defaultEnabled = true
+            label = "19.01.34",
+            description = "Legacy target for older YouTube versions.",
+            defaultEnabled = false
         ),
         PatchOption(
             id = SpoofAppVersionPatch.OPTION_19_26_42,
@@ -61,18 +58,18 @@ import dev.appforge.patches.youtube.YouTubePatches
         ),
         PatchOption(
             id = SpoofAppVersionPatch.OPTION_20_40_45,
-            label = "20.40.45",
+            label = "20.40.45 (recommended)",
             description = "Newer target that avoids old-client warnings on recent builds.",
-            defaultEnabled = false
+            defaultEnabled = true
         )
     ]
 )
 class SpoofAppVersionPatch(
-    private val enabledOptions: Set<String> = setOf(OPTION_19_01_34)
+    private val enabledOptions: Set<String> = setOf(OPTION_20_40_45)
 ) : BytecodePatch(
     fingerprints = setOf(
-        SpoofAppVersionFingerprints.playerClientInfoFingerprint,
-        SpoofAppVersionFingerprints.appVersionNameFingerprint
+        SpoofClientFingerprints.playerClientInfoSetterFingerprint,
+        SpoofClientFingerprints.createPlayerRequestBodyFingerprint
     )
 ) {
     override fun execute(context: BytecodeContext) {
@@ -81,121 +78,75 @@ class SpoofAppVersionPatch(
                 "Spoof app version needs one target version; enable one of the listed versions"
             )
 
-        val result = SpoofAppVersionFingerprints.playerClientInfoFingerprint.resultOrThrow
-        val mutableClass = context.proxy(result.classDef)
-        val method = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
-            .firstOrNull { it.original == result.method }
-            ?: throw PatchException("Could not edit ${result.methodSignature}")
+        val setter = SpoofClientFingerprints.playerClientInfoSetterFingerprint.resultOrThrow
+        val createRequest = SpoofClientFingerprints.createPlayerRequestBodyFingerprint.resultOrThrow
+        val setterInstructions = setter.method.implementation?.instructions?.toList()
+            ?: throw PatchException("Player client-info setter has no body")
+        val createInstructions = createRequest.method.implementation?.instructions?.toList()
+            ?: throw PatchException("Player request method has no body")
 
-        val instructions = method.implementation?.instructions
-            ?: throw PatchException("Playback client-info method has no body")
+        val clientInfoField = setterInstructions.firstNotNullOfOrNull { instruction ->
+            if (instruction.opcode != Opcode.IPUT_OBJECT) return@firstNotNullOfOrNull null
+            val reference = (instruction as ReferenceInstruction).reference as? FieldReference
+            reference?.takeIf { it.type == CLIENT_INFO_TYPE }
+        } ?: throw PatchException("Could not locate the player request ClientInfo field")
 
-        val releaseIndex = instructions.indexOfFirst { instruction ->
+        val versionMarkerIndex = setterInstructions.indexOfFirst { instruction ->
             val reference = (instruction as? ReferenceInstruction)?.reference
-            reference is FieldReference &&
-                reference.definingClass == "Landroid/os/Build\$VERSION;" &&
-                reference.name == "RELEASE"
+            reference is StringReference && reference.string == "10.29"
         }
-        if (releaseIndex <= 0) {
-            throw PatchException("Could not locate the OS version field in playback client info")
+        if (versionMarkerIndex < 0) {
+            throw PatchException("Could not locate the player client-version marker")
+        }
+        val clientVersionField = (versionMarkerIndex + 1 until setterInstructions.size)
+            .firstNotNullOfOrNull { index ->
+                val instruction = setterInstructions[index]
+                if (instruction.opcode != Opcode.IPUT_OBJECT) return@firstNotNullOfOrNull null
+                val reference = (instruction as ReferenceInstruction).reference as? FieldReference
+                reference?.takeIf {
+                    it.definingClass == CLIENT_INFO_TYPE && it.type == "Ljava/lang/String;"
+                }
+            } ?: throw PatchException("Could not locate the player client-version field")
+
+        val containerType = clientInfoField.definingClass
+        val checkCastIndex = createInstructions.indexOfFirst { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference
+            instruction.opcode == Opcode.CHECK_CAST &&
+                reference is TypeReference && reference.type == containerType
+        }
+        if (checkCastIndex < 0) {
+            throw PatchException("Could not locate the player request container")
+        }
+        val implementation = createRequest.method.implementation!!
+        if (implementation.registerCount < 6) {
+            throw PatchException("Player request method has too few registers")
         }
 
-        // The clientVersion field is the last object field written before the
-        // Build.VERSION.RELEASE read. Replace its source register with the
-        // requested version; the following iput-object keeps the same target.
-        val clientVersionWriteIndex = (releaseIndex - 1 downTo 0).firstOrNull { index ->
-            instructions[index].opcode == Opcode.IPUT_OBJECT
-        } ?: throw PatchException("Could not locate the client version field in playback client info")
+        val containerRegister = (createInstructions[checkCastIndex] as OneRegisterInstruction).registerA
+        val clientInfoRegister = 4
+        val valueRegister = 5
 
-        val targetRegister = (instructions[clientVersionWriteIndex] as TwoRegisterInstruction).registerA
-        val clientVersionField = (instructions[clientVersionWriteIndex] as ReferenceInstruction)
-            .reference as FieldReference
-        method.insertInstruction(
-            clientVersionWriteIndex,
+        val mutableClass = context.proxy(createRequest.classDef)
+        val mutableMethod = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
+            .firstOrNull { it.original == createRequest.method }
+            ?: throw PatchException("Could not edit the player request method")
+
+        var index = checkCastIndex + 1
+        mutableMethod.insertInstruction(
+            index++,
+            BuilderInstruction22c(Opcode.IGET_OBJECT, clientInfoRegister, containerRegister, clientInfoField)
+        )
+        mutableMethod.insertInstruction(
+            index++,
             BuilderInstruction31c(
                 Opcode.CONST_STRING_JUMBO,
-                targetRegister,
+                valueRegister,
                 ImmutableStringReference(targetVersion)
             )
         )
-
-        // The enriched ClientInfo is also used by regular browse/startup
-        // requests. Keep those on the real app version so YouTube does not
-        // treat the whole app as an outdated client; only playback needs the
-        // spoofed version.
-        restoreVersionForGeneralRequests(mutableClass, clientVersionField)
-    }
-
-    /**
-     * Restores the real app version in the enriched client-info method.
-     *
-     * `Laikl.e()` (the player request) is also called by `Laikl.a()`, which
-     * builds the client info used by normal API traffic. Without this, the
-     * old playback version leaks into every request and YouTube shows a
-     * forced "Update available" screen.
-     */
-    private fun restoreVersionForGeneralRequests(
-        mutableClass: MutableClassDef,
-        clientVersionField: FieldReference
-    ) {
-        val versionResult = SpoofAppVersionFingerprints.appVersionNameFingerprint.result ?: return
-        val generalMethod = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
-            .firstOrNull {
-                it.name == "a" &&
-                    it.returnType == CLIENT_INFO_TYPE &&
-                    it.original.parameterTypes.isEmpty()
-            } ?: return
-        val implementation = generalMethod.implementation ?: return
-        val instructions = implementation.instructions
-
-        val checkCastIndex = instructions.indexOfFirst { instruction ->
-            val reference = (instruction as? ReferenceInstruction)?.reference
-            reference is com.android.tools.smali.dexlib2.iface.reference.TypeReference &&
-                reference.type == CLIENT_INFO_TYPE
-        }
-        if (checkCastIndex < 0) return
-
-        val contextField = mutableClass.fields.firstOrNull { it.type == CONTEXT_TYPE } ?: return
-        val thisRegister = implementation.registerCount - 1
-        if (thisRegister <= 2) return
-
-        val versionMethod = ImmutableMethodReference(
-            versionResult.classDef.type,
-            versionResult.method.name,
-            versionResult.method.parameterTypes,
-            versionResult.method.returnType
-        )
-        val contextFieldRef = ImmutableFieldReference(
-            mutableClass.type,
-            contextField.name,
-            CONTEXT_TYPE
-        )
-
-        val insertAt = checkCastIndex + 1
-        generalMethod.insertInstruction(
-            insertAt,
-            BuilderInstruction22c(Opcode.IGET_OBJECT, 2, thisRegister, contextFieldRef)
-        )
-        generalMethod.insertInstruction(
-            insertAt + 1,
-            BuilderInstruction35c(
-                Opcode.INVOKE_STATIC,
-                1,
-                2,
-                0,
-                0,
-                0,
-                0,
-                versionMethod
-            )
-        )
-        generalMethod.insertInstruction(
-            insertAt + 2,
-            BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, 2)
-        )
-        generalMethod.insertInstruction(
-            insertAt + 3,
-            BuilderInstruction22c(Opcode.IPUT_OBJECT, 2, 0, clientVersionField)
+        mutableMethod.insertInstruction(
+            index,
+            BuilderInstruction22c(Opcode.IPUT_OBJECT, valueRegister, clientInfoRegister, clientVersionField)
         )
     }
 
@@ -206,7 +157,6 @@ class SpoofAppVersionPatch(
         const val OPTION_20_40_45 = "version_20_40_45"
         private const val CLIENT_INFO_TYPE =
             "Lcom/google/protos/youtube/api/innertube/InnertubeContext\$ClientInfo;"
-        private const val CONTEXT_TYPE = "Landroid/content/Context;"
 
         private val TARGETS = listOf(
             OPTION_19_01_34 to "19.01.34",
