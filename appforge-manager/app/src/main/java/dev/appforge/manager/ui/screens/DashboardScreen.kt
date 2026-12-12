@@ -100,16 +100,42 @@ fun DashboardScreen(
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     var downloadingUpdate by remember { mutableStateOf(false) }
     var patchBundleVersion by remember { mutableStateOf(PatchRepository.bundleVersion()) }
-    LaunchedEffect(Unit) { update = UpdateChecker.check(context) }
-    LaunchedEffect(Unit) {
-        val installed = withContext(Dispatchers.IO) {
-            PatchBundleUpdater.checkAndInstall(context)
-        }
-        if (installed) {
-            PatchRepository.refresh(context)
-            patchBundleVersion = PatchRepository.bundleVersion()
+    var checkingPatches by remember { mutableStateOf(false) }
+    var patchUpdateStatus by remember { mutableStateOf<String?>(null) }
+    var patchUpdateFailed by remember { mutableStateOf(false) }
+
+    fun checkPatchUpdates(manual: Boolean) {
+        if (checkingPatches) return
+        checkingPatches = true
+        if (manual) patchUpdateStatus = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                PatchBundleUpdater.checkForUpdate(context)
+            }
+            when (result) {
+                is PatchBundleUpdater.Result.Updated -> {
+                    withContext(Dispatchers.IO) { PatchRepository.refresh(context) }
+                    patchBundleVersion = PatchRepository.bundleVersion()
+                    patchUpdateStatus = "Patches updated to ${result.version}"
+                    patchUpdateFailed = false
+                }
+                is PatchBundleUpdater.Result.UpToDate -> {
+                    patchUpdateStatus = "Patches are up to date"
+                    patchUpdateFailed = false
+                }
+                is PatchBundleUpdater.Result.Failed -> {
+                    if (manual) {
+                        patchUpdateStatus = result.reason
+                        patchUpdateFailed = true
+                    }
+                }
+            }
+            checkingPatches = false
         }
     }
+
+    LaunchedEffect(Unit) { update = UpdateChecker.check(context) }
+    LaunchedEffect(Unit) { checkPatchUpdates(manual = false) }
 
     // Direct-URL download dialog
     var showUrlDialog by remember { mutableStateOf(false) }
@@ -179,6 +205,46 @@ fun DashboardScreen(
                     ) {
                         Text(if (downloadingUpdate) "Downloading…" else "Download & Install")
                     }
+                }
+            }
+        }
+
+        // ── Patch updates ────────────────────────────────────────
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Patch updates",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Installed bundle: " +
+                        (patchBundleVersion ?: "built-in (no downloaded bundle)"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                patchUpdateStatus?.let { status ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (patchUpdateFailed) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { checkPatchUpdates(manual = true) },
+                    enabled = !checkingPatches,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.CloudDownload, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (checkingPatches) "Checking…" else "Check for patch updates")
                 }
             }
         }

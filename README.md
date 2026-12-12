@@ -152,7 +152,7 @@ gradle :app:assembleDebug    # or :app:assembleRelease with signing configured
 
 # 4. Signed patch bundle (local signing needs the release keystore env vars)
 cd ../appforge-patches
-gradle buildPatchBundle signPatchBundle -PbundleVersion=1.9.3
+gradle buildPatchBundle signPatchBundle -PbundleVersion=1.9.4
 ```
 
 Release builds are triggered by a version tag:

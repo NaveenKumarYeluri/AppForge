@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -24,11 +25,22 @@ object PatchBundleUpdater {
     private const val BUNDLE_ASSET = "appforge-patch-bundle.jar"
     private const val SIGNATURE_ASSET = "appforge-patch-bundle.sig"
 
-    /** @return `true` when a newer bundle was verified and installed. */
-    suspend fun checkAndInstall(context: Context): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            val release = JSONObject(httpGet(LATEST_RELEASE) ?: return@runCatching false)
-            val assets = release.optJSONArray("assets") ?: return@runCatching false
+    /** Outcome of a manual or automatic patch-bundle check. */
+    sealed class Result {
+        data class Updated(val version: String) : Result()
+        data class UpToDate(val version: String?) : Result()
+        data class Failed(val reason: String) : Result()
+    }
+
+    /** Checks the release feed and installs a newer verified bundle if present. */
+    suspend fun checkForUpdate(context: Context): Result = withContext(Dispatchers.IO) {
+        val cache = File(context.cacheDir, "patch-bundle-update").apply { mkdirs() }
+        val downloadedBundle = File(cache, "bundle.jar")
+        val downloadedSignature = File(cache, "bundle.sig")
+        try {
+            val release = JSONObject(httpGet(LATEST_RELEASE))
+            val assets = release.optJSONArray("assets")
+                ?: return@withContext Result.Failed("Latest release has no assets")
 
             var bundleUrl: String? = null
             var signatureUrl: String? = null
@@ -40,34 +52,43 @@ object PatchBundleUpdater {
                 }
             }
 
-            val jarUrl = bundleUrl?.takeIf { it.isNotBlank() } ?: return@runCatching false
-            val sigUrl = signatureUrl?.takeIf { it.isNotBlank() } ?: return@runCatching false
+            val jarUrl = bundleUrl?.takeIf { it.isNotBlank() }
+                ?: return@withContext Result.Failed("Latest release has no patch bundle")
+            val sigUrl = signatureUrl?.takeIf { it.isNotBlank() }
+                ?: return@withContext Result.Failed("Latest release has no bundle signature")
 
-            val cache = File(context.cacheDir, "patch-bundle-update").apply { mkdirs() }
-            val downloadedBundle = File(cache, "bundle.jar")
-            val downloadedSignature = File(cache, "bundle.sig")
-            try {
-                download(jarUrl, downloadedBundle)
-                download(sigUrl, downloadedSignature)
+            download(jarUrl, downloadedBundle)
+            download(sigUrl, downloadedSignature)
 
-                val manifest = PatchBundleStore.readManifest(downloadedBundle)
-                    ?: return@runCatching false
-                if (manifest.bundleVersion == PatchBundleStore.installedVersion(context)) {
-                    return@runCatching false
-                }
-
-                PatchBundleStore.install(context, downloadedBundle, downloadedSignature) != null
-            } finally {
-                downloadedBundle.delete()
-                downloadedSignature.delete()
+            val manifest = PatchBundleStore.readManifest(downloadedBundle)
+                ?: return@withContext Result.Failed("Downloaded patch bundle is invalid")
+            if (manifest.bundleVersion == PatchBundleStore.installedVersion(context)) {
+                return@withContext Result.UpToDate(manifest.bundleVersion)
             }
-        }.getOrDefault(false)
+
+            val installed = PatchBundleStore.install(context, downloadedBundle, downloadedSignature)
+                ?: return@withContext Result.Failed(
+                    "Bundle signature or compatibility check failed"
+                )
+            Result.Updated(installed.bundleVersion)
+        } catch (e: Exception) {
+            Result.Failed(e.message?.takeIf { it.isNotBlank() } ?: "Update check failed")
+        } finally {
+            downloadedBundle.delete()
+            downloadedSignature.delete()
+        }
     }
 
-    private fun httpGet(url: String): String? {
+    /** Convenience wrapper used by background auto-checks. */
+    suspend fun checkAndInstall(context: Context): Boolean =
+        checkForUpdate(context) is Result.Updated
+
+    private fun httpGet(url: String): String {
         val connection = open(url)
         return try {
-            if (connection.responseCode !in 200..299) return null
+            if (connection.responseCode !in 200..299) {
+                throw IOException("GitHub returned HTTP ${connection.responseCode}")
+            }
             connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
@@ -78,7 +99,7 @@ object PatchBundleUpdater {
         val connection = open(url)
         try {
             if (connection.responseCode !in 200..299) {
-                error("Download failed: HTTP ${connection.responseCode}")
+                throw IOException("Download failed: HTTP ${connection.responseCode}")
             }
             destination.outputStream().use { output ->
                 connection.inputStream.use { input -> input.copyTo(output) }
