@@ -6,6 +6,7 @@ import android.util.Log
 import dev.appforge.manager.source.AbiFilter
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.source.SourcePreferences
+import dev.appforge.manager.util.AppBranding
 import dev.appforge.manager.util.PatchSigningKey
 import dev.appforge.patcher.Patcher
 import dev.appforge.patcher.PatcherConfig
@@ -50,7 +51,8 @@ class PatcherExecutionEngine(private val context: Context) {
     suspend fun executePatching(
         source: SourceApkStore.SourceApk,
         patchesToApply: List<Patch>,
-        packageSuffix: String? = null
+        packageSuffix: String? = null,
+        branding: AppBranding.Options? = null
     ): PatcherResult = withContext(Dispatchers.IO) {
         val cacheDir = context.cacheDir
         val workDir = File(cacheDir, "patcher_work_${System.currentTimeMillis()}").apply { mkdirs() }
@@ -106,6 +108,23 @@ class PatcherExecutionEngine(private val context: Context) {
             }
 
             val result = patcher.patch(patchesToApply, callback)
+
+            // Brand the clone before reporting success: the label/icon are part
+            // of the APK the user installs, and re-branding re-signs with the
+            // same persistent key so future updates still match.
+            result.outputApkOrNull?.let { output ->
+                if (branding != null) {
+                    _patchState.value = PatchState.Progress(
+                        "Branding",
+                        "Applying app name and icon...",
+                        0.98f
+                    )
+                    val branded = AppBranding.apply(context, output, branding)
+                    if (!branded) {
+                        Log.w(TAG, "Branding was skipped for ${output.name}")
+                    }
+                }
+            }
 
             when (result) {
                 is PatcherResult.Success -> {

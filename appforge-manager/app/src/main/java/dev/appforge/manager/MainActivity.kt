@@ -27,6 +27,7 @@ import dev.appforge.manager.ui.screens.PreparingScreen
 import dev.appforge.manager.ui.theme.AccentPalette
 import dev.appforge.manager.ui.theme.AppForgeTheme
 import dev.appforge.manager.ui.theme.ThemePreferences
+import dev.appforge.manager.util.AppBranding
 import dev.appforge.patcher.patch.Patch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,7 +40,8 @@ sealed class Screen {
     data class PatchExecution(
         val source: SourceApkStore.SourceApk,
         val patches: List<Patch>,
-        val packageSuffix: String?
+        val packageSuffix: String?,
+        val branding: AppBranding.Options
     ) : Screen()
     data class ApkBrowser(val version: String?, val hasOverride: Boolean) : Screen()
 }
@@ -175,14 +177,20 @@ fun AppNavigation(
         is Screen.PatchSelect -> {
             PatchSelectScreen(
                 source = screen.source,
-                onStartPatching = { selectedPatches, packageSuffix ->
+                onStartPatching = { selectedPatches, packageSuffix, branding ->
                     currentScreen = Screen.PatchExecution(
                         source = screen.source,
                         patches = selectedPatches,
-                        packageSuffix = packageSuffix
+                        packageSuffix = packageSuffix,
+                        branding = branding
                     )
                     coroutineScope.launch {
-                        engine.executePatching(screen.source, selectedPatches, packageSuffix)
+                        engine.executePatching(
+                            screen.source,
+                            selectedPatches,
+                            packageSuffix,
+                            branding
+                        )
                     }
                 },
                 onCancel = {

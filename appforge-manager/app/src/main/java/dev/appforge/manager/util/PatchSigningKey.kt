@@ -3,6 +3,8 @@ package dev.appforge.manager.util
 import android.content.Context
 import dev.appforge.patcher.apk.ApkSigner
 import java.io.File
+import java.security.KeyStore
+import java.security.MessageDigest
 
 /**
  * Owns the persistent signing key used for **patched APKs**.
@@ -38,4 +40,24 @@ object PatchSigningKey {
         }
         return file
     }
+
+    /**
+     * SHA-256 of the certificate that signs patched APKs.
+     *
+     * An installed app can be updated in place only when its current signer
+     * matches this certificate. Stock Google apps never do, so they must be
+     * installed as clones.
+     */
+    fun certificateSha256(context: Context): String? = runCatching {
+        val store = KeyStore.getInstance("PKCS12")
+        keystore(context).inputStream().use { input ->
+            store.load(input, PASSWORD.toCharArray())
+        }
+        val alias = store.aliases().asSequence().firstOrNull { store.isKeyEntry(it) }
+            ?: return null
+        val certificate = store.getCertificate(alias) ?: return null
+        MessageDigest.getInstance("SHA-256")
+            .digest(certificate.encoded)
+            .joinToString("") { byte -> "%02x".format(byte) }
+    }.getOrNull()
 }

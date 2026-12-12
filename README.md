@@ -16,10 +16,13 @@ Patches are implemented specifically for this project against each app's code.
 - **App-specific patch bundles** — the Manager reads the selected APK's package
   name and shows only patches written for that app. Unknown apps are rejected
   instead of being offered patches that cannot work.
-- **Side-by-side installs (experimental for Google apps)** — the patcher can
-  append `.appforge` to the package name (updating both `AndroidManifest.xml` and
-  `resources.arsc`), so a clone installs next to the original. Google apps also
-  need microG; see the limitations below.
+- **Always side-by-side** — patched Google apps are installed as clones
+  (`.appforge` suffix in `AndroidManifest.xml` and `resources.arsc`), so the
+  original app is never replaced or removed. Clones need microG; see the
+  limitations below.
+- **Custom app name and icon** — pick a preset name/icon or type a custom name;
+  the clone appears under that identity in the launcher. Stock YouTube keeps its
+  own name and icon.
 - **Stable signatures** — patched APKs are signed with a persistent on-device
   key using v1 + v2 + v3 schemes, so later AppForge builds update in place.
 - **Multiple APK sources** — a local file, an in-app APKMirror browser for
@@ -119,8 +122,8 @@ the dashboard shows the recommended target version and lets you override it.
 - Detects the selected APK's package, version and label with `PackageManager`.
 - Imports the APK once into per-package storage (`sources/<package>.apk`) on a
   background thread.
-- Shows the matching bundle's patches and an **Install alongside the original**
-  switch (on by default).
+- Shows the matching bundle's patches together with the clone name and icon
+  presets; stock apps are never replaced.
 - Displays the installed patch-bundle version and provides a **Check for patch
   updates** button, so a new signed bundle can be installed without waiting for
   an AppForge Manager release.

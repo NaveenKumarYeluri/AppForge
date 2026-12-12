@@ -1,7 +1,12 @@
 package dev.appforge.manager.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,28 +14,35 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.appforge.manager.patch.PatchRepository
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.ui.components.PatchItemCard
+import dev.appforge.manager.util.AppBranding
 import dev.appforge.patcher.patch.Patch
 import dev.appforge.patches.PatchDescription
 
@@ -40,7 +52,7 @@ const val STANDALONE_PACKAGE_SUFFIX = ".appforge"
 @Composable
 fun PatchSelectScreen(
     source: SourceApkStore.SourceApk,
-    onStartPatching: (List<Patch>, String?) -> Unit,
+    onStartPatching: (List<Patch>, String?, AppBranding.Options) -> Unit,
     onCancel: () -> Unit
 ) {
     val supported = remember(source.packageName) {
@@ -49,6 +61,7 @@ fun PatchSelectScreen(
     val patchList: List<PatchDescription> = remember(source.packageName) {
         PatchRepository.descriptionsFor(source.packageName)
     }
+    val context = LocalContext.current
 
     val selectionMap = remember(patchList) {
         mutableStateMapOf<String, Boolean>().apply {
@@ -66,9 +79,17 @@ fun PatchSelectScreen(
         }
     }
 
-    // Cloning is experimental for Google apps: it needs microG and can still be
-    // rejected by Play Services, so in-place patching stays the safe default.
-    var standalone by remember(source.packageName) { mutableStateOf(false) }
+    var appName by remember { mutableStateOf(AppBranding.NAME_PRESETS.first()) }
+    var iconId by remember { mutableStateOf(AppBranding.DEFAULT_ICON) }
+
+    // Stock apps cannot be replaced in place (Google signs them). The clone
+    // suffix is only skipped when the source is already an AppForge clone.
+    val cloneSuffix = if (source.packageName.endsWith(STANDALONE_PACKAGE_SUFFIX)) {
+        null
+    } else {
+        STANDALONE_PACKAGE_SUFFIX
+    }
+    val installedPackage = source.packageName + (cloneSuffix ?: "")
 
     BackHandler(enabled = true) { onCancel() }
 
@@ -132,38 +153,100 @@ fun PatchSelectScreen(
             return@Column
         }
 
-        // ── Installation mode ────────────────────────────────────────────
+        // ── App identity ─────────────────────────────────────────────────
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             )
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Install alongside the original (experimental)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = if (standalone) {
-                            "Keeps ${source.label} installed. Requires microG/GmsCore; " +
-                                "the clone is ${source.packageName}$STANDALONE_PACKAGE_SUFFIX."
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "App name",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppBranding.NAME_PRESETS.forEach { preset ->
+                        val selected = appName == preset
+                        if (selected) {
+                            Button(onClick = { appName = preset }) { Text(preset) }
                         } else {
-                            "Replaces the existing app. This only works if it was " +
-                                "previously installed from AppForge."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
+                            OutlinedButton(onClick = { appName = preset }) { Text(preset) }
+                        }
+                    }
                 }
-                Switch(
-                    checked = standalone,
-                    onCheckedChange = { standalone = it }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = appName,
+                    onValueChange = { appName = it.take(30) },
+                    label = { Text("Shown under the icon") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "App icon",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AppBranding.ICON_PRESETS.forEach { preset ->
+                        val selected = iconId == preset.id
+                        val icon = remember(preset.id) {
+                            AppBranding.previewIcon(context, preset.id)
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { iconId = preset.id },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (icon != null) {
+                                    Image(
+                                        bitmap = icon,
+                                        contentDescription = preset.label,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Installs alongside the original as $installedPackage. " +
+                        "The stock app is never modified or removed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                 )
             }
         }
@@ -224,12 +307,14 @@ fun PatchSelectScreen(
                             patchInfo.patchFactory(chosenOptions)
                         }
                         .toMutableList()
-                    if (standalone) {
-                        activePatches += PatchRepository.cloneSupportPatches(source.packageName)
-                    }
+                    activePatches += PatchRepository.cloneSupportPatches(source.packageName)
                     onStartPatching(
                         activePatches,
-                        if (standalone) STANDALONE_PACKAGE_SUFFIX else null
+                        cloneSuffix,
+                        AppBranding.Options(
+                            appName = appName.trim().ifBlank { "AppForge" },
+                            iconId = iconId
+                        )
                     )
                 },
                 modifier = Modifier.weight(1f),
