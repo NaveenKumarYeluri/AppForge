@@ -196,6 +196,7 @@ fun AppNavigation(
                 context = context,
                 patchState = patchState,
                 appLabel = screen.source.label,
+                targetPackage = screen.source.packageName + (screen.packageSuffix ?: ""),
                 onDone = {
                     currentScreen = Screen.Dashboard
                 }

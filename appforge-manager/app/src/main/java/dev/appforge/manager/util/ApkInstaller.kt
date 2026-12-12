@@ -37,5 +37,19 @@ object ApkInstaller {
 
         context.startActivity(intent)
     }
+
+    /**
+     * Opens the system uninstall dialog for [packageName].
+     *
+     * Used when the installed build was signed with a different key: Android
+     * will not apply an update across signing identities, so the old copy has to
+     * be removed first.
+     */
+    fun uninstallApk(context: Context, packageName: String) {
+        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
 }
 

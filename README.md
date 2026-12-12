@@ -124,6 +124,9 @@ the dashboard shows the recommended target version and lets you override it.
 - Displays the installed patch-bundle version and provides a **Check for patch
   updates** button, so a new signed bundle can be installed without waiting for
   an AppForge Manager release.
+- Compares the patched APK's signing certificate with the installed build. If an
+  older build was signed with a different key, it explains why Android refuses
+  the update and offers to uninstall that build.
 - Runs the patcher with progress, then opens the system package installer.
 - Output is named `<package>-patched.apk` so multiple patched apps can coexist.
 

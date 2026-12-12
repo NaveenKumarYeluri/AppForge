@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.appforge.manager.service.PatcherExecutionEngine
 import dev.appforge.manager.util.ApkInstaller
+import dev.appforge.manager.util.ApkSignatures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,12 +48,25 @@ fun PatchExecutionScreen(
     context: Context,
     patchState: PatcherExecutionEngine.PatchState,
     appLabel: String,
+    targetPackage: String,
     onDone: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
+    var signatureMismatch by remember { mutableStateOf(false) }
+
+    // An installed build signed with another key cannot be updated in place.
+    // Detect that before the user hits Install so the failure is explainable.
+    LaunchedEffect(patchState) {
+        val completed = patchState as? PatcherExecutionEngine.PatchState.Completed
+        if (completed != null) {
+            signatureMismatch = withContext(Dispatchers.IO) {
+                ApkSignatures.mismatch(context, targetPackage, completed.outputFile) == true
+            }
+        }
+    }
 
     // SAF picker: the user chooses any writable location (Downloads, Drive, …).
     val saveLauncher = rememberLauncherForActivityResult(
@@ -162,6 +177,41 @@ fun PatchExecutionScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)
                     )
+                }
+
+                if (signatureMismatch) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = "Installed build uses a different signing key",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Android cannot update across signing keys. " +
+                                    "Uninstall the existing $appLabel build, then install this APK.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    ApkInstaller.uninstallApk(context, targetPackage)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Uninstall existing build")
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(32.dp))
