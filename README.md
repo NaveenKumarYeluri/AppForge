@@ -121,6 +121,9 @@ the dashboard shows the recommended target version and lets you override it.
   background thread.
 - Shows the matching bundle's patches and an **Install alongside the original**
   switch (on by default).
+- Displays the installed patch-bundle version and provides a **Check for patch
+  updates** button, so a new signed bundle can be installed without waiting for
+  an AppForge Manager release.
 - Runs the patcher with progress, then opens the system package installer.
 - Output is named `<package>-patched.apk` so multiple patched apps can coexist.
 
