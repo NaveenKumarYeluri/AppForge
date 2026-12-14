@@ -64,6 +64,11 @@ class StandaloneCompatPatch : BytecodePatch(
         if (relaxed == 0) {
             throw PatchException("Could not relax Google Play Services availability checks")
         }
+
+        // YouTube's bundled GMS client can still post a "Google Play services
+        // is missing" notification that opens the Play Store. MicroG users
+        // must never be sent there.
+        suppressPlayServicesNotifications(context)
     }
 
     /**
@@ -167,6 +172,24 @@ class StandaloneCompatPatch : BytecodePatch(
         return patched
     }
 
+    /**
+     * Suppresses the Play-services-missing notification built by YouTube's
+     * bundled GMS client. The notification opens the Play Store, which is wrong
+     * for a clone that is served by microG.
+     *
+     * The channel id `com.google.android.gms.availability` is a stable anchor;
+     * it is unlikely to appear in another method.
+     */
+    private fun suppressPlayServicesNotifications(context: BytecodeContext): Boolean {
+        if (!availabilityNotificationFingerprint.resolve(context)) return false
+        val result = availabilityNotificationFingerprint.result ?: return false
+        val mutableClass = context.proxy(result.classDef)
+        val method = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
+            .firstOrNull { it.original == result.method } ?: return false
+        method.replaceBodyWithReturnVoid()
+        return true
+    }
+
     companion object {
         const val GOOGLE_PLAY_SERVICES_PACKAGE = "com.google.android.gms"
         const val GMS_CORE_PACKAGE = "app.revanced.android.gms"
@@ -196,6 +219,17 @@ class StandaloneCompatPatch : BytecodePatch(
                 "Primes did not observe lifecycle events in the expected order. " +
                     "%s is not initializing in Application#onCreate"
             )
+        )
+
+        /** Notification-posting method inside YouTube's bundled GMS client. */
+        val availabilityNotificationFingerprint = MethodFingerprint(
+            name = "GmsAvailabilityNotification",
+            returnType = "V",
+            strings = listOf("com.google.android.gms.availability"),
+            customFilter = { method, _ ->
+                method.parameterTypes.size == 2 &&
+                    method.parameterTypes[0] == "Landroid/content/Context;"
+            }
         )
     }
 }
