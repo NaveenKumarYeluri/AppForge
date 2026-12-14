@@ -12,15 +12,13 @@ import dev.appforge.patcher.fingerprint.MethodFingerprint
  */
 object HideAdsFingerprints {
 
-    /** Void handler that records/starts in-stream ad playback. */
+    /** In-stream video ads / ad-slot fulfillment handler. */
     val videoAdFingerprint = MethodFingerprint.build {
         name("videoAdTrigger")
         returnType("V")
-        parameters("Ljava/lang/String;")
-        // "ad_playback" is unique to this handler in the pinned build; keep the
-        // anchor narrow so the fingerprint cannot match an unrelated method.
-        stringsAny("ad_playback")
-        opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
+        parameters("Ljava/util/List;")
+        strings("markFillRequested", "requestEnterSlot")
+        opcodes(Opcode.CONST_STRING)
     }
 
     /** Void method that binds a promoted/sponsored feed card. */

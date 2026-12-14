@@ -61,7 +61,11 @@ class HideAdsPatch(
     private val enabledOptions: Set<String> = DEFAULT_OPTIONS
 ) : BytecodePatch(
     fingerprints = buildSet {
-        if (AD_OPTION_VIDEO in enabledOptions) add(HideAdsFingerprints.videoAdFingerprint)
+        if (enabledOptions.isNotEmpty()) {
+            // The shared ad-slot handler covers video, feed and Shorts ads on
+            // builds where surface-specific anchors are unavailable.
+            add(HideAdsFingerprints.videoAdFingerprint)
+        }
         if (AD_OPTION_FEED in enabledOptions) add(HideAdsFingerprints.feedAdFingerprint)
         if (AD_OPTION_SHORTS in enabledOptions) add(HideAdsFingerprints.shortsAdFingerprint)
         if (AD_OPTION_OVERLAY in enabledOptions) add(HideAdsFingerprints.overlayAdFingerprint)
@@ -82,7 +86,9 @@ class HideAdsPatch(
             }
         }
 
-        if (AD_OPTION_VIDEO in enabledOptions) neutralize(HideAdsFingerprints.videoAdFingerprint)
+        if (enabledOptions.isNotEmpty()) {
+            neutralize(HideAdsFingerprints.videoAdFingerprint)
+        }
         if (AD_OPTION_FEED in enabledOptions) neutralize(HideAdsFingerprints.feedAdFingerprint)
         if (AD_OPTION_SHORTS in enabledOptions) neutralize(HideAdsFingerprints.shortsAdFingerprint)
         if (AD_OPTION_OVERLAY in enabledOptions) neutralize(HideAdsFingerprints.overlayAdFingerprint)

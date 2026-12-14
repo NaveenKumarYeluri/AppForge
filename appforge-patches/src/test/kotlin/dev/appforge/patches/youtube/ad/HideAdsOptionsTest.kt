@@ -12,6 +12,7 @@ class HideAdsOptionsTest {
 
     @Test
     fun `only enabled options contribute fingerprints`() {
+        // The shared ad-slot handler is always included once Hide Ads is active.
         assertEquals(1, HideAdsPatch(setOf(AD_OPTION_VIDEO)).fingerprints.size)
         assertEquals(
             2,
