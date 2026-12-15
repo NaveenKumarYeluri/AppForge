@@ -136,7 +136,9 @@ the dashboard shows the recommended target version and lets you override it.
   older build was signed with a different key, it explains why Android refuses
   the update and offers to uninstall that build.
 - Runs the patcher with progress, keeps the screen awake during the run, then
-  opens the system package installer.
+  installs through a `PackageInstaller` session. On Android 12+ updates are
+  silent when the Manager is the installer of record (or updating itself);
+  otherwise the system confirmation dialog is shown.
 - Output is named `<package>-patched.apk` so multiple patched apps can coexist.
 
 ---

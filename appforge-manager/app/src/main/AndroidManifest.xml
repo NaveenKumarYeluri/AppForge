@@ -3,6 +3,9 @@
 
     <!-- Permission to install patched APKs -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Allows user-action-free updates on Android 12+ when the Manager is the
+         installer of record (or updating itself). Normal protection level. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Checking GitHub Releases for in-app updates -->

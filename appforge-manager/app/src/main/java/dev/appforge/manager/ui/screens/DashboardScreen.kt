@@ -233,7 +233,9 @@ fun DashboardScreen(
                                 val file = UpdateChecker.download(context, info)
                                 downloadingUpdate = false
                                 if (file != null) {
-                                    runCatching { ApkInstaller.installApk(context, file) }
+                                    runCatching {
+                                        ApkInstaller.installApk(context, file, context.packageName)
+                                    }
                                 }
                             }
                         },

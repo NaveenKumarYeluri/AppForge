@@ -11,7 +11,8 @@ Native Android front end for AppForge, built with Kotlin and Jetpack Compose.
   retried without selecting or downloading it again.
 - Runs DEX patching, optional package cloning (`<package>.appforge`) and signing
   entirely on the device.
-- Reports patch failures and offers the system installer when a run completes.
+- Reports patch failures and installs the result through the package installer
+  (silent in-place updates on Android 12+ where allowed).
 - Saves the finished APK anywhere through the system file picker (Downloads,
   Drive, other folders) in addition to installing it.
 - Downloads signed patch bundles from the release feed, verifies the bundle

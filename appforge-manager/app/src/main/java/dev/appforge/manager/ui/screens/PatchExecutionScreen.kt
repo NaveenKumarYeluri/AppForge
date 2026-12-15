@@ -232,7 +232,7 @@ fun PatchExecutionScreen(
 
                 Button(
                     onClick = {
-                        ApkInstaller.installApk(context, patchState.outputFile)
+                        ApkInstaller.installApk(context, patchState.outputFile, targetPackage)
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
