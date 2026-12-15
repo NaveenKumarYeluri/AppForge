@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.appforge.manager.service.PatcherExecutionEngine
@@ -56,6 +58,18 @@ fun PatchExecutionScreen(
     var saveStatus by remember { mutableStateOf<String?>(null) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var signatureMismatch by remember { mutableStateOf(false) }
+
+    // Keep the screen awake while patching so a long run (large APKs can take
+    // several minutes) does not get interrupted by the screen turning off.
+    val view = LocalView.current
+    DisposableEffect(patchState) {
+        val running = patchState is PatcherExecutionEngine.PatchState.Idle ||
+            patchState is PatcherExecutionEngine.PatchState.Progress
+        view.keepScreenOn = running
+        onDispose {
+            if (running) view.keepScreenOn = false
+        }
+    }
 
     // An installed build signed with another key cannot be updated in place.
     // Detect that before the user hits Install so the failure is explainable.
