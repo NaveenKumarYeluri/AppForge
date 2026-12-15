@@ -112,6 +112,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Background Playback | Continues audio when minimized / screen off. |
 | Download Button | Restores the offline download action. |
 | Spoof app version (opt-in) | Reports an older client version in the player request to work around playback buffering on newer YouTube builds. Defaults to 20.40.45 for 21.x. |
+| Clone crash log (opt-in) | Writes clone startup and crash reports to `Download/AppForge` so they can be shared without ADB. |
 | Custom Theme (AMOLED) | Pure black background. |
 
 Verified on YouTube 21.23.485: Hide Ads, Background Playback and playback with
