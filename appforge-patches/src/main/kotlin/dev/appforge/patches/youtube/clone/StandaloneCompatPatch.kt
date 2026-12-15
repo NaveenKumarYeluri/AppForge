@@ -2,6 +2,7 @@ package dev.appforge.patches.youtube.clone
 
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
+import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
@@ -61,13 +62,11 @@ class StandaloneCompatPatch : BytecodePatch(
         }
 
         val relaxed = relaxPlayServicesChecks(context)
-        if (relaxed == 0) {
-            throw PatchException("Could not relax Google Play Services availability checks")
-        }
 
         // YouTube's bundled GMS client can still post a "Google Play services
         // is missing" notification that opens the Play Store. MicroG users
-        // must never be sent there.
+        // must never be sent there. Done even when the availability hooks could
+        // not be located on a newer version.
         suppressPlayServicesNotifications(context)
     }
 
@@ -132,43 +131,58 @@ class StandaloneCompatPatch : BytecodePatch(
         return value
     }
 
+    private fun methodContainsString(method: Method, value: String): Boolean {
+        val implementation = method.implementation ?: return false
+        return implementation.instructions.any { instruction ->
+            val reference = (instruction as? ReferenceInstruction)?.reference
+            reference is StringReference && reference.string == value
+        }
+    }
+
     internal fun relaxPlayServicesChecks(context: BytecodeContext): Int {
+        // Locate the bundled GMS availability helper by its stable log strings
+        // rather than a version-specific obfuscated class name.
+        val availabilityClass = context.classes.firstOrNull { classDef ->
+            classDef.methods.any { method ->
+                methodContainsString(method, "Google Play services is missing.")
+            }
+        } ?: context.classes.firstOrNull { classDef ->
+            classDef.methods.any { method ->
+                methodContainsString(
+                    method,
+                    " requires Google Play services, but they are missing."
+                )
+            }
+        } ?: return 0
+
+        val mutableClass = context.proxy(availabilityClass)
         var patched = 0
-
-        fun patch(
-            type: String,
-            name: String,
-            parameters: List<String>,
-            returnType: String,
-            body: (dev.appforge.patcher.bytecode.MutableMethod) -> Unit
-        ) {
-            val classDef = context.findClassByType(type) ?: return
-            val mutableClass = context.proxy(classDef)
-            val method = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
-                .firstOrNull { candidate ->
-                    candidate.name == name &&
-                        candidate.returnType == returnType &&
-                        candidate.original.parameterTypes == parameters
-                } ?: return
-            body(method)
-            patched++
+        val methods = mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods
+        for (method in methods) {
+            val parameters = method.original.parameterTypes
+            if (parameters.isEmpty() ||
+                parameters.first() != "Landroid/content/Context;"
+            ) {
+                continue
+            }
+            when {
+                method.returnType == "I" &&
+                    (parameters.size == 1 ||
+                        (parameters.size == 2 && parameters[1] == "I")) -> {
+                    method.replaceBodyWithInt(0)
+                    patched++
+                }
+                method.returnType == "Z" && parameters.size == 1 -> {
+                    method.replaceBodyWithBoolean(true)
+                    patched++
+                }
+                method.returnType == "V" &&
+                    parameters.size == 2 && parameters[1] == "I" -> {
+                    method.replaceBodyWithReturnVoid()
+                    patched++
+                }
+            }
         }
-
-        // isGooglePlayServicesAvailable(Context[, int]) and its boolean variant.
-        patch("Lrqn;", "a", listOf("Landroid/content/Context;"), "I") {
-            it.replaceBodyWithInt(0)
-        }
-        patch("Lrqn;", "b", listOf("Landroid/content/Context;", "I"), "I") {
-            it.replaceBodyWithInt(0)
-        }
-        patch("Lrqn;", "e", listOf("Landroid/content/Context;"), "Z") {
-            it.replaceBodyWithBoolean(true)
-        }
-        // Void service check that logs/throws "Google Play Services not available".
-        patch("Lrqn;", "d", listOf("Landroid/content/Context;", "I"), "V") {
-            it.replaceBodyWithReturnVoid()
-        }
-
         return patched
     }
 
@@ -177,17 +191,27 @@ class StandaloneCompatPatch : BytecodePatch(
      * bundled GMS client. The notification opens the Play Store, which is wrong
      * for a clone that is served by microG.
      *
-     * The channel id `com.google.android.gms.availability` is a stable anchor;
-     * it is unlikely to appear in another method.
+     * Every void method referencing the stable notification channel id
+     * `com.google.android.gms.availability` is neutralized.
      */
-    private fun suppressPlayServicesNotifications(context: BytecodeContext): Boolean {
-        if (!availabilityNotificationFingerprint.resolve(context)) return false
-        val result = availabilityNotificationFingerprint.result ?: return false
-        val mutableClass = context.proxy(result.classDef)
-        val method = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
-            .firstOrNull { it.original == result.method } ?: return false
-        method.replaceBodyWithReturnVoid()
-        return true
+    internal fun suppressPlayServicesNotifications(context: BytecodeContext): Int {
+        var patched = 0
+        for (classDef in context.classes.toList()) {
+            val targets = classDef.methods.filter { method ->
+                method.returnType == "V" &&
+                    methodContainsString(method, "com.google.android.gms.availability")
+            }
+            if (targets.isEmpty()) continue
+            val mutableClass = context.proxy(classDef)
+            val allMethods =
+                mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods
+            for (target in targets) {
+                val method = allMethods.firstOrNull { it.original == target } ?: continue
+                method.replaceBodyWithReturnVoid()
+                patched++
+            }
+        }
+        return patched
     }
 
     companion object {
@@ -221,15 +245,5 @@ class StandaloneCompatPatch : BytecodePatch(
             )
         )
 
-        /** Notification-posting method inside YouTube's bundled GMS client. */
-        val availabilityNotificationFingerprint = MethodFingerprint(
-            name = "GmsAvailabilityNotification",
-            returnType = "V",
-            strings = listOf("com.google.android.gms.availability"),
-            customFilter = { method, _ ->
-                method.parameterTypes.size == 2 &&
-                    method.parameterTypes[0] == "Landroid/content/Context;"
-            }
-        )
     }
 }
