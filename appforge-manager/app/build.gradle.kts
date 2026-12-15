@@ -29,8 +29,8 @@ android {
         applicationId = "dev.appforge.manager"
         minSdk = 26
         targetSdk = 34
-        versionCode = 18
-        versionName = "1.9.6"
+        versionCode = 19
+        versionName = "1.9.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

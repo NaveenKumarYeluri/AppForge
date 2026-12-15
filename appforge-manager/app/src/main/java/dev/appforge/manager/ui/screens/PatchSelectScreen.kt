@@ -1,4 +1,4 @@
-package dev.appforge.manager.ui.screens
+﻿package dev.appforge.manager.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -113,7 +113,7 @@ fun PatchSelectScreen(
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "${source.packageName} · ${source.versionName ?: "unknown version"}",
+            text = "${source.packageName} Â· ${source.versionName ?: "unknown version"}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
         )
@@ -153,118 +153,31 @@ fun PatchSelectScreen(
             return@Column
         }
 
-        // ── App identity ─────────────────────────────────────────────────
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "App name",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AppBranding.NAME_PRESETS.forEach { preset ->
-                        val selected = appName == preset
-                        if (selected) {
-                            Button(onClick = { appName = preset }) { Text(preset) }
-                        } else {
-                            OutlinedButton(onClick = { appName = preset }) { Text(preset) }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = appName,
-                    onValueChange = { appName = it.take(30) },
-                    label = { Text("Shown under the icon") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "App icon",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    AppBranding.ICON_PRESETS.forEach { preset ->
-                        val selected = iconId == preset.id
-                        val icon = remember(preset.id) {
-                            AppBranding.previewIcon(context, preset.id)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(
-                                        width = if (selected) 3.dp else 1.dp,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
-                                        },
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable { iconId = preset.id },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (icon != null) {
-                                    Image(
-                                        bitmap = icon,
-                                        contentDescription = preset.label,
-                                        modifier = Modifier.size(48.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = preset.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Installs alongside the original as $installedPackage. " +
-                        "The stock app is never modified or removed.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "${PatchRepository.displayName(source.packageName)} patches",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+        // Everything below scrolls together so the patch list always stays usable
+        // on short screens (the identity card used to squeeze it into 200 px).
         LazyColumn(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item {
+                AppIdentityCard(
+                    source = source,
+                    installedPackage = installedPackage,
+                    appName = appName,
+                    onAppNameChange = { appName = it },
+                    iconId = iconId,
+                    onIconChange = { iconId = it }
+                )
+            }
+
+            item {
+                Text(
+                    text = "${PatchRepository.displayName(source.packageName)} patches",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
             items(patchList) { patchInfo ->
                 PatchItemCard(
                     name = patchInfo.name,
@@ -325,6 +238,115 @@ fun PatchSelectScreen(
             ) {
                 Text("Start Patching")
             }
+        }
+    }
+}
+
+/** Name and icon chooser shown at the top of the patch list. */
+@Composable
+private fun AppIdentityCard(
+    source: SourceApkStore.SourceApk,
+    installedPackage: String,
+    appName: String,
+    onAppNameChange: (String) -> Unit,
+    iconId: String,
+    onIconChange: (String) -> Unit
+) {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "App name",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppBranding.NAME_PRESETS.forEach { preset ->
+                    val selected = appName == preset
+                    if (selected) {
+                        Button(onClick = { onAppNameChange(preset) }) { Text(preset) }
+                    } else {
+                        OutlinedButton(onClick = { onAppNameChange(preset) }) { Text(preset) }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = appName,
+                onValueChange = { onAppNameChange(it.take(30)) },
+                label = { Text("Shown under the icon") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "App icon",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AppBranding.ICON_PRESETS.forEach { preset ->
+                    val selected = iconId == preset.id
+                    val icon = remember(preset.id) {
+                        AppBranding.previewIcon(context, preset.id)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(
+                                    width = if (selected) 3.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onIconChange(preset.id) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon,
+                                    contentDescription = preset.label,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = preset.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Installs alongside the original as $installedPackage. " +
+                    "The stock app is never modified or removed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            )
         }
     }
 }

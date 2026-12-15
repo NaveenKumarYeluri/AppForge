@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import dev.appforge.manager.patch.PatchRepository
 import dev.appforge.manager.service.PatcherExecutionEngine
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.ui.screens.ApkBrowserScreen
@@ -123,7 +124,12 @@ fun AppNavigation(
         currentScreen = Screen.Preparing
         coroutineScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { SourceApkStore.import(context, uri) }
+                val imported = withContext(Dispatchers.IO) {
+                    SourceApkStore.import(context, uri)
+                }
+                // Make sure the newest verified bundle is active before showing patches.
+                withContext(Dispatchers.IO) { PatchRepository.refresh(context) }
+                imported
             }.onSuccess { source ->
                 currentScreen = Screen.PatchSelect(source)
             }.onFailure { error ->
