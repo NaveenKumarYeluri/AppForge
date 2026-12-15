@@ -73,6 +73,10 @@ object PatchBundleStore {
             return null
         }
 
+        // Android 14+ refuses to load a writable DEX; bundles installed by older
+        // Manager versions were left writable, so fix the mode before loading.
+        bundle.setReadOnly()
+
         val optimizedDir = File(context.codeCacheDir, "patch-bundle-dex").apply { mkdirs() }
         val loader = runCatching {
             DexClassLoader(
