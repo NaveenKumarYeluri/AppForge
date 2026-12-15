@@ -23,7 +23,7 @@ import java.util.Base64
  */
 @PatchMetadata(
     name = "Clone crash log",
-    description = "Writes clone startup, lifecycle, crash and previous exit-reason logs to Download/AppForge. Off by default.",
+    description = "Writes clone startup, lifecycle, crash and previous exit-reason logs to Download/AppForge/AppForge-clone-start.txt. Off by default.",
     compatiblePackages = [
         CompatiblePackage(
             packageName = YouTubePatches.PACKAGE_NAME,

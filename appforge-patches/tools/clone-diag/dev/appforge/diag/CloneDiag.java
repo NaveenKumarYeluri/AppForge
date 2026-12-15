@@ -3,9 +3,11 @@ package dev.appforge.diag;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.Application;
+import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.pm.PackageInfo;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -49,10 +51,12 @@ public final class CloneDiag {
         final String packageName = app.getPackageName();
         final boolean mainProcess = packageName.equals(processName);
 
-        final String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
-                .format(new Date());
         final String label = mainProcess ? "main" : sanitize(processName);
-        final String logName = "AppForge-clone-" + label + "-" + stamp + ".log";
+        // Keep the same filename as the first logger so users always open the
+        // current log instead of a stale file left behind by an older build.
+        final String logName = mainProcess
+                ? "AppForge-clone-start.txt"
+                : "AppForge-clone-" + label + ".txt";
         final StringBuilder header = new StringBuilder();
         header.append("===== AppForge clone diagnostics =====\n");
         header.append("started: ").append(new Date()).append("\n");
@@ -79,7 +83,9 @@ public final class CloneDiag {
                     String trace = Log.getStackTraceString(error);
                     event("CRASH", "uncaught exception on thread " + thread.getName()
                             + "\n" + trace);
-                    save(app, "AppForge-clone-crash-" + stamp + ".txt",
+                    String crashStamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+                            .format(new Date());
+                    save(app, "AppForge-clone-crash-" + crashStamp + ".txt",
                             "AppForge clone crash\nThread: " + thread.getName() +
                                     "\n" + trace);
                 } catch (Throwable ignored) {
@@ -377,18 +383,58 @@ public final class CloneDiag {
     private static OutputStream openNewFile(Context app, String name) {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
+                ContentResolver resolver = app.getContentResolver();
+                Uri existing = findExistingFile(app, name);
+                if (existing != null) {
+                    try {
+                        OutputStream out = resolver.openOutputStream(existing, "wt");
+                        if (out != null) return out;
+                    } catch (Throwable ignored) {
+                    }
+                }
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH,
                         Environment.DIRECTORY_DOWNLOADS + "/AppForge");
-                Uri uri = app.getContentResolver().insert(
+                Uri uri = resolver.insert(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (uri != null) {
-                    return app.getContentResolver().openOutputStream(uri);
+                    return resolver.openOutputStream(uri);
                 }
             }
         } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static Uri findExistingFile(Context app, String name) {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        Cursor cursor = null;
+        try {
+            ContentResolver resolver = app.getContentResolver();
+            String path = Environment.DIRECTORY_DOWNLOADS + "/AppForge%";
+            String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                    + MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?";
+            cursor = resolver.query(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    new String[] { MediaStore.MediaColumns._ID },
+                    selection,
+                    new String[] { name, path },
+                    null);
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(0);
+                return Uri.withAppendedPath(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, String.valueOf(id));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (cursor != null) {
+                try {
+                    cursor.close();
+                } catch (Throwable ignored) {
+                }
+            }
         }
         return null;
     }
