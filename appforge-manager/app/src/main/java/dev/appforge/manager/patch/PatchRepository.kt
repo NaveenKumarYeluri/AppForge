@@ -5,6 +5,7 @@ import android.util.Log
 import dev.appforge.patcher.patch.Patch
 import dev.appforge.patches.PatchCatalog
 import dev.appforge.patches.PatchDescription
+import dev.appforge.manager.diagnostics.DiagnosticsLog
 import dev.appforge.patches.PatchOptionInfo
 
 /**
@@ -22,7 +23,9 @@ object PatchRepository {
     /** Reloads the installed bundle. Cheap enough to call at startup. */
     fun refresh(context: Context) {
         loaded = PatchBundleStore.load(context)
-        Log.i("AppForge", "Patch bundle loaded: ${loaded?.manifest?.bundleVersion ?: "built-in"}")
+        val version = loaded?.manifest?.bundleVersion ?: "built-in"
+        Log.i("AppForge", "Patch bundle loaded: $version")
+        DiagnosticsLog.log(context, "PATCH", "bundle loaded: $version")
     }
 
     /** Installed bundle version, or `null` when using the built-in catalog. */

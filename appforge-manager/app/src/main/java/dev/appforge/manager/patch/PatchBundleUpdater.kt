@@ -1,6 +1,7 @@
 package dev.appforge.manager.patch
 
 import android.content.Context
+import dev.appforge.manager.diagnostics.DiagnosticsLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject

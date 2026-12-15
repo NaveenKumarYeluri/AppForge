@@ -1,7 +1,11 @@
 package dev.appforge.manager.ui.screens
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.FileProvider
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +54,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.appforge.manager.diagnostics.DiagnosticsLog
 import dev.appforge.manager.source.ApkSourceRepository
 import dev.appforge.manager.source.DeviceTarget
 import dev.appforge.manager.source.SourceApkStore
@@ -63,6 +70,8 @@ import dev.appforge.manager.util.ApkInstaller
 import dev.appforge.manager.patch.PatchBundleUpdater
 import dev.appforge.manager.patch.PatchRepository
 import dev.appforge.patches.youtube.YouTubePatches
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,6 +113,30 @@ fun DashboardScreen(
     var patchUpdateStatus by remember { mutableStateOf<String?>(null) }
     var patchUpdateFailed by remember { mutableStateOf(false) }
 
+    // Opt-in diagnostics
+    var diagEnabled by remember { mutableStateOf(DiagnosticsLog.isEnabled(context)) }
+    var diagNotifGranted by remember {
+        mutableStateOf(
+            NotificationManagerCompat.getEnabledListenerPackages(context)
+                .contains(context.packageName)
+        )
+    }
+    var diagSize by remember { mutableStateOf(DiagnosticsLog.file(context).length()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                diagEnabled = DiagnosticsLog.isEnabled(context)
+                diagNotifGranted = NotificationManagerCompat
+                    .getEnabledListenerPackages(context)
+                    .contains(context.packageName)
+                diagSize = DiagnosticsLog.file(context).length()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     fun checkPatchUpdates(manual: Boolean) {
         if (checkingPatches) return
         checkingPatches = true
@@ -118,12 +151,15 @@ fun DashboardScreen(
                     patchBundleVersion = PatchRepository.bundleVersion()
                     patchUpdateStatus = "Patches updated to ${result.version}"
                     patchUpdateFailed = false
+                    DiagnosticsLog.log(context, "PATCH", "bundle updated to ${result.version}")
                 }
                 is PatchBundleUpdater.Result.UpToDate -> {
                     patchUpdateStatus = "Patches are up to date"
                     patchUpdateFailed = false
+                    DiagnosticsLog.log(context, "PATCH", "bundle up to date: ${result.version}")
                 }
                 is PatchBundleUpdater.Result.Failed -> {
+                    DiagnosticsLog.log(context, "PATCH", "bundle update failed: ${result.reason}")
                     if (manual) {
                         patchUpdateStatus = result.reason
                         patchUpdateFailed = true
@@ -245,6 +281,111 @@ fun DashboardScreen(
                     Icon(Icons.Default.CloudDownload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (checkingPatches) "Checking…" else "Check for patch updates")
+                }
+            }
+        }
+
+        // ── Diagnostic logs (opt-in) ────────────────────────────────
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Diagnostic logs",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Capture diagnostic logs", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Off by default. When on, records patch results, device/app " +
+                                "versions and posted notifications for troubleshooting.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                        )
+                    }
+                    Switch(
+                        checked = diagEnabled,
+                        onCheckedChange = { enabled ->
+                            DiagnosticsLog.setEnabled(context, enabled)
+                            diagEnabled = enabled
+                            diagSize = DiagnosticsLog.file(context).length()
+                        }
+                    )
+                }
+                if (diagEnabled) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (diagNotifGranted) {
+                            "Notification access: granted"
+                        } else {
+                            "Notification access: not granted. Grant it to record which app " +
+                                "posts each notification."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (diagNotifGranted) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                    if (!diagNotifGranted) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Allow notification access")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Log size: ${diagSize / 1024} KB",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                val file = DiagnosticsLog.file(context)
+                                if (!file.isFile || file.length() == 0L) return@Button
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    file
+                                )
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    putExtra(Intent.EXTRA_SUBJECT, "AppForge diagnostics log")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(send, "Share diagnostics log")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            },
+                            enabled = diagSize > 0L,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Share log")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                DiagnosticsLog.clear(context)
+                                diagSize = DiagnosticsLog.file(context).length()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Clear")
+                        }
+                    }
                 }
             }
         }

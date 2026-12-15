@@ -20,6 +20,10 @@ Patches are implemented specifically for this project against each app's code.
   (`.appforge` suffix in `AndroidManifest.xml` and `resources.arsc`), so the
   original app is never replaced or removed. Clones need microG; see the
   limitations below.
+- **Diagnostic logs (opt-in)** — a dashboard toggle, off by default. When
+  enabled it records patch results, device/app versions and (after granting
+  notification access) every posted notification with its package and title,
+  so issues can be reported from the device without ADB or developer options.
 - **Custom app name and icon** — pick a preset name/icon or type a custom name;
   the clone appears under that identity in the launcher. Stock YouTube keeps its
   own name and icon.

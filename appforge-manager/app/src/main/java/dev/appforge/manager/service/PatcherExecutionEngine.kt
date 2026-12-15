@@ -6,6 +6,7 @@ import android.util.Log
 import dev.appforge.manager.source.AbiFilter
 import dev.appforge.manager.source.SourceApkStore
 import dev.appforge.manager.source.SourcePreferences
+import dev.appforge.manager.diagnostics.DiagnosticsLog
 import dev.appforge.manager.util.AppBranding
 import dev.appforge.manager.util.PatchSigningKey
 import dev.appforge.patcher.Patcher
@@ -60,6 +61,12 @@ class PatcherExecutionEngine(private val context: Context) {
         val outputApkFile = File(outputDir, "${source.packageName}-patched.apk")
 
         try {
+            DiagnosticsLog.log(
+                context,
+                "PATCH",
+                "start ${source.packageName} ${source.versionName} suffix=${packageSuffix ?: "none"} " +
+                    "patches=${patchesToApply.joinToString { it.javaClass.simpleName }}"
+            )
             _patchState.value = PatchState.Progress("Preparing", "Preparing ${source.label}...", 0.05f)
 
             val config = PatcherConfig(
@@ -104,6 +111,7 @@ class PatcherExecutionEngine(private val context: Context) {
 
                 override fun onPatchFailed(patchName: String, error: Throwable) {
                     Log.e(TAG, "Patch '$patchName' failed", error)
+                    DiagnosticsLog.log(context, "PATCH", "failed $patchName: ${error.message}")
                 }
             }
 
@@ -120,9 +128,11 @@ class PatcherExecutionEngine(private val context: Context) {
                         0.98f
                     )
                     val branded = AppBranding.apply(context, output, branding)
-                    if (!branded) {
-                        Log.w(TAG, "Branding was skipped for ${output.name}")
-                    }
+                    DiagnosticsLog.log(
+                        context,
+                        "PATCH",
+                        "branding ${if (branded) "applied" else "skipped"} name=${branding.appName} icon=${branding.iconId}"
+                    )
                 }
             }
 
@@ -145,6 +155,20 @@ class PatcherExecutionEngine(private val context: Context) {
                     _patchState.value = PatchState.Error(describeFailure(result.error))
                 }
             }
+
+            val appliedCount = when (result) {
+                is PatcherResult.Success -> result.appliedPatches.size
+                is PatcherResult.PartialSuccess -> result.appliedPatches.size
+                is PatcherResult.Failure -> 0
+            }
+            val failedNames = (result as? PatcherResult.PartialSuccess)
+                ?.failedPatches?.joinToString { it.patchName }.orEmpty()
+            DiagnosticsLog.log(
+                context,
+                "PATCH",
+                "finished applied=$appliedCount failed=$failedNames " +
+                    "output=${result.outputApkOrNull?.name ?: "none"}"
+            )
 
             // A failed run keeps the source APK for a cheap retry; a successful one
             // removes it unless the user prefers to keep it.
