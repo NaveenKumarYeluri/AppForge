@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import dalvik.system.DexClassLoader
+import dev.appforge.manager.diagnostics.DiagnosticsLog
 import dev.appforge.manager.update.UpdateChecker
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -54,10 +55,23 @@ object PatchBundleStore {
         val signature = signatureFile(context)
         if (!bundle.isFile || !signature.isFile) return null
 
-        val manifest = readManifest(bundle) ?: return null
-        if (manifest.apiVersion != DynamicPatchManifest.API_VERSION) return null
-        if (!managerSupports(context, manifest.minManagerVersion)) return null
-        if (!verifySignature(context, bundle, signature)) return null
+        val manifest = readManifest(bundle)
+        if (manifest == null) {
+            fail(context, "manifest unreadable")
+            return null
+        }
+        if (manifest.apiVersion != DynamicPatchManifest.API_VERSION) {
+            DiagnosticsLog.log(context, "PATCH", "bundle API ${manifest.apiVersion} unsupported")
+            return null
+        }
+        if (!managerSupports(context, manifest.minManagerVersion)) {
+            DiagnosticsLog.log(context, "PATCH", "bundle requires newer Manager ${manifest.minManagerVersion}")
+            return null
+        }
+        if (!verifySignature(context, bundle, signature)) {
+            DiagnosticsLog.log(context, "PATCH", "bundle signature verification failed")
+            return null
+        }
 
         val optimizedDir = File(context.codeCacheDir, "patch-bundle-dex").apply { mkdirs() }
         val loader = runCatching {
@@ -67,6 +81,8 @@ object PatchBundleStore {
                 null,
                 context.classLoader
             )
+        }.onFailure { error ->
+            DiagnosticsLog.log(context, "PATCH", "bundle classloader failed: ${error.message}")
         }.getOrNull() ?: return null
 
         // A bundle whose classes cannot be resolved by this Manager is treated as
@@ -78,10 +94,16 @@ object PatchBundleStore {
                 runCatching { Class.forName(className, false, loader) }.isFailure
             }
         ) {
+            DiagnosticsLog.log(context, "PATCH", "bundle classes could not be resolved")
             return null
         }
 
         return Loaded(manifest, bundle, loader)
+    }
+
+    private fun fail(context: Context, reason: String): Boolean {
+        DiagnosticsLog.log(context, "PATCH", "bundle load failed: $reason")
+        return false
     }
 
     /**
@@ -110,6 +132,8 @@ object PatchBundleStore {
             if (targetSignature.exists()) targetSignature.delete()
             check(stagedBundle.renameTo(targetBundle)) { "Could not install patch bundle" }
             check(stagedSignature.renameTo(targetSignature)) { "Could not install signature" }
+            // Android 14+ restricts dynamic code loading from writable files.
+            targetBundle.setReadOnly()
         }.onFailure {
             stagedBundle.delete()
             stagedSignature.delete()
