@@ -12,6 +12,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Process;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -114,8 +116,18 @@ public final class CloneDiag {
                 ((Application) app).registerActivityLifecycleCallbacks(
                         new Application.ActivityLifecycleCallbacks() {
                     @Override
+                    public void onActivityPreCreated(Activity activity, Bundle bundle) {
+                        event("activity", "pre-created " + activity.getClass().getName());
+                    }
+
+                    @Override
                     public void onActivityCreated(Activity activity, Bundle bundle) {
                         event("activity", "created " + activity.getClass().getName());
+                    }
+
+                    @Override
+                    public void onActivityPreStarted(Activity activity) {
+                        event("activity", "pre-started " + activity.getClass().getName());
                     }
 
                     @Override
@@ -124,13 +136,28 @@ public final class CloneDiag {
                     }
 
                     @Override
+                    public void onActivityPreResumed(Activity activity) {
+                        event("activity", "pre-resumed " + activity.getClass().getName());
+                    }
+
+                    @Override
                     public void onActivityResumed(Activity activity) {
                         event("activity", "resumed " + activity.getClass().getName());
                     }
 
                     @Override
+                    public void onActivityPrePaused(Activity activity) {
+                        event("activity", "pre-paused " + activity.getClass().getName());
+                    }
+
+                    @Override
                     public void onActivityPaused(Activity activity) {
                         event("activity", "paused " + activity.getClass().getName());
+                    }
+
+                    @Override
+                    public void onActivityPreStopped(Activity activity) {
+                        event("activity", "pre-stopped " + activity.getClass().getName());
                     }
 
                     @Override
@@ -144,18 +171,34 @@ public final class CloneDiag {
                     }
 
                     @Override
+                    public void onActivityPreDestroyed(Activity activity) {
+                        event("activity", "pre-destroyed " + activity.getClass().getName()
+                                + " finishing=" + activity.isFinishing());
+                    }
+
+                    @Override
                     public void onActivityDestroyed(Activity activity) {
                         event("activity", "destroyed " + activity.getClass().getName()
                                 + " finishing=" + activity.isFinishing()
                                 + " changingConfig=" + activity.isChangingConfigurations());
                     }
                 });
+                event("diag", "lifecycle callbacks registered");
             } catch (Throwable error) {
                 event("diag", "lifecycle hook failed: " + error);
             }
         }
 
         event("startup", "clone process initialized");
+        try {
+            new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    event("alive", "process still alive 1.5s after startup");
+                }
+            }, 1500);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static String versionName(Context app) {
