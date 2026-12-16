@@ -82,9 +82,14 @@ class ApkSigner(
         // the final output: the output folder is user-visible through FileProvider,
         // and a leftover 90 MB file there would be surprising.
         val sanitized = File(inputApk.parentFile, "${inputApk.nameWithoutExtension}.unsigned.apk")
+        val stripped = File(inputApk.parentFile, "${inputApk.nameWithoutExtension}.stripped.apk")
 
         try {
-            stripExistingSignatures(inputApk, sanitized)
+            stripExistingSignatures(inputApk, stripped)
+            // Alignment must be done after stripping signature files and before
+            // signing; apksig preserves the aligned local headers when it adds
+            // the v2/v3 signature block.
+            ApkAligner().align(stripped, sanitized)
 
             val privateKey = keyStore.getKey(keyAlias, keystorePassword.toCharArray()) as PrivateKey
             val certificate = keyStore.getCertificate(keyAlias) as X509Certificate
@@ -111,6 +116,7 @@ class ApkSigner(
             )
         } finally {
             sanitized.delete()
+            stripped.delete()
         }
     }
 
