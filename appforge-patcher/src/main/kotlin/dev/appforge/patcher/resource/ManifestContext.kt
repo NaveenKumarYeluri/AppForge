@@ -46,6 +46,10 @@ class ManifestContext(val manifestFile: File) {
     /** The package name declared by `<manifest package="…">`. */
     fun packageName(): String? = readString("manifest", "package")
 
+    /** Rewrites manifest string-pool entries; useful for `<queries>` package names. */
+    fun replaceStrings(transform: (String) -> String): Int =
+        AndroidBinaryXml.replaceStrings(manifestFile, transform)
+
     /**
      * Appends [suffix] to the manifest package name, producing a clone that can be
      * installed alongside the original app.

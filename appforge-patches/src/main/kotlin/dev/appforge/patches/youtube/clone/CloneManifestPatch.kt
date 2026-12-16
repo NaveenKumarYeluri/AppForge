@@ -43,6 +43,25 @@ class CloneManifestPatch : ManifestPatch() {
         if (!added) {
             throw PatchException("Could not add microG metadata to AndroidManifest.xml")
         }
+
+        // Android 11+ package visibility hides microG from the clone unless it is
+        // listed in <queries>. Repurpose two obsolete YouTube package queries:
+        // one for microG and one for the stock YouTube package.
+        var microGAdded = false
+        var youtubeAdded = false
+        context.replaceStrings { value ->
+            when {
+                !microGAdded && value in QUERY_REPLACEMENT_CANDIDATES -> {
+                    microGAdded = true
+                    GMS_CORE_PACKAGE
+                }
+                !youtubeAdded && value in YOUTUBE_QUERY_CANDIDATES -> {
+                    youtubeAdded = true
+                    YouTubePatches.PACKAGE_NAME
+                }
+                else -> value
+            }
+        }
     }
 
     companion object {
@@ -57,5 +76,23 @@ class CloneManifestPatch : ManifestPatch() {
             "24bb24c05e47e0aefa68a58a766179d9b613a600"
 
         const val GMS_CORE_PACKAGE = "app.revanced.android.gms"
+
+        /** Obsolete `<queries>` packages that can be swapped for microG. */
+        private val QUERY_REPLACEMENT_CANDIDATES = listOf(
+            "com.google.android.apps.youtube.mango",
+            "com.google.android.apps.youtube.producer",
+            "com.google.android.apps.youtube.creator",
+            "com.google.android.youtube.sandbox",
+            "com.google.android.apps.youtube.unplugged"
+        )
+
+        /** Obsolete `<queries>` packages that can be swapped for stock YouTube. */
+        private val YOUTUBE_QUERY_CANDIDATES = listOf(
+            "com.google.android.apps.youtube.producer",
+            "com.google.android.apps.youtube.mango",
+            "com.google.android.apps.youtube.creator",
+            "com.google.android.youtube.sandbox",
+            "com.google.android.apps.youtube.unplugged"
+        )
     }
 }
