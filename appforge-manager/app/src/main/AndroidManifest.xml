@@ -3,6 +3,9 @@
 
     <!-- Permission to install patched APKs -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Query the installed clone/YouTube package on Android 11+ so install
+         verification can compare versionCode and lastUpdateTime. -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- Allows user-action-free updates on Android 12+ when the Manager is the
          installer of record (or updating itself). Normal protection level. -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />

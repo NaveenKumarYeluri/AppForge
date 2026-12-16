@@ -114,7 +114,7 @@ object ApkInstaller {
                                 packageName == null -> "Installation complete"
                                 beforeStamp != null && afterStamp == beforeStamp ->
                                     "Installation finished, but the installed app was not updated"
-                                beforeStamp == null && afterStamp == null ->
+                                beforeStamp != null && afterStamp == null ->
                                     "Installation finished, but the app is not installed"
                                 else -> "Installation complete"
                             }
