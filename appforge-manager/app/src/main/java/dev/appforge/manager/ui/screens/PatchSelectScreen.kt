@@ -179,6 +179,7 @@ fun PatchSelectScreen(
             }
 
             items(patchList) { patchInfo ->
+                val singleChoice = patchInfo.name == "Spoof app version"
                 PatchItemCard(
                     name = patchInfo.name,
                     description = patchInfo.description,
@@ -189,8 +190,16 @@ fun PatchSelectScreen(
                         optionMap["${patchInfo.name}/$optionId"] ?: false
                     },
                     onOptionToggle = { optionId, checked ->
-                        optionMap["${patchInfo.name}/$optionId"] = checked
-                    }
+                        if (singleChoice) {
+                            patchInfo.options.forEach { option ->
+                                optionMap["${patchInfo.name}/${option.id}"] =
+                                    option.id == optionId
+                            }
+                        } else {
+                            optionMap["${patchInfo.name}/$optionId"] = checked
+                        }
+                    },
+                    singleChoice = singleChoice
                 )
             }
         }

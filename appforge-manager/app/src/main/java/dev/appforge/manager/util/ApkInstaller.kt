@@ -80,6 +80,11 @@ object ApkInstaller {
     ) {
         val mainHandler = Handler(Looper.getMainLooper())
         val action = "$ACTION_INSTALL_RESULT.${System.nanoTime()}"
+        val packageName = expectedPackage ?: runCatching {
+            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
+        }.getOrNull()
+        val beforeStamp = packageStamp(context, packageName)
+        var awaitingConfirmation = false
 
         val start = Runnable {
             lateinit var receiver: BroadcastReceiver
@@ -94,13 +99,34 @@ object ApkInstaller {
                     DiagnosticsLog.log(
                         context,
                         "INSTALL",
-                        "session status=$status message=$message"
+                        "session status=$status message=$message package=$packageName " +
+                            "before=$beforeStamp awaitingConfirmation=$awaitingConfirmation"
                     )
                     when (status) {
                         PackageInstaller.STATUS_SUCCESS -> {
-                            Toast.makeText(context, "Installation complete", Toast.LENGTH_SHORT).show()
+                            val afterStamp = packageStamp(context, packageName)
+                            DiagnosticsLog.log(
+                                context,
+                                "INSTALL",
+                                "success verification package=$packageName after=$afterStamp"
+                            )
+                            val text = when {
+                                packageName == null -> "Installation complete"
+                                beforeStamp != null && afterStamp == beforeStamp ->
+                                    "Installation finished, but the installed app was not updated"
+                                beforeStamp == null && afterStamp == null ->
+                                    "Installation finished, but the app is not installed"
+                                else -> "Installation complete"
+                            }
+                            Toast.makeText(
+                                context,
+                                text,
+                                if (text == "Installation complete") Toast.LENGTH_SHORT
+                                else Toast.LENGTH_LONG
+                            ).show()
                         }
                         PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                            awaitingConfirmation = true
                             val confirm = extractConfirmIntent(intent)
                             if (confirm != null) {
                                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -111,15 +137,32 @@ object ApkInstaller {
                                             "INSTALL",
                                             "could not show confirm activity: ${error.message}"
                                         )
+                                        Toast.makeText(
+                                            context,
+                                            "Could not open the install confirmation",
+                                            Toast.LENGTH_LONG
+                                        ).show()
                                     }
+                            } else {
+                                DiagnosticsLog.log(
+                                    context,
+                                    "INSTALL",
+                                    "pending user action without confirmation intent"
+                                )
+                                Toast.makeText(
+                                    context,
+                                    "Could not open the install confirmation",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
+                        PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                            Toast.makeText(context, "Installation canceled", Toast.LENGTH_SHORT).show()
+                        }
                         else -> {
-                            if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                                val text = message?.takeIf { it.isNotBlank() }
-                                    ?: "Install failed (code $status)"
-                                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-                            }
+                            val text = message?.takeIf { it.isNotBlank() }
+                                ?: "Install failed (code $status)"
+                            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
                         }
                     }
                     if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -138,7 +181,7 @@ object ApkInstaller {
 
             Thread {
                 val started = runCatching {
-                    installWithSession(context, apkFile, expectedPackage, action)
+                    installWithSession(context, apkFile, packageName, action)
                 }.onFailure { error ->
                     DiagnosticsLog.log(
                         context,
@@ -166,10 +209,24 @@ object ApkInstaller {
         }
     }
 
+    private fun packageStamp(context: Context, packageName: String?): String? {
+        if (packageName.isNullOrBlank()) return null
+        return runCatching {
+            val info = context.packageManager.getPackageInfo(packageName, 0)
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            "$code:${info.lastUpdateTime}"
+        }.getOrNull()
+    }
+
     private fun installWithSession(
         context: Context,
         apkFile: File,
-        expectedPackage: String?,
+        packageName: String?,
         action: String
     ): Boolean {
         val installer = context.packageManager.packageInstaller
@@ -177,9 +234,6 @@ object ApkInstaller {
             PackageInstaller.SessionParams.MODE_FULL_INSTALL
         )
         params.setSize(apkFile.length())
-        val packageName = expectedPackage ?: runCatching {
-            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)?.packageName
-        }.getOrNull()
         if (!packageName.isNullOrBlank()) {
             params.setAppPackageName(packageName)
         }

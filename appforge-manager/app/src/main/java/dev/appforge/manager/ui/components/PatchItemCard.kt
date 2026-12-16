@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,8 @@ fun PatchItemCard(
     onToggle: (Boolean) -> Unit,
     options: List<PatchOptionInfo> = emptyList(),
     optionSelected: (String) -> Boolean = { false },
-    onOptionToggle: (String, Boolean) -> Unit = { _, _ -> }
+    onOptionToggle: (String, Boolean) -> Unit = { _, _ -> },
+    singleChoice: Boolean = false
 ) {
     Card(
         modifier = Modifier
@@ -74,7 +76,7 @@ fun PatchItemCard(
                         .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 ) {
                     Text(
-                        text = "Options",
+                        text = if (singleChoice) "Choose one" else "Options",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -101,12 +103,19 @@ fun PatchItemCard(
                                     )
                                 }
                             }
-                            Switch(
-                                checked = optionSelected(option.id),
-                                onCheckedChange = { checked ->
-                                    onOptionToggle(option.id, checked)
-                                }
-                            )
+                            if (singleChoice) {
+                                RadioButton(
+                                    selected = optionSelected(option.id),
+                                    onClick = { onOptionToggle(option.id, true) }
+                                )
+                            } else {
+                                Switch(
+                                    checked = optionSelected(option.id),
+                                    onCheckedChange = { checked ->
+                                        onOptionToggle(option.id, checked)
+                                    }
+                                )
+                            }
                         }
                     }
                 }

@@ -111,7 +111,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Hide Ads | Independent toggles for in-stream video, feed, Shorts and overlay ads. Surfaces that cannot be located are skipped. |
 | Background Playback | Continues audio when minimized / screen off. |
 | Download Button | Restores the offline download action. |
-| Spoof app version (opt-in) | Reports an older client version in the player request to work around playback buffering on newer YouTube builds. Defaults to 20.40.45 for 21.x. |
+| Spoof app version (opt-in) | Reports an older client version in the player request to work around playback buffering on newer YouTube builds. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
 | Clone crash log (opt-in) | Writes clone startup, activity lifecycle, crash traces and previous process exit reasons (native crash/ANR/kill) to `Download/AppForge/AppForge-clone-start.txt`, overwriting it each run so it can be shared without ADB. |
 | Custom Theme (AMOLED) | Pure black background. |
 
