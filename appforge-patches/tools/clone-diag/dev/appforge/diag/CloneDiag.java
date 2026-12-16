@@ -76,6 +76,12 @@ public final class CloneDiag {
         // native crashes, ANRs and system kills that Java handlers cannot see.
         logPreviousExitReasons(app);
 
+        logPackage(app, "app.revanced.android.gms");
+        logPackage(app, "com.google.android.gms");
+        logPackage(app, "com.google.android.gsf");
+        logPackage(app, "com.android.vending");
+        logPackage(app, "com.google.android.youtube");
+
         final Thread.UncaughtExceptionHandler previous =
                 Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
@@ -198,6 +204,30 @@ public final class CloneDiag {
                 }
             }, 1500);
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** Called from injected Activity.finish() to record who requested closing. */
+    public static void logFinish() {
+        event("finish", "Activity.finish() called\n"
+                + Log.getStackTraceString(new Throwable("finish")));
+    }
+
+    private static void logPackage(Context app, String pkg) {
+        try {
+            PackageInfo info = app.getPackageManager().getPackageInfo(pkg, 0);
+            long code = Build.VERSION.SDK_INT >= 28
+                    ? info.getLongVersionCode() : info.versionCode;
+            int signatureMatch = -1;
+            try {
+                signatureMatch = app.getPackageManager()
+                        .checkSignatures(app.getPackageName(), pkg);
+            } catch (Throwable ignored) {
+            }
+            event("pkg", pkg + " installed version=" + info.versionName
+                    + " (" + code + ") signatureMatch=" + signatureMatch);
+        } catch (Throwable error) {
+            event("pkg", pkg + " missing (" + error.getClass().getSimpleName() + ")");
         }
     }
 

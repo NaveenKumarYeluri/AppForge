@@ -3,6 +3,7 @@ package dev.appforge.patches.youtube.diag
 import com.android.tools.smali.dexlib2.DexFileFactory
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.Opcodes
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import dev.appforge.patcher.bytecode.BytecodeContext
@@ -75,6 +76,37 @@ class DiagnosticLoggingPatch : BytecodePatch() {
                 )
             )
         )
+
+        // MainActivity overrides finish(); log a stack trace before it closes so
+        // the clone log shows which YouTube check decided to exit.
+        val mainActivity = context.findClassByType(
+            "Lcom/google/android/apps/youtube/app/watchwhile/MainActivity;"
+        )
+        if (mainActivity != null) {
+            val mutableActivity = context.proxy(mainActivity)
+            val finish = (mutableActivity.mutableDirectMethods +
+                mutableActivity.mutableVirtualMethods)
+                .firstOrNull {
+                    it.name == "finish" &&
+                        it.returnType == "V" &&
+                        it.original.parameterTypes.isEmpty() &&
+                        it.implementation != null
+                }
+            finish?.insertInstruction(
+                0,
+                BuilderInstruction35c(
+                    Opcode.INVOKE_STATIC,
+                    0,
+                    0, 0, 0, 0, 0,
+                    ImmutableMethodReference(
+                        "Ldev/appforge/diag/CloneDiag;",
+                        "logFinish",
+                        emptyList(),
+                        "V"
+                    )
+                )
+            )
+        }
     }
 
     private fun findApplicationClass(context: BytecodeContext) =

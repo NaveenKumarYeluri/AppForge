@@ -73,10 +73,13 @@ class SpoofAppVersionPatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
-        val targetVersion = TARGETS.firstOrNull { (option, _) -> option in enabledOptions }?.second
-            ?: throw PatchException(
-                "Spoof app version needs one target version; enable one of the listed versions"
+        val selected = TARGETS.filter { (option, _) -> option in enabledOptions }
+        if (selected.size != 1) {
+            throw PatchException(
+                "Spoof app version needs exactly one target version; select one of the listed versions"
             )
+        }
+        val targetVersion = selected.single().second
 
         val setter = SpoofClientFingerprints.playerClientInfoSetterFingerprint.resultOrThrow
         val createRequest = SpoofClientFingerprints.createPlayerRequestBodyFingerprint.resultOrThrow
