@@ -111,12 +111,15 @@ object ApkInstaller {
                                 "success verification package=$packageName after=$afterStamp"
                             )
                             val text = when {
-                                packageName == null -> "Installation complete"
+                                packageName == null ->
+                                    if (awaitingConfirmation) "Installation complete" else "Updated silently"
                                 beforeStamp != null && afterStamp == beforeStamp ->
                                     "Installation finished, but the installed app was not updated"
                                 beforeStamp != null && afterStamp == null ->
                                     "Installation finished, but the app is not installed"
-                                else -> "Installation complete"
+                                beforeStamp == null && afterStamp != null -> "Installed"
+                                awaitingConfirmation -> "Updated"
+                                else -> "Updated silently (no confirmation needed)"
                             }
                             Toast.makeText(
                                 context,
