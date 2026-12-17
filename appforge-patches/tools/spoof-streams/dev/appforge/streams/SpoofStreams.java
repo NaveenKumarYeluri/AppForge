@@ -1,0 +1,824 @@
+package dev.appforge.streams;
+
+import android.net.Uri;
+import android.os.Build;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.GZIPInputStream;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+
+/**
+ * Injected helper that fetches Android VR video streams and patches them into
+ * YouTube's parsed PlayerResponse. This bypasses the failing SABR playback
+ * continuation on microG-backed builds.
+ */
+public final class SpoofStreams {
+    private static final String TAG = "AppForgeSpoof";
+    private static final String HOST = "youtubei.googleapis.com";
+    private static final String PLAYER_PATH =
+            "/youtubei/v1/player?fields=streamingData&alt=proto";
+    private static final String REEL_PATH =
+            "/youtubei/v1/reel/reel_item_watch" +
+                    "?fields=playerResponse.playabilityStatus,playerResponse.streamingData" +
+                    "&alt=proto";
+    private static final String REEL_CLIENT_VERSION = "20.44.38";
+    private static final String GEN_204 = "https://www.google.com/gen_204";
+    private static final String[] VR_VERSIONS = {"1.43.32", "1.61.48"};
+    private static final int CONNECT_TIMEOUT_MS = 5_000;
+    private static final int HTTP_TIMEOUT_MS = 8_000;
+    private static final long MAX_WAIT_MS = 20_000L;
+    private static final String STREAMING_DATA_SUFFIX =
+            "StreamingDataOuterClass$StreamingData";
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
+    private static final Map<String, Future<byte[]>> CACHE = new ConcurrentHashMap<>();
+    private static volatile String latestVideoId;
+
+    private SpoofStreams() {}
+
+    /**
+     * Called before an Innertube request is sent. Blocks requests that force
+     * SABR/get_watch playback and starts an Android VR stream fetch for player
+     * requests. Returns the (possibly rewritten) URL.
+     */
+    public static String prepareRequest(String url, Map headers, byte[] body) {
+        if (url == null) return null;
+        try {
+            Uri uri = Uri.parse(url);
+            String path = uri.getPath();
+            if (isBlockedPath(path)) {
+                Log.i(TAG, "Blocking request path " + path);
+                return GEN_204;
+            }
+            if (path == null || !path.contains("player")) return url;
+            if (path.contains("get_drm_license") || path.contains("heartbeat")
+                    || path.contains("refresh") || path.contains("ad_break")) {
+                return url;
+            }
+
+            String videoId = uri.getQueryParameter("id");
+            if (isEmpty(videoId)) videoId = uri.getQueryParameter("videoId");
+            if (isEmpty(videoId)) videoId = extractVideoIdFromBody(body);
+            if (isEmpty(videoId)) {
+                Log.w(TAG, "No video id for player request url=" + url
+                        + " bodyLength=" + (body == null ? -1 : body.length));
+                return url;
+            }
+            fetchRequest(videoId, extractHeaders(headers));
+            return url;
+        } catch (Throwable error) {
+            Log.w(TAG, "prepareRequest failed", error);
+            return url;
+        }
+    }
+
+    /**
+     * Called before a playback URL request is built. Blocks get_watch/att/get/
+     * initplayback and removes POST bodies for videoplayback requests.
+     */
+    public static String preparePlaybackRequest(String url, Object request) {
+        if (url == null) return null;
+        try {
+            Uri uri = Uri.parse(url);
+            String path = uri.getPath();
+            if (isBlockedPath(path)) {
+                Log.i(TAG, "Blocking playback request path " + path);
+                return GEN_204;
+            }
+            if (path != null && path.contains("videoplayback") && request != null) {
+                clearByteArrayFields(request);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "preparePlaybackRequest failed", error);
+        }
+        return url;
+    }
+
+    /**
+     * Called at the end of the constructor that converts a parsed PlayerResponse
+     * into the app's StreamingData wrapper. Replaces the wrapper's streamingData
+     * with the Android VR response fetched for the same video.
+     */
+    public static void overrideStreamingData(Object holder, Object playerResponse) {
+        if (holder == null || playerResponse == null) return;
+        try {
+            String videoId = findVideoId(playerResponse);
+            if (videoId == null) videoId = latestVideoId;
+            if (videoId == null) {
+                Log.w(TAG, "No video id found for stream override");
+                return;
+            }
+            Future<byte[]> future = CACHE.get(videoId);
+            if (future == null) {
+                Log.w(TAG, "No Android VR fetch queued for " + videoId);
+                return;
+            }
+            byte[] bytes = future.get(MAX_WAIT_MS, TimeUnit.MILLISECONDS);
+            if (bytes == null || bytes.length == 0) {
+                Log.w(TAG, "Android VR fetch returned no streams for " + videoId);
+                return;
+            }
+
+            Class<?> responseClass = playerResponse.getClass();
+            Object replacement = parseResponse(responseClass, bytes);
+            if (replacement == null) {
+                Log.w(TAG, "Could not parse Android VR PlayerResponse for " + videoId);
+                return;
+            }
+            Field replacementStreaming = findStreamingDataField(replacement.getClass());
+            Field holderStreaming = findStreamingDataField(holder.getClass());
+            if (replacementStreaming == null || holderStreaming == null) {
+                Log.w(TAG, "StreamingData field not found on "
+                        + replacement.getClass().getName() + " / " + holder.getClass().getName());
+                return;
+            }
+            replacementStreaming.setAccessible(true);
+            holderStreaming.setAccessible(true);
+            Object streamingData = replacementStreaming.get(replacement);
+            if (streamingData == null) {
+                Log.w(TAG, "Android VR response had no streamingData for " + videoId);
+                return;
+            }
+            holderStreaming.set(holder, streamingData);
+            Log.i(TAG, "Applied Android VR streams for " + videoId
+                    + " (" + bytes.length + " bytes)");
+        } catch (Throwable error) {
+            Log.w(TAG, "overrideStreamingData failed", error);
+        }
+    }
+
+    private static boolean isBlockedPath(String path) {
+        return path != null && (path.contains("get_watch")
+                || path.contains("att/get")
+                || path.contains("initplayback"));
+    }
+
+    private static boolean isEmpty(String value) {
+        return value == null || value.isEmpty();
+    }
+
+    private static String extractVideoIdFromBody(byte[] body) {
+        if (body == null || body.length == 0) return null;
+        try {
+            byte[] raw = body;
+            if (body.length >= 2 && (body[0] & 0xff) == 0x1f && (body[1] & 0xff) == 0x8b) {
+                GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(body));
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[1024];
+                int read;
+                while ((read = gzip.read(buffer)) != -1) out.write(buffer, 0, read);
+                gzip.close();
+                raw = out.toByteArray();
+            }
+            String text = new String(raw, StandardCharsets.UTF_8);
+            if (text.startsWith("{")) {
+                try {
+                    String fromJson = new JSONObject(text).optString("videoId", null);
+                    if (!isEmpty(fromJson)) return fromJson;
+                } catch (Throwable ignored) {
+                }
+            }
+            int key = text.indexOf("\"videoId\"");
+            if (key < 0) return null;
+            int colon = text.indexOf(':', key + 9);
+            if (colon < 0) return null;
+            int quote = text.indexOf('"', colon + 1);
+            if (quote < 0) return null;
+            int end = text.indexOf('"', quote + 1);
+            if (end <= quote + 1) return null;
+            return text.substring(quote + 1, end);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void fetchRequest(String videoId, Map<String, String> headers) {
+        latestVideoId = videoId;
+        Log.i(TAG, "Queued Android VR fetch for " + videoId
+                + " headers=" + headers.keySet());
+        CACHE.put(videoId, EXECUTOR.submit(new java.util.concurrent.Callable<byte[]>() {
+            @Override
+            public byte[] call() {
+                return fetch(videoId, headers);
+            }
+        }));
+    }
+
+    private static Map<String, String> extractHeaders(Map headers) {
+        Map<String, String> out = new ConcurrentHashMap<>();
+        if (headers == null) return out;
+        try {
+            for (Object entryObj : headers.entrySet()) {
+                if (!(entryObj instanceof Map.Entry)) continue;
+                Map.Entry entry = (Map.Entry) entryObj;
+                Object key = entry.getKey();
+                Object value = entry.getValue();
+                if (!(key instanceof String) || !(value instanceof String)) continue;
+                String name = (String) key;
+                if (name.equalsIgnoreCase("X-Goog-Visitor-Id")
+                        || name.equalsIgnoreCase("X-GOOG-API-FORMAT-VERSION")
+                        || name.equalsIgnoreCase("Authorization")) {
+                    out.put(name, (String) value);
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "extractHeaders failed", error);
+        }
+        return out;
+    }
+
+    private static byte[] fetch(String videoId, Map<String, String> headers) {
+        Log.i(TAG, "Starting spoofed stream fetch for " + videoId);
+        byte[] viaReel = fetchReel(videoId, headers);
+        Log.i(TAG, "Android Reel result for " + videoId + ": "
+                + (viaReel == null ? "null" : viaReel.length + " bytes"));
+        if (viaReel != null && viaReel.length > 0) {
+            Log.i(TAG, "Fetched Android Reel streams for " + videoId
+                    + " (" + viaReel.length + " bytes)");
+            return viaReel;
+        }
+        for (String version : VR_VERSIONS) {
+            byte[] result = fetchVr(videoId, headers, version);
+            Log.i(TAG, "VR " + version + " result for " + videoId + ": "
+                    + (result == null ? "null" : result.length + " bytes"));
+            if (result != null && result.length > 0) {
+                Log.i(TAG, "Fetched Android VR " + version + " streams for " + videoId
+                        + " (" + result.length + " bytes)");
+                return result;
+            }
+        }
+        Log.w(TAG, "All spoofed clients failed for " + videoId);
+        return null;
+    }
+
+    private static byte[] fetchReel(String videoId, Map<String, String> headers) {
+        try {
+            Locale locale = Locale.getDefault();
+            String language = locale.getLanguage();
+            if (language == null || language.isEmpty()) language = "en";
+            String country = locale.getCountry();
+            if (country == null || country.isEmpty()) country = "US";
+
+            JSONObject client = new JSONObject();
+            client.put("deviceMake", Build.MANUFACTURER);
+            client.put("deviceModel", Build.MODEL);
+            client.put("clientName", "ANDROID");
+            client.put("clientVersion", REEL_CLIENT_VERSION);
+            client.put("osName", "Android");
+            client.put("osVersion", Build.VERSION.RELEASE);
+            client.put("androidSdkVersion", String.valueOf(Build.VERSION.SDK_INT));
+            client.put("hl", language);
+            client.put("gl", country);
+            JSONObject context = new JSONObject();
+            context.put("client", client);
+            JSONObject playerRequest = new JSONObject();
+            playerRequest.put("contentCheckOk", true);
+            playerRequest.put("racyCheckOk", true);
+            playerRequest.put("videoId", videoId);
+            JSONObject body = new JSONObject();
+            body.put("context", context);
+            body.put("playerRequest", playerRequest);
+            body.put("disablePlayerResponse", false);
+            byte[] requestBody = body.toString().getBytes(StandardCharsets.UTF_8);
+            String userAgent = "com.google.android.youtube/" + REEL_CLIENT_VERSION
+                    + " (Linux; U; Android " + Build.VERSION.RELEASE + "; " + locale
+                    + "; " + Build.MODEL + "; Build/" + Build.ID + ")";
+
+            List<InetAddress> ipv4 = new ArrayList<>();
+            InetAddress[] resolved = InetAddress.getAllByName(HOST);
+            for (InetAddress address : resolved) {
+                if (address instanceof Inet4Address) ipv4.add(address);
+            }
+            if (ipv4.isEmpty()) ipv4.addAll(Arrays.asList(resolved));
+            int attempts = Math.min(ipv4.size(), 3);
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                InetAddress address = ipv4.get(attempt);
+                try {
+                    byte[] raw = fetchOverIpv4(
+                            address, "reel", REEL_CLIENT_VERSION, 3, REEL_PATH,
+                            userAgent, headers, videoId, requestBody, true);
+                    if (raw == null) continue;
+                    byte[] playerResponse = extractReelPlayerResponse(raw);
+                    if (playerResponse == null || playerResponse.length == 0) {
+                        Log.w(TAG, "Reel response had no playerResponse (raw=" + raw.length + ")");
+                        continue;
+                    }
+                    if (!hasStreamingData(playerResponse)) {
+                        Log.w(TAG, "Reel playerResponse had no streamingData ("
+                                + playerResponse.length + " bytes)");
+                        continue;
+                    }
+                    Log.i(TAG, "Reel raw=" + raw.length + " playerResponse="
+                            + playerResponse.length);
+                    return playerResponse;
+                } catch (Throwable error) {
+                    Log.w(TAG, "Reel IPv4 " + address.getHostAddress()
+                            + " failed: " + error, error);
+                }
+            }
+            return null;
+        } catch (Throwable error) {
+            Log.w(TAG, "Reel fetch failed for " + videoId, error);
+            return null;
+        }
+    }
+
+    private static byte[] extractReelPlayerResponse(byte[] data) {
+        try {
+            int position = 0;
+            int[] cursor = new int[1];
+            while (position < data.length) {
+                cursor[0] = position;
+                long tag = readVarint(data, cursor);
+                position = cursor[0];
+                int fieldNumber = (int) (tag >>> 3);
+                int wireType = (int) (tag & 7);
+                if (wireType == 0) {
+                    cursor[0] = position;
+                    readVarint(data, cursor);
+                    position = cursor[0];
+                } else if (wireType == 1) {
+                    position += 8;
+                } else if (wireType == 2) {
+                    cursor[0] = position;
+                    int length = (int) readVarint(data, cursor);
+                    position = cursor[0];
+                    if (length < 0 || position + length > data.length) return null;
+                    if (fieldNumber == 4) {
+                        return Arrays.copyOfRange(data, position, position + length);
+                    }
+                    position += length;
+                } else if (wireType == 5) {
+                    position += 4;
+                } else {
+                    return null;
+                }
+                if (position > data.length) return null;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean hasStreamingData(byte[] playerResponse) {
+        try {
+            int position = 0;
+            int[] cursor = new int[1];
+            while (position < playerResponse.length) {
+                cursor[0] = position;
+                long tag = readVarint(playerResponse, cursor);
+                position = cursor[0];
+                int fieldNumber = (int) (tag >>> 3);
+                int wireType = (int) (tag & 7);
+                if (wireType == 0) {
+                    cursor[0] = position;
+                    readVarint(playerResponse, cursor);
+                    position = cursor[0];
+                } else if (wireType == 1) {
+                    position += 8;
+                } else if (wireType == 2) {
+                    cursor[0] = position;
+                    int length = (int) readVarint(playerResponse, cursor);
+                    position = cursor[0];
+                    if (length < 0 || position + length > playerResponse.length) return false;
+                    if (fieldNumber == 4 && length > 0) return true;
+                    position += length;
+                } else if (wireType == 5) {
+                    position += 4;
+                } else {
+                    return false;
+                }
+                if (position > playerResponse.length) return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static long readVarint(byte[] data, int[] cursor) {
+        long result = 0;
+        int shift = 0;
+        int position = cursor[0];
+        while (position < data.length) {
+            int value = data[position++] & 0xff;
+            result |= (long) (value & 0x7f) << shift;
+            if ((value & 0x80) == 0) {
+                cursor[0] = position;
+                return result;
+            }
+            shift += 7;
+            if (shift > 63) break;
+        }
+        throw new IllegalArgumentException("Invalid varint");
+    }
+
+    private static byte[] fetchVr(String videoId,
+                                  Map<String, String> headers,
+                                  String clientVersion) {
+        try {
+            Locale locale = Locale.getDefault();
+            String language = locale.getLanguage();
+            if (language == null || language.isEmpty()) language = "en";
+            String country = locale.getCountry();
+            if (country == null || country.isEmpty()) country = "US";
+
+            JSONObject client = new JSONObject();
+            client.put("deviceMake", "Oculus");
+            client.put("deviceModel", "Quest 3");
+            client.put("clientName", "ANDROID_VR");
+            client.put("clientVersion", clientVersion);
+            client.put("osName", "Android");
+            client.put("osVersion", "12");
+            client.put("androidSdkVersion", "32");
+            client.put("hl", language);
+            client.put("gl", country);
+            JSONObject context = new JSONObject();
+            context.put("client", client);
+            JSONObject body = new JSONObject();
+            body.put("context", context);
+            body.put("contentCheckOk", true);
+            body.put("racyCheckOk", true);
+            body.put("videoId", videoId);
+            byte[] requestBody = body.toString().getBytes(StandardCharsets.UTF_8);
+            String userAgent = "com.google.android.apps.youtube.vr.oculus/" + clientVersion
+                    + " (Linux; U; Android 12; " + locale
+                    + "; Quest 3; Build/SQ3A.220605.009.A1)";
+
+            // Android's HttpURLConnection tries every unreachable IPv6 address one
+            // after another (8 x 10s on a broken IPv6 network). Resolve explicitly
+            // and use a TLS socket over IPv4 with the real hostname as SNI.
+            List<InetAddress> ipv4 = new ArrayList<>();
+            InetAddress[] resolved = InetAddress.getAllByName(HOST);
+            for (InetAddress address : resolved) {
+                if (address instanceof Inet4Address) ipv4.add(address);
+            }
+            if (ipv4.isEmpty()) ipv4.addAll(Arrays.asList(resolved));
+            int attempts = Math.min(ipv4.size(), 3);
+            for (int attempt = 0; attempt < attempts; attempt++) {
+                InetAddress address = ipv4.get(attempt);
+                try {
+                    byte[] result = fetchOverIpv4(
+                            address, "vr", clientVersion, 28, PLAYER_PATH,
+                            userAgent, headers, videoId, requestBody, false);
+                    if (result != null) return result;
+                } catch (Throwable error) {
+                    Log.w(TAG, "Android VR IPv4 " + address.getHostAddress() + " "
+                            + clientVersion + " failed: " + error, error);
+                }
+            }
+            return null;
+        } catch (Throwable error) {
+            Log.w(TAG, "Android VR " + clientVersion + " fetch failed for " + videoId, error);
+            return null;
+        }
+    }
+
+    private static byte[] fetchOverIpv4(InetAddress address,
+                                        String clientKind,
+                                        String clientVersion,
+                                        int clientId,
+                                        String path,
+                                        String userAgent,
+                                        Map<String, String> headers,
+                                        String videoId,
+                                        byte[] requestBody,
+                                        boolean includeAuth) throws Exception {
+        SSLSocket socket = null;
+        try {
+            socket = (SSLSocket) SSLSocketFactory.getDefault().createSocket();
+            socket.connect(new InetSocketAddress(address, 443), CONNECT_TIMEOUT_MS);
+            socket.setSoTimeout(HTTP_TIMEOUT_MS);
+            SSLParameters sslParameters = socket.getSSLParameters();
+            sslParameters.setServerNames(
+                    Collections.singletonList(new SNIHostName(HOST)));
+            sslParameters.setEndpointIdentificationAlgorithm("HTTPS");
+            socket.setSSLParameters(sslParameters);
+            socket.startHandshake();
+
+            StringBuilder header = new StringBuilder();
+            header.append("POST ").append(path).append(" HTTP/1.1\r\n");
+            header.append("Host: ").append(HOST).append("\r\n");
+            header.append("Content-Type: application/json\r\n");
+            header.append("User-Agent: ").append(userAgent).append("\r\n");
+            header.append("X-YouTube-Client-Name: ").append(clientId).append("\r\n");
+            header.append("X-YouTube-Client-Version: ").append(clientVersion).append("\r\n");
+            header.append("Accept-Encoding: gzip\r\n");
+            header.append("Connection: close\r\n");
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                if (!includeAuth && entry.getKey().equalsIgnoreCase("Authorization")) continue;
+                header.append(entry.getKey()).append(": ")
+                        .append(entry.getValue()).append("\r\n");
+            }
+            header.append("Content-Length: ").append(requestBody.length).append("\r\n\r\n");
+
+            Log.i(TAG, "POST " + clientKind + " " + clientVersion + " for " + videoId
+                    + " to " + address.getHostAddress() + " body=" + requestBody.length);
+            OutputStream out = socket.getOutputStream();
+            out.write(header.toString().getBytes(StandardCharsets.US_ASCII));
+            out.write(requestBody);
+            out.flush();
+
+            BufferedInputStream in = new BufferedInputStream(socket.getInputStream());
+            String statusLine = readLine(in);
+            int status = parseStatus(statusLine);
+            Map<String, String> responseHeaders = new HashMap<>();
+            String line;
+            while ((line = readLine(in)) != null && !line.isEmpty()) {
+                int colon = line.indexOf(':');
+                if (colon > 0) {
+                    responseHeaders.put(
+                            line.substring(0, colon).trim().toLowerCase(Locale.US),
+                            line.substring(colon + 1).trim());
+                }
+            }
+            byte[] responseBody;
+            String transferEncoding = responseHeaders.get("transfer-encoding");
+            if (transferEncoding != null
+                    && transferEncoding.toLowerCase(Locale.US).contains("chunked")) {
+                responseBody = readChunked(in);
+            } else {
+                String contentLength = responseHeaders.get("content-length");
+                if (contentLength != null) {
+                    try {
+                        responseBody = readFixed(in, Integer.parseInt(contentLength.trim()));
+                    } catch (NumberFormatException ignored) {
+                        responseBody = readAll(in);
+                    }
+                } else {
+                    responseBody = readAll(in);
+                }
+            }
+            String encoding = responseHeaders.get("content-encoding");
+            if (encoding != null && encoding.toLowerCase(Locale.US).contains("gzip")
+                    && responseBody.length > 0) {
+                responseBody = gunzip(responseBody);
+            }
+            Log.i(TAG, clientKind + " " + clientVersion + " HTTP " + status + " for "
+                    + videoId + " bytes=" + responseBody.length
+                    + " contentLength=" + responseHeaders.get("content-length")
+                    + " encoding=" + encoding);
+            if (status != 200) {
+                Log.w(TAG, clientKind + " " + clientVersion + " HTTP " + status
+                        + " for " + videoId + " (" + statusLine + ")");
+                return null;
+            }
+            return responseBody;
+        } finally {
+            if (socket != null) {
+                try {
+                    socket.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static int parseStatus(String statusLine) {
+        if (statusLine == null) return -1;
+        String[] parts = statusLine.trim().split("\\s+");
+        if (parts.length < 2) return -1;
+        try {
+            return Integer.parseInt(parts[1]);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private static String readLine(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        int value;
+        boolean sawAny = false;
+        while ((value = in.read()) != -1) {
+            sawAny = true;
+            if (value == '\n') break;
+            if (value != '\r') buffer.write(value);
+        }
+        if (!sawAny && buffer.size() == 0) return null;
+        return new String(buffer.toByteArray(), StandardCharsets.ISO_8859_1);
+    }
+
+    private static byte[] readFixed(InputStream in, int length) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int remaining = length;
+        while (remaining > 0) {
+            byte[] chunk = new byte[Math.min(8192, remaining)];
+            int read = in.read(chunk);
+            if (read < 0) break;
+            out.write(chunk, 0, read);
+            remaining -= read;
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int read;
+        while ((read = in.read(chunk)) != -1) out.write(chunk, 0, read);
+        return out.toByteArray();
+    }
+
+    private static byte[] readChunked(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        while (true) {
+            String sizeLine = readLine(in);
+            if (sizeLine == null) break;
+            int extension = sizeLine.indexOf(';');
+            if (extension >= 0) sizeLine = sizeLine.substring(0, extension);
+            sizeLine = sizeLine.trim();
+            if (sizeLine.isEmpty()) continue;
+            int size;
+            try {
+                size = Integer.parseInt(sizeLine, 16);
+            } catch (NumberFormatException error) {
+                break;
+            }
+            if (size == 0) {
+                String trailer;
+                while ((trailer = readLine(in)) != null && !trailer.isEmpty()) {
+                }
+                break;
+            }
+            out.write(readFixed(in, size));
+            readLine(in);
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] gunzip(byte[] compressed) throws java.io.IOException {
+        GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(compressed));
+        try {
+            return readAll(gzip);
+        } finally {
+            gzip.close();
+        }
+    }
+
+    private static void clearByteArrayFields(Object object) {
+        try {
+            Class<?> current = object.getClass();
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (field.getType() != byte[].class) continue;
+                    try {
+                        field.setAccessible(true);
+                        if (field.get(object) != null) {
+                            field.set(object, null);
+                            Log.i(TAG, "Removed videoplayback POST body field "
+                                    + current.getName() + "." + field.getName());
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                current = current.getSuperclass();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "clearByteArrayFields failed", error);
+        }
+    }
+
+    private static Object parseResponse(Class<?> responseClass, byte[] bytes) throws Exception {
+        for (Class<?> current = responseClass;
+             current != null && current != Object.class;
+             current = current.getSuperclass()) {
+            for (Method method : current.getDeclaredMethods()) {
+                if (!Modifier.isStatic(method.getModifiers())
+                        || !method.getName().equals("parseFrom")) {
+                    continue;
+                }
+                Class<?>[] params = method.getParameterTypes();
+                Object result = null;
+                if (params.length == 1 && params[0] == byte[].class) {
+                    method.setAccessible(true);
+                    result = method.invoke(null, (Object) bytes);
+                } else if (params.length == 2
+                        && params[1] == byte[].class
+                        && params[0].isAssignableFrom(responseClass)) {
+                    Object proto = findDefaultInstance(responseClass);
+                    if (proto == null || !params[0].isInstance(proto)) continue;
+                    method.setAccessible(true);
+                    result = method.invoke(null, proto, bytes);
+                }
+                if (result != null && responseClass.isInstance(result)) return result;
+            }
+        }
+        return null;
+    }
+
+    private static Object findDefaultInstance(Class<?> responseClass) {
+        try {
+            Field named = null;
+            try {
+                named = responseClass.getDeclaredField("a");
+            } catch (Throwable ignored) {
+            }
+            if (named != null && Modifier.isStatic(named.getModifiers())
+                    && responseClass.isAssignableFrom(named.getType())) {
+                named.setAccessible(true);
+                Object value = named.get(null);
+                if (value != null) return value;
+            }
+            for (Field field : responseClass.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())
+                        && responseClass.isAssignableFrom(field.getType())) {
+                    field.setAccessible(true);
+                    Object value = field.get(null);
+                    if (value != null) return value;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static Field findStreamingDataField(Class<?> cls) {
+        Class<?> current = cls;
+        while (current != null && current != Object.class) {
+            for (Field field : current.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                if (field.getType().getName().endsWith(STREAMING_DATA_SUFFIX)) {
+                    return field;
+                }
+            }
+            current = current.getSuperclass();
+        }
+        return null;
+    }
+
+    private static String findVideoId(Object object) {
+        return findVideoId(object, 0, Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    private static String findVideoId(Object object, int depth, Set<Object> seen) {
+        if (object == null || depth > 2 || !seen.add(object)) return null;
+        Class<?> cls = object.getClass();
+        if (cls.isPrimitive() || cls.isArray()) return null;
+        String className = cls.getName();
+        if (className.startsWith("java.") || className.startsWith("android.")
+                || className.startsWith("androidx.")) {
+            return null;
+        }
+        Class<?> current = cls;
+        while (current != null && current != Object.class) {
+            for (Field field : current.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) continue;
+                try {
+                    field.setAccessible(true);
+                    Object value = field.get(object);
+                    if (value instanceof String) {
+                        if (CACHE.containsKey(value)) return (String) value;
+                    } else if (value != null && depth < 2 && shouldDescend(value)) {
+                        String found = findVideoId(value, depth + 1, seen);
+                        if (found != null) return found;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            current = current.getSuperclass();
+        }
+        return null;
+    }
+
+    private static boolean shouldDescend(Object value) {
+        if (value instanceof Number || value instanceof Boolean || value instanceof Character
+                || value instanceof CharSequence || value instanceof Enum
+                || value instanceof Map || value instanceof java.util.Collection
+                || value.getClass().isArray()) {
+            return false;
+        }
+        String name = value.getClass().getName();
+        return !name.startsWith("java.") && !name.startsWith("android.")
+                && !name.startsWith("androidx.");
+    }
+}
