@@ -177,14 +177,19 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
             ?: throw PatchException("Could not locate the streaming-data constructor")
         val instructions = target.method.implementation?.instructions?.toList()
             ?: throw PatchException("Streaming-data constructor has no body")
-        val returnIndex = instructions.indexOfLast { it.opcode == Opcode.RETURN_VOID }
-        if (returnIndex < 0) {
-            throw PatchException("Streaming-data constructor has no return")
+        val matchEnd = findOpcodeSequenceEnd(instructions, STREAMING_CONSTRUCTOR_PATTERN)
+        if (matchEnd < 0) {
+            throw PatchException("Streaming-data constructor pattern disappeared")
         }
+        // Insert right after this.streamingData = playerResponse.videoDetails
+        // (pattern end) while the constructor parameter still holds the
+        // PlayerResponse. Later constructor code reuses that register for other
+        // player-response fields.
+        val insertIndex = matchEnd + 1
         val mutableMethod = mutableMethod(context, target.classDef, target.method)
         val registerCount = mutableMethod.implementation!!.registerCount
         mutableMethod.insertInstruction(
-            returnIndex,
+            insertIndex,
             BuilderInstruction3rc(
                 Opcode.INVOKE_STATIC_RANGE,
                 registerCount - 2,
@@ -398,8 +403,13 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
     private fun containsOpcodeSequence(
         instructions: List<Instruction>,
         sequence: List<Opcode>
-    ): Boolean {
-        if (sequence.isEmpty() || instructions.size < sequence.size) return false
+    ): Boolean = findOpcodeSequenceEnd(instructions, sequence) >= 0
+
+    private fun findOpcodeSequenceEnd(
+        instructions: List<Instruction>,
+        sequence: List<Opcode>
+    ): Int {
+        if (sequence.isEmpty() || instructions.size < sequence.size) return -1
         for (start in 0..(instructions.size - sequence.size)) {
             var matches = true
             for (offset in sequence.indices) {
@@ -408,9 +418,9 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
                     break
                 }
             }
-            if (matches) return true
+            if (matches) return start + sequence.size - 1
         }
-        return false
+        return -1
     }
 
     private fun invokeStatic(
