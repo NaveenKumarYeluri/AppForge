@@ -38,14 +38,14 @@ import java.util.Base64
  * YouTube's stock player asks for SABR/get_watch/initplayback media streams,
  * which fail to continue on a microG-backed client and cause the player to
  * eventually report a stream error. Like ReVanced's "Spoof video streams"
- * workaround, this patch fetches streams from the Android VR client in parallel
+ * workaround, this patch fetches streams from the VisionOS client in parallel
  * with the app's player request, replaces the parsed PlayerResponse's
- * streamingData with the Android VR result, and disables SABR and related
+ * streamingData with the spoofed result, and disables SABR and related
  * feature flags.
  */
 @PatchMetadata(
     name = "Fix video playback",
-    description = "Fetches Android VR video streams and disables SABR so videos play past 60 seconds.",
+    description = "Fetches spoofed video streams and disables SABR so videos play past 60 seconds.",
     compatiblePackages = [
         CompatiblePackage(
             packageName = YouTubePatches.PACKAGE_NAME,

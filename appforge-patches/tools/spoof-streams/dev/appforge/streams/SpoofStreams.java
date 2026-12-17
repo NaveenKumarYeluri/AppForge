@@ -15,6 +15,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +54,16 @@ public final class SpoofStreams {
                     "?fields=playerResponse.playabilityStatus,playerResponse.streamingData" +
                     "&alt=proto";
     private static final String REEL_CLIENT_VERSION = "20.44.38";
+    private static final String IOS_CLIENT_VERSION = "20.10.4";
+    private static final String VISIONOS_CLIENT_VERSION = "1.02";
+    private static final String TV_CLIENT_VERSION = "7.20241124.19.00";
+    private static final String VISIONOS_USER_AGENT =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) " +
+                    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+    private static final String IOS_USER_AGENT =
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)";
+    private static final String TV_USER_AGENT =
+            "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
     private static final String GEN_204 = "https://www.google.com/gen_204";
     private static final String[] VR_VERSIONS = {"1.43.32", "1.61.48"};
     private static final int CONNECT_TIMEOUT_MS = 5_000;
@@ -63,6 +74,7 @@ public final class SpoofStreams {
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
     private static final Map<String, Future<byte[]>> CACHE = new ConcurrentHashMap<>();
     private static volatile String latestVideoId;
+    private static volatile boolean loggedPlaybackRewrite;
 
     private SpoofStreams() {}
 
@@ -116,7 +128,13 @@ public final class SpoofStreams {
                 return GEN_204;
             }
             if (path != null && path.contains("videoplayback") && request != null) {
+                if (!loggedPlaybackRewrite) {
+                    loggedPlaybackRewrite = true;
+                    Log.i(TAG, "Rewriting videoplayback requests to GET without POST body");
+                }
                 clearByteArrayFields(request);
+                switchPostToGet(request);
+                removeContentTypeHeader(request);
             }
         } catch (Throwable error) {
             Log.w(TAG, "preparePlaybackRequest failed", error);
@@ -170,7 +188,7 @@ public final class SpoofStreams {
                 return;
             }
             holderStreaming.set(holder, streamingData);
-            Log.i(TAG, "Applied Android VR streams for " + videoId
+            Log.i(TAG, "Applied spoofed streams for " + videoId
                     + " (" + bytes.length + " bytes)");
         } catch (Throwable error) {
             Log.w(TAG, "overrideStreamingData failed", error);
@@ -259,6 +277,38 @@ public final class SpoofStreams {
 
     private static byte[] fetch(String videoId, Map<String, String> headers) {
         Log.i(TAG, "Starting spoofed stream fetch for " + videoId);
+        byte[] viaVision = fetchPlayerClient(
+                videoId, headers, "visionos", 101, VISIONOS_CLIENT_VERSION,
+                "Apple", "RealityDevice17,1", "visionOS", "26.5.23O471", null,
+                VISIONOS_USER_AGENT, false);
+        Log.i(TAG, "VisionOS result for " + videoId + ": "
+                + (viaVision == null ? "null" : viaVision.length + " bytes"));
+        if (viaVision != null && viaVision.length > 0) {
+            Log.i(TAG, "Fetched VisionOS streams for " + videoId
+                    + " (" + viaVision.length + " bytes)");
+            return viaVision;
+        }
+        byte[] viaIos = fetchPlayerClient(
+                videoId, headers, "ios", 5, IOS_CLIENT_VERSION,
+                "iPhone16,2", "iPhone", "iOS", "18.1.0", null,
+                IOS_USER_AGENT, false);
+        Log.i(TAG, "IOS result for " + videoId + ": "
+                + (viaIos == null ? "null" : viaIos.length + " bytes"));
+        if (viaIos != null && viaIos.length > 0) {
+            Log.i(TAG, "Fetched IOS streams for " + videoId
+                    + " (" + viaIos.length + " bytes)");
+            return viaIos;
+        }
+        byte[] viaTv = fetchPlayerClient(
+                videoId, headers, "tv", 7, TV_CLIENT_VERSION,
+                "", "", "", "", null, TV_USER_AGENT, false);
+        Log.i(TAG, "TV result for " + videoId + ": "
+                + (viaTv == null ? "null" : viaTv.length + " bytes"));
+        if (viaTv != null && viaTv.length > 0) {
+            Log.i(TAG, "Fetched TV streams for " + videoId
+                    + " (" + viaTv.length + " bytes)");
+            return viaTv;
+        }
         byte[] viaReel = fetchReel(videoId, headers);
         Log.i(TAG, "Android Reel result for " + videoId + ": "
                 + (viaReel == null ? "null" : viaReel.length + " bytes"));
@@ -268,7 +318,13 @@ public final class SpoofStreams {
             return viaReel;
         }
         for (String version : VR_VERSIONS) {
-            byte[] result = fetchVr(videoId, headers, version);
+            byte[] result = fetchPlayerClient(
+                    videoId, headers, "vr", 28, version,
+                    "Oculus", "Quest 3", "Android", "12", "32",
+                    "com.google.android.apps.youtube.vr.oculus/" + version
+                            + " (Linux; U; Android 12; " + Locale.getDefault()
+                            + "; Quest 3; Build/SQ3A.220605.009.A1)",
+                    false);
             Log.i(TAG, "VR " + version + " result for " + videoId + ": "
                     + (result == null ? "null" : result.length + " bytes"));
             if (result != null && result.length > 0) {
@@ -314,15 +370,10 @@ public final class SpoofStreams {
                     + " (Linux; U; Android " + Build.VERSION.RELEASE + "; " + locale
                     + "; " + Build.MODEL + "; Build/" + Build.ID + ")";
 
-            List<InetAddress> ipv4 = new ArrayList<>();
-            InetAddress[] resolved = InetAddress.getAllByName(HOST);
-            for (InetAddress address : resolved) {
-                if (address instanceof Inet4Address) ipv4.add(address);
-            }
-            if (ipv4.isEmpty()) ipv4.addAll(Arrays.asList(resolved));
-            int attempts = Math.min(ipv4.size(), 3);
+            List<InetAddress> addresses = orderedAddresses();
+            int attempts = Math.min(addresses.size(), 4);
             for (int attempt = 0; attempt < attempts; attempt++) {
-                InetAddress address = ipv4.get(attempt);
+                InetAddress address = addresses.get(attempt);
                 try {
                     byte[] raw = fetchOverIpv4(
                             address, "reel", REEL_CLIENT_VERSION, 3, REEL_PATH,
@@ -342,7 +393,7 @@ public final class SpoofStreams {
                             + playerResponse.length);
                     return playerResponse;
                 } catch (Throwable error) {
-                    Log.w(TAG, "Reel IPv4 " + address.getHostAddress()
+                    Log.w(TAG, "Reel address " + address.getHostAddress()
                             + " failed: " + error, error);
                 }
             }
@@ -442,9 +493,18 @@ public final class SpoofStreams {
         throw new IllegalArgumentException("Invalid varint");
     }
 
-    private static byte[] fetchVr(String videoId,
-                                  Map<String, String> headers,
-                                  String clientVersion) {
+    private static byte[] fetchPlayerClient(String videoId,
+                                            Map<String, String> headers,
+                                            String clientKind,
+                                            int clientId,
+                                            String clientVersion,
+                                            String deviceMake,
+                                            String deviceModel,
+                                            String osName,
+                                            String osVersion,
+                                            String androidSdkVersion,
+                                            String userAgent,
+                                            boolean includeAuth) {
         try {
             Locale locale = Locale.getDefault();
             String language = locale.getLanguage();
@@ -453,13 +513,17 @@ public final class SpoofStreams {
             if (country == null || country.isEmpty()) country = "US";
 
             JSONObject client = new JSONObject();
-            client.put("deviceMake", "Oculus");
-            client.put("deviceModel", "Quest 3");
-            client.put("clientName", "ANDROID_VR");
+            client.put("deviceMake", deviceMake);
+            client.put("deviceModel", deviceModel);
+            client.put("clientName", clientKind.equals("vr") ? "ANDROID_VR"
+                    : clientKind.equals("ios") ? "IOS"
+                    : clientKind.equals("visionos") ? "VISIONOS" : "TVHTML5");
             client.put("clientVersion", clientVersion);
-            client.put("osName", "Android");
-            client.put("osVersion", "12");
-            client.put("androidSdkVersion", "32");
+            client.put("osName", osName);
+            client.put("osVersion", osVersion);
+            if (androidSdkVersion != null) {
+                client.put("androidSdkVersion", androidSdkVersion);
+            }
             client.put("hl", language);
             client.put("gl", country);
             JSONObject context = new JSONObject();
@@ -470,37 +534,45 @@ public final class SpoofStreams {
             body.put("racyCheckOk", true);
             body.put("videoId", videoId);
             byte[] requestBody = body.toString().getBytes(StandardCharsets.UTF_8);
-            String userAgent = "com.google.android.apps.youtube.vr.oculus/" + clientVersion
-                    + " (Linux; U; Android 12; " + locale
-                    + "; Quest 3; Build/SQ3A.220605.009.A1)";
 
-            // Android's HttpURLConnection tries every unreachable IPv6 address one
-            // after another (8 x 10s on a broken IPv6 network). Resolve explicitly
-            // and use a TLS socket over IPv4 with the real hostname as SNI.
-            List<InetAddress> ipv4 = new ArrayList<>();
-            InetAddress[] resolved = InetAddress.getAllByName(HOST);
-            for (InetAddress address : resolved) {
-                if (address instanceof Inet4Address) ipv4.add(address);
-            }
-            if (ipv4.isEmpty()) ipv4.addAll(Arrays.asList(resolved));
-            int attempts = Math.min(ipv4.size(), 3);
+            List<InetAddress> addresses = orderedAddresses();
+            int attempts = Math.min(addresses.size(), 4);
             for (int attempt = 0; attempt < attempts; attempt++) {
-                InetAddress address = ipv4.get(attempt);
+                InetAddress address = addresses.get(attempt);
                 try {
                     byte[] result = fetchOverIpv4(
-                            address, "vr", clientVersion, 28, PLAYER_PATH,
-                            userAgent, headers, videoId, requestBody, false);
+                            address, clientKind, clientVersion, clientId, PLAYER_PATH,
+                            userAgent, headers, videoId, requestBody, includeAuth);
                     if (result != null) return result;
                 } catch (Throwable error) {
-                    Log.w(TAG, "Android VR IPv4 " + address.getHostAddress() + " "
-                            + clientVersion + " failed: " + error, error);
+                    Log.w(TAG, "Client " + clientKind + " address "
+                            + address.getHostAddress() + " " + clientVersion
+                            + " failed: " + error, error);
                 }
             }
             return null;
         } catch (Throwable error) {
-            Log.w(TAG, "Android VR " + clientVersion + " fetch failed for " + videoId, error);
+            Log.w(TAG, "Client " + clientKind + " " + clientVersion
+                    + " fetch failed for " + videoId, error);
             return null;
         }
+    }
+
+    private static List<InetAddress> orderedAddresses() throws Exception {
+        // The YouTube app's Cronet prefers IPv6 on networks that have it. Ask the
+        // player endpoint over IPv6 first so the returned googlevideo URLs carry
+        // an "ip=" value matching the media requests, otherwise googlevideo
+        // answers 403. Fall back to IPv4 when IPv6 is unavailable.
+        List<InetAddress> ipv6 = new ArrayList<>();
+        List<InetAddress> ipv4 = new ArrayList<>();
+        for (InetAddress address : InetAddress.getAllByName(HOST)) {
+            if (address instanceof Inet6Address) ipv6.add(address);
+            else if (address instanceof Inet4Address) ipv4.add(address);
+        }
+        List<InetAddress> ordered = new ArrayList<>();
+        ordered.addAll(ipv6);
+        ordered.addAll(ipv4);
+        return ordered;
     }
 
     private static byte[] fetchOverIpv4(InetAddress address,
@@ -684,6 +756,54 @@ public final class SpoofStreams {
         }
     }
 
+    private static void switchPostToGet(Object object) {
+        try {
+            Class<?> current = object.getClass();
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (field.getType() != int.class) continue;
+                    field.setAccessible(true);
+                    if (field.getInt(object) == 2) {
+                        field.setInt(object, 1);
+                    }
+                }
+                current = current.getSuperclass();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "switchPostToGet failed", error);
+        }
+    }
+
+    private static void removeContentTypeHeader(Object object) {
+        try {
+            Class<?> current = object.getClass();
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (!Map.class.isAssignableFrom(field.getType())) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(object);
+                    if (!(value instanceof Map)) continue;
+                    Map map = (Map) value;
+                    java.util.Iterator iterator = map.entrySet().iterator();
+                    while (iterator.hasNext()) {
+                        Object entry = iterator.next();
+                        Object key = entry instanceof Map.Entry
+                                ? ((Map.Entry) entry).getKey() : null;
+                        if (key instanceof String
+                                && ((String) key).equalsIgnoreCase("Content-Type")) {
+                            iterator.remove();
+                        }
+                    }
+                }
+                current = current.getSuperclass();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "removeContentTypeHeader failed", error);
+        }
+    }
+
     private static void clearByteArrayFields(Object object) {
         try {
             Class<?> current = object.getClass();
@@ -695,8 +815,6 @@ public final class SpoofStreams {
                         field.setAccessible(true);
                         if (field.get(object) != null) {
                             field.set(object, null);
-                            Log.i(TAG, "Removed videoplayback POST body field "
-                                    + current.getName() + "." + field.getName());
                         }
                     } catch (Throwable ignored) {
                     }
