@@ -118,6 +118,9 @@ class BytecodeContext(private val dexFiles: List<File>) {
     /** Type descriptors contained in each original DEX file, in [dexFiles] order. */
     private val dexTypeSets: MutableList<Set<String>> = mutableListOf()
 
+    /** Whether each original DEX is close enough to the 65 536 item limit to overflow. */
+    private val dexNearPoolLimit: MutableList<Boolean> = mutableListOf()
+
     init {
         // Parse every DEX file and collect all class definitions into [classes].
         // DexFileFactory.loadDexFile reads the raw DEX binary and returns a DexFile
@@ -131,6 +134,7 @@ class BytecodeContext(private val dexFiles: List<File>) {
             // usually what you want for modern APKs.
             val loaded: DexFile = DexFileFactory.loadDexFile(dexFile, Opcodes.getDefault())
             val types = mutableSetOf<String>()
+            dexNearPoolLimit += dexPoolNearLimit(dexFile)
 
             // Add every class from this DEX file to our merged list.
             for (classDef in loaded.classes) {
@@ -451,9 +455,10 @@ class BytecodeContext(private val dexFiles: List<File>) {
 
             // Reload the original DEX so we can keep its class order (and therefore
             // its pool order) intact.
+            val moveModified = dexNearPoolLimit.getOrElse(index) { false }
             val original = DexFileFactory.loadDexFile(sourceDex, opcodes)
             val orderedClasses = original.classes.mapNotNull { classDef ->
-                if (classDef.type in modifiedTypes) {
+                if (moveModified && classDef.type in modifiedTypes) {
                     // Modified classes go into the trailing DEX so new helper
                     // references cannot overflow this DEX's method/field pool.
                     movedTypes += classDef.type
@@ -487,6 +492,32 @@ class BytecodeContext(private val dexFiles: List<File>) {
         }
 
         return written
+    }
+
+    private fun dexPoolNearLimit(dexFile: File): Boolean {
+        return try {
+            val header = ByteArray(0x60)
+            dexFile.inputStream().use { input ->
+                var total = 0
+                while (total < header.size) {
+                    val read = input.read(header, total, header.size - total)
+                    if (read < 0) break
+                    total += read
+                }
+                if (total < header.size) return false
+            }
+            fun uint(offset: Int): Long =
+                (header[offset].toLong() and 0xff) or
+                    ((header[offset + 1].toLong() and 0xff) shl 8) or
+                    ((header[offset + 2].toLong() and 0xff) shl 16) or
+                    ((header[offset + 3].toLong() and 0xff) shl 24)
+            val typeCount = uint(0x40)
+            val fieldCount = uint(0x50)
+            val methodCount = uint(0x58)
+            typeCount > 60_000L || fieldCount > 60_000L || methodCount > 60_000L
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun dexFileName(index: Int): String =
