@@ -111,13 +111,15 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Hide Ads | Independent toggles for in-stream video, feed, Shorts and overlay ads. Surfaces that cannot be located are skipped. |
 | Background Playback | Continues audio when minimized / screen off. |
 | Download Button | Restores the offline download action. |
-| Spoof app version (opt-in) | Reports an older client version in the player request to work around playback buffering on newer YouTube builds. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
+| Fix video playback | Default-on. Fetches spoofed VisionOS video streams, rewrites SABR/get_watch/initplayback media requests, and disables SABR so playback does not stall around 60 seconds. |
+| Spoof app version (opt-in) | Legacy workaround that reports an older client version in the player request. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
 | Clone crash log (opt-in) | Writes clone startup, activity lifecycle, crash traces and previous process exit reasons (native crash/ANR/kill) to `Download/AppForge/AppForge-clone-start.txt`, overwriting it each run so it can be shared without ADB. |
 | Custom Theme (AMOLED) | Pure black background. |
 
-Verified on YouTube 21.23.485: Hide Ads, Background Playback and playback with
-Spoof app version set to 20.40.45. The Download Button fingerprint does not
-match this build and is reported as skipped.
+Verified on YouTube 21.23.485: Hide Ads, Background Playback and default-on
+Fix video playback (including playback and seeking past 60 seconds). The
+Download Button fingerprint does not match this build and is reported as
+skipped.
 
 Patch compatibility is version-specific. YouTube's code changes every release;
 the dashboard shows the recommended target version and lets you override it.
@@ -220,9 +222,10 @@ from version control.
   AppForge custom microG build (`app.revanced.android.gms`) for account sign-in;
   stock GMS cannot serve the cloned package. The clone support patches redirect
   only GMS provider authorities and leave service actions/AIDL descriptors
-  untouched. On YouTube 21.23.485, enable **Spoof app version** with the
-  recommended 20.40.45 target for playback. In-place patching remains the more
-  conservative path.
+  untouched. On YouTube 21.23.485 and 21.47.483 the default-on **Fix video
+  playback** patch supplies spoofed streams; **Spoof app version** remains an
+  optional legacy workaround. In-place patching remains the more conservative
+  path.
 - The in-app APKMirror browser and target-version guidance currently target
   YouTube only. Other apps can be selected from storage or a direct URL.
 - Patching large apps is memory-hungry. Close other apps if the Manager reports
