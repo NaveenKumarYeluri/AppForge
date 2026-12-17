@@ -106,10 +106,14 @@ public final class SpoofStreams {
                         + " bodyLength=" + (body == null ? -1 : body.length));
                 return url;
             }
-            fetchRequest(videoId, extractHeaders(headers));
+            Map<String, String> fetchHeaders = extractHeaders(headers);
+            diag("player request id=" + videoId + " headers=" + fetchHeaders.keySet()
+                    + " body=" + (body == null ? -1 : body.length));
+            fetchRequest(videoId, fetchHeaders);
             return url;
         } catch (Throwable error) {
             Log.w(TAG, "prepareRequest failed", error);
+            diag("prepareRequest failed: " + error);
             return url;
         }
     }
@@ -153,23 +157,28 @@ public final class SpoofStreams {
             if (videoId == null) videoId = latestVideoId;
             if (videoId == null) {
                 Log.w(TAG, "No video id found for stream override");
+                diag("override: no video id in response or cache");
                 return;
             }
             Future<byte[]> future = CACHE.get(videoId);
+            diag("override wait id=" + videoId + " queued=" + (future != null));
             if (future == null) {
-                Log.w(TAG, "No Android VR fetch queued for " + videoId);
+                Log.w(TAG, "No spoofed stream fetch queued for " + videoId);
+                diag("override: no fetch queued for " + videoId);
                 return;
             }
             byte[] bytes = future.get(MAX_WAIT_MS, TimeUnit.MILLISECONDS);
             if (bytes == null || bytes.length == 0) {
-                Log.w(TAG, "Android VR fetch returned no streams for " + videoId);
+                Log.w(TAG, "Spoofed stream fetch returned no streams for " + videoId);
+                diag("override: no streams for " + videoId);
                 return;
             }
 
             Class<?> responseClass = playerResponse.getClass();
             Object replacement = parseResponse(responseClass, bytes);
             if (replacement == null) {
-                Log.w(TAG, "Could not parse Android VR PlayerResponse for " + videoId);
+                Log.w(TAG, "Could not parse spoofed PlayerResponse for " + videoId);
+                diag("override: parse failed responseClass=" + responseClass.getName());
                 return;
             }
             Field replacementStreaming = findStreamingDataField(replacement.getClass());
@@ -177,20 +186,35 @@ public final class SpoofStreams {
             if (replacementStreaming == null || holderStreaming == null) {
                 Log.w(TAG, "StreamingData field not found on "
                         + replacement.getClass().getName() + " / " + holder.getClass().getName());
+                diag("override: streaming field missing replacement="
+                        + replacement.getClass().getName() + " holder="
+                        + holder.getClass().getName());
                 return;
             }
             replacementStreaming.setAccessible(true);
             holderStreaming.setAccessible(true);
             Object streamingData = replacementStreaming.get(replacement);
             if (streamingData == null) {
-                Log.w(TAG, "Android VR response had no streamingData for " + videoId);
+                Log.w(TAG, "Spoofed response had no streamingData for " + videoId);
+                diag("override: response had no streamingData id=" + videoId);
                 return;
             }
             holderStreaming.set(holder, streamingData);
             Log.i(TAG, "Applied spoofed streams for " + videoId
                     + " (" + bytes.length + " bytes)");
+            diag("override applied id=" + videoId + " bytes=" + bytes.length);
         } catch (Throwable error) {
             Log.w(TAG, "overrideStreamingData failed", error);
+            diag("override error: " + error);
+        }
+    }
+
+    private static void diag(String message) {
+        try {
+            Class<?> cls = Class.forName("dev.appforge.diag.CloneDiag");
+            cls.getMethod("logEvent", String.class, String.class)
+                    .invoke(null, "playback", message);
+        } catch (Throwable ignored) {
         }
     }
 
@@ -243,6 +267,7 @@ public final class SpoofStreams {
         latestVideoId = videoId;
         Log.i(TAG, "Queued spoofed stream fetch for " + videoId
                 + " headers=" + headers.keySet());
+        diag("fetch queued id=" + videoId);
         CACHE.put(videoId, EXECUTOR.submit(new java.util.concurrent.Callable<byte[]>() {
             @Override
             public byte[] call() {
@@ -276,12 +301,14 @@ public final class SpoofStreams {
 
     private static byte[] fetch(String videoId, Map<String, String> headers) {
         Log.i(TAG, "Starting spoofed stream fetch for " + videoId);
+        diag("fetch start id=" + videoId);
         byte[] viaVision = fetchPlayerClient(
                 videoId, headers, "visionos", 101, VISIONOS_CLIENT_VERSION,
                 "Apple", "RealityDevice17,1", "visionOS", "26.5.23O471", null,
                 VISIONOS_USER_AGENT, false);
         Log.i(TAG, "VisionOS result for " + videoId + ": "
                 + (viaVision == null ? "null" : viaVision.length + " bytes"));
+        diag("client visionos bytes=" + (viaVision == null ? -1 : viaVision.length));
         if (viaVision != null && viaVision.length > 0) {
             Log.i(TAG, "Fetched VisionOS streams for " + videoId
                     + " (" + viaVision.length + " bytes)");
@@ -293,6 +320,7 @@ public final class SpoofStreams {
                 IOS_USER_AGENT, false);
         Log.i(TAG, "IOS result for " + videoId + ": "
                 + (viaIos == null ? "null" : viaIos.length + " bytes"));
+        diag("client ios bytes=" + (viaIos == null ? -1 : viaIos.length));
         if (viaIos != null && viaIos.length > 0) {
             Log.i(TAG, "Fetched IOS streams for " + videoId
                     + " (" + viaIos.length + " bytes)");
@@ -303,6 +331,7 @@ public final class SpoofStreams {
                 "", "", "", "", null, TV_USER_AGENT, false);
         Log.i(TAG, "TV result for " + videoId + ": "
                 + (viaTv == null ? "null" : viaTv.length + " bytes"));
+        diag("client tv bytes=" + (viaTv == null ? -1 : viaTv.length));
         if (viaTv != null && viaTv.length > 0) {
             Log.i(TAG, "Fetched TV streams for " + videoId
                     + " (" + viaTv.length + " bytes)");
@@ -311,6 +340,7 @@ public final class SpoofStreams {
         byte[] viaReel = fetchReel(videoId, headers);
         Log.i(TAG, "Android Reel result for " + videoId + ": "
                 + (viaReel == null ? "null" : viaReel.length + " bytes"));
+        diag("client reel bytes=" + (viaReel == null ? -1 : viaReel.length));
         if (viaReel != null && viaReel.length > 0) {
             Log.i(TAG, "Fetched Android Reel streams for " + videoId
                     + " (" + viaReel.length + " bytes)");
@@ -333,6 +363,7 @@ public final class SpoofStreams {
             }
         }
         Log.w(TAG, "All spoofed clients failed for " + videoId);
+        diag("fetch failed: all clients empty/error id=" + videoId);
         return null;
     }
 
@@ -547,12 +578,15 @@ public final class SpoofStreams {
                     Log.w(TAG, "Client " + clientKind + " address "
                             + address.getHostAddress() + " " + clientVersion
                             + " failed: " + error, error);
+                    diag("client " + clientKind + " " + clientVersion + " addr="
+                            + address.getHostAddress() + " error=" + error);
                 }
             }
             return null;
         } catch (Throwable error) {
             Log.w(TAG, "Client " + clientKind + " " + clientVersion
                     + " fetch failed for " + videoId, error);
+            diag("client " + clientKind + " " + clientVersion + " failed: " + error);
             return null;
         }
     }
@@ -561,7 +595,8 @@ public final class SpoofStreams {
         // The YouTube app's Cronet prefers IPv6 on networks that have it. Ask the
         // player endpoint over IPv6 first so the returned googlevideo URLs carry
         // an "ip=" value matching the media requests, otherwise googlevideo
-        // answers 403. Fall back to IPv4 when IPv6 is unavailable.
+        // answers 403. Keep IPv4 candidates inside the attempt budget so an
+        // IPv6-only failure on another network still falls back quickly.
         List<InetAddress> ipv6 = new ArrayList<>();
         List<InetAddress> ipv4 = new ArrayList<>();
         for (InetAddress address : InetAddress.getAllByName(HOST)) {
@@ -569,8 +604,13 @@ public final class SpoofStreams {
             else if (address instanceof Inet4Address) ipv4.add(address);
         }
         List<InetAddress> ordered = new ArrayList<>();
-        ordered.addAll(ipv6);
-        ordered.addAll(ipv4);
+        int max = Math.max(ipv6.size(), ipv4.size());
+        for (int index = 0; index < max; index++) {
+            if (index < ipv6.size() && index < 2) ordered.add(ipv6.get(index));
+            if (index < ipv4.size() && index < 2) ordered.add(ipv4.get(index));
+        }
+        for (int index = 2; index < ipv6.size(); index++) ordered.add(ipv6.get(index));
+        for (int index = 2; index < ipv4.size(); index++) ordered.add(ipv4.get(index));
         return ordered;
     }
 
@@ -614,6 +654,8 @@ public final class SpoofStreams {
 
             Log.i(TAG, "POST " + clientKind + " " + clientVersion + " for " + videoId
                     + " to " + address.getHostAddress() + " body=" + requestBody.length);
+            diag("request " + clientKind + " " + clientVersion + " addr="
+                    + address.getHostAddress());
             OutputStream out = socket.getOutputStream();
             out.write(header.toString().getBytes(StandardCharsets.US_ASCII));
             out.write(requestBody);
@@ -658,6 +700,8 @@ public final class SpoofStreams {
                     + videoId + " bytes=" + responseBody.length
                     + " contentLength=" + responseHeaders.get("content-length")
                     + " encoding=" + encoding);
+            diag("http " + clientKind + " " + clientVersion + " status=" + status
+                    + " bytes=" + responseBody.length);
             if (status != 200) {
                 Log.w(TAG, clientKind + " " + clientVersion + " HTTP " + status
                         + " for " + videoId + " (" + statusLine + ")");

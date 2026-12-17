@@ -403,6 +403,11 @@ public final class CloneDiag {
         }
     }
 
+    /** Appends a timestamped event from another injected helper (e.g. playback). */
+    public static void logEvent(String tag, String message) {
+        event(tag, message);
+    }
+
     private static void event(String tag, String message) {
         synchronized (WRITE_LOCK) {
             if (logStream == null) return;

@@ -113,7 +113,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Download Button | Restores the offline download action. |
 | Fix video playback | Default-on. Fetches spoofed VisionOS video streams, rewrites SABR/get_watch/initplayback media requests, and disables SABR so playback does not stall around 60 seconds. |
 | Spoof app version (opt-in) | Legacy workaround that reports an older client version in the player request. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
-| Clone crash log (opt-in) | Writes clone startup, activity lifecycle, crash traces and previous process exit reasons (native crash/ANR/kill) to `Download/AppForge/AppForge-clone-start.txt`, overwriting it each run so it can be shared without ADB. |
+| Clone crash log (opt-in) | Writes clone startup, playback-patch diagnostics, activity lifecycle, crash traces and previous process exit reasons (native crash/ANR/kill) to `Download/AppForge/AppForge-clone-start.txt`, overwriting it each run so it can be shared without ADB. |
 | Custom Theme (AMOLED) | Pure black background. |
 
 Verified on YouTube 21.23.485: Hide Ads, Background Playback and default-on
