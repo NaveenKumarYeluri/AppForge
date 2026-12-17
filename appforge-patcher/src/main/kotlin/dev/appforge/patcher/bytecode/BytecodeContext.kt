@@ -104,6 +104,20 @@ class BytecodeContext(private val dexFiles: List<File>) {
     /** Tracks whether [classIndex] is potentially stale and needs rebuilding. */
     private var indexDirty: Boolean = false
 
+    /**
+     * Types whose class definition has been proxied or replaced by a patch.
+     *
+     * YouTube's largest DEX files are close to the 65 536 method/field reference
+     * limit. Injecting a helper call into one of those DEX files can push an
+     * existing instruction's pool index past 65 535. Modified classes are
+     * therefore emitted into the trailing DEX file, which gets a fresh pool,
+     * instead of being written back into the already-full original DEX.
+     */
+    private val modifiedTypes: MutableSet<String> = mutableSetOf()
+
+    /** Type descriptors contained in each original DEX file, in [dexFiles] order. */
+    private val dexTypeSets: MutableList<Set<String>> = mutableListOf()
+
     init {
         // Parse every DEX file and collect all class definitions into [classes].
         // DexFileFactory.loadDexFile reads the raw DEX binary and returns a DexFile
@@ -116,13 +130,16 @@ class BytecodeContext(private val dexFiles: List<File>) {
             // Opcodes.getDefault() picks the latest API-level opcode set, which is
             // usually what you want for modern APKs.
             val loaded: DexFile = DexFileFactory.loadDexFile(dexFile, Opcodes.getDefault())
+            val types = mutableSetOf<String>()
 
             // Add every class from this DEX file to our merged list.
             for (classDef in loaded.classes) {
                 classes.add(classDef)
+                types += classDef.type
                 // Populate the fast-lookup index at the same time.
                 classIndex[classDef.type] = classDef
             }
+            dexTypeSets += types
         }
     }
 
@@ -257,6 +274,8 @@ class BytecodeContext(private val dexFiles: List<File>) {
         }
 
         classes[index] = replacement
+        modifiedTypes += original.type
+        modifiedTypes += replacement.type
 
         // Update the index: remove the old entry (in case the type changed) and add the new one.
         classIndex.remove(original.type)
@@ -302,6 +321,7 @@ class BytecodeContext(private val dexFiles: List<File>) {
             classIndex[mutable.type] = mutable
             indexDirty = true
         }
+        modifiedTypes += mutable.type
 
         return mutable
     }
@@ -405,19 +425,43 @@ class BytecodeContext(private val dexFiles: List<File>) {
         val opcodes = Opcodes.getDefault()
         val currentByType = classes.associateBy { it.type }
         val consumedTypes = mutableSetOf<String>()
+        val movedTypes = mutableSetOf<String>()
         val written = mutableListOf<File>()
 
         dexFiles.forEachIndexed { index, sourceDex ->
-            // Reload the original DEX so we can keep its class order (and therefore
-            // its pool order) intact.
-            val original = DexFileFactory.loadDexFile(sourceDex, opcodes)
-            val orderedClasses = original.classes.map { classDef ->
-                consumedTypes += classDef.type
-                currentByType[classDef.type] ?: classDef
-            }
+            val originalTypes = dexTypeSets.getOrElse(index) { emptySet() }
+            consumedTypes += originalTypes
 
             val fileName = dexFileName(index + 1)
             val output = File(outputDir, fileName)
+            val modifiedInDex = originalTypes.any { it in modifiedTypes }
+
+            if (!modifiedInDex) {
+                // Nothing in this DEX changed. Leave the extracted file untouched;
+                // reloading and re-serialising every class is both slow and can
+                // perturb pool indices in near-full YouTube DEX files.
+                if (output.exists() && output.canonicalFile == sourceDex.canonicalFile) {
+                    written += output
+                } else {
+                    sourceDex.copyTo(output, overwrite = true)
+                    written += output
+                }
+                return@forEachIndexed
+            }
+
+            // Reload the original DEX so we can keep its class order (and therefore
+            // its pool order) intact.
+            val original = DexFileFactory.loadDexFile(sourceDex, opcodes)
+            val orderedClasses = original.classes.mapNotNull { classDef ->
+                if (classDef.type in modifiedTypes) {
+                    // Modified classes go into the trailing DEX so new helper
+                    // references cannot overflow this DEX's method/field pool.
+                    movedTypes += classDef.type
+                    null
+                } else {
+                    currentByType[classDef.type] ?: classDef
+                }
+            }
 
             // Write to a temp file first: the source DEX is also the destination.
             val temp = File(outputDir, "$fileName.tmp")
@@ -428,8 +472,8 @@ class BytecodeContext(private val dexFiles: List<File>) {
             written += output
         }
 
-        // Classes introduced by patches that were not in any original DEX.
-        val extras = classes.filter { it.type !in consumedTypes }
+        // Classes introduced by patches or moved out of a full original DEX.
+        val extras = classes.filter { it.type !in consumedTypes || it.type in movedTypes }
         if (extras.isNotEmpty()) {
             val fileName = dexFileName(written.size + 1)
             val output = File(outputDir, fileName)

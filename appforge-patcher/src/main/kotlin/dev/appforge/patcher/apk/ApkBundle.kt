@@ -66,6 +66,20 @@ class ApkBundle(
         private set
 
     /**
+     * Maps the relative path of an extracted file on disk back to its original
+     * ZIP entry name.
+     *
+     * Obfuscated resource names in YouTube APKs sometimes differ only by case
+     * (`res/0mX.xml` and `res/0Mx.xml`). On case-insensitive filesystems such as
+     * Windows they cannot both exist under their original names, so the second
+     * one is extracted under a unique suffixed name and restored while
+     * repackaging. Without this, patched APKs lose hundreds of resources on
+     * Windows and fail to start.
+     */
+    private val originalEntryNames = mutableMapOf<String, String>()
+    private val usedDiskPaths = mutableSetOf<String>()
+
+    /**
      * The directory where decoded resources (layouts, drawables, etc.) go.
      *
      * Resources in an APK are compiled into a binary format. When decoded
@@ -91,6 +105,8 @@ class ApkBundle(
 
         // Create the output directory if it doesn't already exist
         extractedDir.mkdirs()
+        originalEntryNames.clear()
+        usedDiskPaths.clear()
 
         try {
             // ZipFile gives us random access to entries, which is more
@@ -103,7 +119,15 @@ class ApkBundle(
                     // Skip entries the caller does not need (e.g. other ABIs' libs).
                     if (entryFilter?.invoke(entry.name) == false) continue
 
-                    val outputFile = File(extractedDir, entry.name)
+                    val originalName = entry.name.replace("\\", "/")
+                    val diskName = if (entry.isDirectory) {
+                        originalName
+                    } else {
+                        uniqueDiskName(originalName).also { chosen ->
+                            originalEntryNames[chosen.lowercase()] = originalName
+                        }
+                    }
+                    val outputFile = File(extractedDir, diskName)
 
                     // Security check: prevent "Zip Slip" vulnerability where a
                     // malicious ZIP entry could write files outside the target
@@ -178,8 +202,9 @@ class ApkBundle(
                     .forEach { file ->
                         // Calculate the relative path so the ZIP structure matches
                         // the original APK layout (e.g., "res/layout/main.xml")
-                        val relativePath = basePath.relativize(file.toPath()).toString()
+                        val diskPath = basePath.relativize(file.toPath()).toString()
                             .replace("\\", "/") // ZIP always uses forward slashes
+                        val relativePath = originalEntryNames[diskPath.lowercase()] ?: diskPath
 
                         val entry = ZipEntry(relativePath)
 
@@ -270,6 +295,23 @@ class ApkBundle(
      * needs to access via memory-mapping (resources.arsc) should be stored
      * with the STORED method instead of DEFLATED.
      */
+    /**
+     * Returns a disk path that does not collide case-insensitively with an entry
+     * already extracted, suffixing colliding names with `.afdupN`.
+     */
+    private fun uniqueDiskName(originalName: String): String {
+        var candidate = originalName
+        var suffix = 1
+        while (candidate.lowercase() in usedDiskPaths ||
+            File(extractedDir, candidate).exists()
+        ) {
+            candidate = "$originalName.afdup$suffix"
+            suffix++
+        }
+        usedDiskPaths += candidate.lowercase()
+        return candidate
+    }
+
     private fun shouldStore(file: File): Boolean {
         // Extensions that should not be re-compressed
         val storedExtensions = setOf(
