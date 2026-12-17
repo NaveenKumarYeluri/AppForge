@@ -134,7 +134,6 @@ public final class SpoofStreams {
                 }
                 clearByteArrayFields(request);
                 switchPostToGet(request);
-                removeContentTypeHeader(request);
             }
         } catch (Throwable error) {
             Log.w(TAG, "preparePlaybackRequest failed", error);
@@ -242,7 +241,7 @@ public final class SpoofStreams {
 
     private static void fetchRequest(String videoId, Map<String, String> headers) {
         latestVideoId = videoId;
-        Log.i(TAG, "Queued Android VR fetch for " + videoId
+        Log.i(TAG, "Queued spoofed stream fetch for " + videoId
                 + " headers=" + headers.keySet());
         CACHE.put(videoId, EXECUTOR.submit(new java.util.concurrent.Callable<byte[]>() {
             @Override
@@ -772,35 +771,6 @@ public final class SpoofStreams {
             }
         } catch (Throwable error) {
             Log.w(TAG, "switchPostToGet failed", error);
-        }
-    }
-
-    private static void removeContentTypeHeader(Object object) {
-        try {
-            Class<?> current = object.getClass();
-            while (current != null && current != Object.class) {
-                for (Field field : current.getDeclaredFields()) {
-                    if (Modifier.isStatic(field.getModifiers())) continue;
-                    if (!Map.class.isAssignableFrom(field.getType())) continue;
-                    field.setAccessible(true);
-                    Object value = field.get(object);
-                    if (!(value instanceof Map)) continue;
-                    Map map = (Map) value;
-                    java.util.Iterator iterator = map.entrySet().iterator();
-                    while (iterator.hasNext()) {
-                        Object entry = iterator.next();
-                        Object key = entry instanceof Map.Entry
-                                ? ((Map.Entry) entry).getKey() : null;
-                        if (key instanceof String
-                                && ((String) key).equalsIgnoreCase("Content-Type")) {
-                            iterator.remove();
-                        }
-                    }
-                }
-                current = current.getSuperclass();
-            }
-        } catch (Throwable error) {
-            Log.w(TAG, "removeContentTypeHeader failed", error);
         }
     }
 
