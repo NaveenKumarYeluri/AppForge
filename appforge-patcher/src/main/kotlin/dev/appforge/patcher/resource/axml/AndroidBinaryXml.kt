@@ -270,6 +270,152 @@ object AndroidBinaryXml {
         return true
     }
 
+    /**
+     * Adds a leaf `<activity android:name="...">` element to `<application>`.
+     *
+     * The new element is cloned from an existing simple activity chunk, preserving
+     * the compiled XML structure and resource-id attribute map. This lets a patch
+     * register a helper Activity (e.g. a settings page) without aapt2.
+     *
+     * @return `true` if the activity was inserted.
+     */
+    fun addActivity(file: File, className: String, label: String? = null): Boolean {
+        val nameIndex = addStrings(file, listOf(className)).firstOrNull() ?: return false
+        val labelIndex = label?.let { addStrings(file, listOf(it)).firstOrNull() }
+        val bytes = file.readBytes()
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        if (buf.capacity() < 8 || u16(buf, 0) != RES_XML_TYPE) return false
+        val headerSize = u16(buf, 2)
+        val totalSize = minOf(buf.getInt(4), bytes.size)
+        val pool = findStringPool(bytes)?.strings ?: return false
+
+        val activityName = pool.indexOf("activity")
+        val applicationName = pool.indexOf("application")
+        if (activityName < 0 || applicationName < 0) return false
+
+        var insertionPoint = -1
+        var insideApplication = false
+        var depth = 0
+        var bestStart = -1
+        var bestEnd = -1
+        var bestEndSize = 0
+        var bestAttributeCount = Int.MAX_VALUE
+        var bestNameOffset = -1
+        var bestLabelOffset = -1
+        var bestExportedOffset = -1
+        val blockedAttributes = setOf(
+            "process", "permission", "taskAffinity", "sharedUserId", "multiprocess"
+        )
+
+        var pos = headerSize
+        while (pos + 8 <= totalSize) {
+            val type = u16(buf, pos)
+            val size = buf.getInt(pos + 4)
+            if (size < 8 || pos + size > totalSize) break
+
+            if (type == RES_XML_START_ELEMENT_TYPE) {
+                val elementHeaderSize = u16(buf, pos + 2)
+                val elementName = pool.getOrNull(buf.getInt(pos + 20))
+                if (!insideApplication && elementName == "application") {
+                    insideApplication = true
+                    depth = 1
+                } else if (insideApplication) {
+                    depth++
+                    if (elementName == "activity" && pos + size + 8 <= totalSize &&
+                        u16(buf, pos + size) == 0x0103
+                    ) {
+                        val attributeStart = u16(buf, pos + 24)
+                        val attributeSize = u16(buf, pos + 26)
+                        val attributeCount = u16(buf, pos + 28)
+                        val attributesPos = pos + elementHeaderSize + attributeStart
+                        var nameOffset = -1
+                        var labelOffset = -1
+                        var exportedOffset = -1
+                        var blocked = false
+                        var valid = true
+                        for (i in 0 until attributeCount) {
+                            val attrPos = attributesPos + i * attributeSize
+                            if (attrPos + 20 > totalSize) {
+                                valid = false
+                                break
+                            }
+                            val attrName = pool.getOrNull(buf.getInt(attrPos + 4))
+                            if (attrName in blockedAttributes) blocked = true
+                            val dataType = buf.get(attrPos + 15).toInt() and 0xFF
+                            when (attrName) {
+                                "name" -> {
+                                    if (dataType != TYPE_STRING) valid = false
+                                    nameOffset = attrPos - pos
+                                }
+                                "label" -> labelOffset = attrPos - pos
+                                "exported" -> exportedOffset = attrPos - pos
+                            }
+                        }
+                        if (valid && !blocked && nameOffset >= 0 &&
+                            attributeCount < bestAttributeCount
+                        ) {
+                            val endPos = pos + size
+                            val endSize = buf.getInt(endPos + 4)
+                            bestStart = pos
+                            bestEnd = endPos
+                            bestEndSize = endSize
+                            bestAttributeCount = attributeCount
+                            bestNameOffset = nameOffset
+                            bestLabelOffset = labelOffset
+                            bestExportedOffset = exportedOffset
+                        }
+                    }
+                }
+            } else if (type == 0x0103 && insideApplication) {
+                depth--
+                if (depth == 0) {
+                    insertionPoint = pos
+                    break
+                }
+            }
+            pos += size
+        }
+
+        if (bestStart < 0 || bestEnd < 0 || insertionPoint < 0) return false
+
+        val template = bytes.copyOfRange(bestStart, bestEnd + bestEndSize)
+        val cloneBuf = ByteBuffer.wrap(template).order(ByteOrder.LITTLE_ENDIAN)
+        cloneBuf.putInt(bestNameOffset + 8, nameIndex)
+        cloneBuf.putShort(bestNameOffset + 12, 8.toShort())
+        cloneBuf.put(bestNameOffset + 14, 0)
+        cloneBuf.put(bestNameOffset + 15, TYPE_STRING.toByte())
+        cloneBuf.putInt(bestNameOffset + 16, nameIndex)
+
+        if (labelIndex != null && bestLabelOffset >= 0) {
+            cloneBuf.putInt(bestLabelOffset + 8, labelIndex)
+            cloneBuf.putShort(bestLabelOffset + 12, 8.toShort())
+            cloneBuf.put(bestLabelOffset + 14, 0)
+            cloneBuf.put(bestLabelOffset + 15, TYPE_STRING.toByte())
+            cloneBuf.putInt(bestLabelOffset + 16, labelIndex)
+        }
+        if (bestExportedOffset >= 0) {
+            cloneBuf.putInt(bestExportedOffset + 8, NO_ENTRY)
+            cloneBuf.putShort(bestExportedOffset + 12, 8.toShort())
+            cloneBuf.put(bestExportedOffset + 14, 0)
+            cloneBuf.put(bestExportedOffset + 15, TYPE_INT_BOOLEAN.toByte())
+            cloneBuf.putInt(bestExportedOffset + 16, 1)
+        }
+
+        val result = ByteArray(totalSize + template.size)
+        System.arraycopy(bytes, 0, result, 0, insertionPoint)
+        System.arraycopy(template, 0, result, insertionPoint, template.size)
+        System.arraycopy(
+            bytes,
+            insertionPoint,
+            result,
+            insertionPoint + template.size,
+            totalSize - insertionPoint
+        )
+        ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN).putInt(4, result.size)
+        file.writeBytes(result)
+        return true
+    }
+
     /** Rebuilds the string-pool chunk with [strings] and shifts following chunks. */
     private fun writeStringPool(
         file: File,

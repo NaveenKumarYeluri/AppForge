@@ -89,12 +89,20 @@ class ManifestContext(val manifestFile: File) {
     }
 
     /**
-     * Adds `<meta-data>` entries to the `<application>` element.
+     * Adds a `<meta-data>` entries to the `<application>` element.
      *
      * @return `true` if the entries were inserted.
      */
     fun addMetaData(entries: List<Pair<String, String>>): Boolean =
         AndroidBinaryXml.addMetaData(manifestFile, entries)
+
+    /**
+     * Adds a leaf `<activity android:name="...">` entry to `<application>`.
+     *
+     * @return `true` if the activity was inserted.
+     */
+    fun addActivity(className: String, label: String? = null): Boolean =
+        AndroidBinaryXml.addActivity(manifestFile, className, label)
 
     /**
      * Throws if an attribute could not be updated.
