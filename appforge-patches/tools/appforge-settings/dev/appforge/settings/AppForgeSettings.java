@@ -49,6 +49,7 @@ public final class AppForgeSettings {
     public static final String KEY_SPOOF_APP_VERSION_TARGET = "spoof_app_version_target";
     public static final String KEY_CLONE_CRASH_LOG = "clone_crash_log";
     public static final String KEY_CUSTOM_THEME = "custom_theme";
+    public static final String KEY_DISABLE_HAPTIC_FEEDBACK = "disable_haptic_feedback";
 
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());

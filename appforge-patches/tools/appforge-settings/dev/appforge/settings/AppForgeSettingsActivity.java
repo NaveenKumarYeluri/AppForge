@@ -102,7 +102,10 @@ public class AppForgeSettingsActivity extends Activity {
                         "Keep audio playing when YouTube is minimized or the screen is off."),
                 new Entry(AppForgeSettings.KEY_SPOOF_APP_VERSION,
                         "Spoof app version",
-                        "Report an older client version in the player request.")
+                        "Report an older client version in the player request."),
+                new Entry(AppForgeSettings.KEY_DISABLE_HAPTIC_FEEDBACK,
+                        "Disable haptic feedback",
+                        "Turn off vibration feedback for seek, scrub, markers and zoom.")
         });
         if (playback) {
             anySection = true;

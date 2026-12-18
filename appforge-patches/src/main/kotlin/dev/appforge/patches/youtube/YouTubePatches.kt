@@ -12,6 +12,7 @@ import dev.appforge.patches.youtube.download.DownloadPatch
 import dev.appforge.patches.youtube.spoof.SpoofAppVersionPatch
 import dev.appforge.patches.youtube.spoof.SpoofVideoStreamsPatch
 import dev.appforge.patches.youtube.diag.DiagnosticLoggingPatch
+import dev.appforge.patches.youtube.haptic.DisableHapticFeedbackPatch
 import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
 import dev.appforge.patches.youtube.theme.CustomThemePatch
 
@@ -48,6 +49,7 @@ object YouTubePatches : AppPatchBundle {
         DownloadPatch::class.java,
         SpoofAppVersionPatch::class.java,
         SpoofVideoStreamsPatch::class.java,
+        DisableHapticFeedbackPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         CustomThemePatch::class.java
     )
@@ -68,6 +70,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> SpoofVideoStreamsPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> DisableHapticFeedbackPatch() }
         ),
         patchDescription(
             defaultEnabled = false,
