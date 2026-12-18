@@ -95,7 +95,7 @@ public final class SpoofStreams {
 
     /** Identifies the helper build in clone diagnostics. */
     public static String version() {
-        return "1.9.17-patches2";
+        return "1.9.18-patches1";
     }
 
     /**
