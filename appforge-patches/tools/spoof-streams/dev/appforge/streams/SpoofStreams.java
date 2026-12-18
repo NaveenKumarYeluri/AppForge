@@ -93,6 +93,11 @@ public final class SpoofStreams {
 
     private SpoofStreams() {}
 
+    /** Identifies the helper build in clone diagnostics. */
+    public static String version() {
+        return "1.9.17-patches2";
+    }
+
     /**
      * Called before an Innertube request is sent. Blocks requests that force
      * SABR/get_watch playback and starts an Android VR stream fetch for player
@@ -106,8 +111,18 @@ public final class SpoofStreams {
         try {
             Uri uri = Uri.parse(url);
             String path = uri.getPath();
+            Map<String, String> requestHeaders = extractHeaders(headers);
+            if (!requestHeaders.isEmpty()) {
+                Map<String, String> merged = new HashMap<String, String>(lastHeaders);
+                merged.putAll(requestHeaders);
+                boolean wasEmpty = lastHeaders.isEmpty();
+                lastHeaders = merged;
+                if (wasEmpty) {
+                    diag("captured request headers=" + merged.keySet());
+                }
+            }
             int logIndex = REQUEST_LOG_COUNT.incrementAndGet();
-            if (logIndex <= 40) {
+            if (logIndex <= 60) {
                 diag("prepareRequest path=" + path + " urlLen=" + url.length());
             }
             if (isBlockedPath(path)) {
@@ -197,7 +212,7 @@ public final class SpoofStreams {
                 switchPostToGet(request);
             } else {
                 int logIndex = REQUEST_LOG_COUNT.incrementAndGet();
-                if (logIndex <= 40) {
+                if (logIndex <= 60) {
                     diag("preparePlaybackRequest path=" + path);
                 }
             }

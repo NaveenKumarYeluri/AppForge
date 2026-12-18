@@ -70,7 +70,7 @@ public final class CloneDiag {
                 .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
         header.append("device: ").append(Build.MANUFACTURER).append(" ")
                 .append(Build.MODEL).append("\n");
-        header.append("logger: diag-4\n");
+        header.append("logger: diag-5\n");
         openLogFile(app, logName, header.toString());
 
         // Capture previous process death reasons (API 30+). This records
@@ -413,7 +413,14 @@ public final class CloneDiag {
     public static void logPlaybackHelperStatus() {
         try {
             Class<?> helper = Class.forName("dev.appforge.streams.SpoofStreams");
-            event("diag", "playback helper present class=" + helper.getName());
+            String version = "";
+            try {
+                Object value = helper.getMethod("version").invoke(null);
+                if (value != null) version = value.toString();
+            } catch (Throwable ignored) {
+            }
+            event("diag", "playback helper present class=" + helper.getName()
+                    + (version.isEmpty() ? "" : " version=" + version));
         } catch (Throwable error) {
             event("diag", "playback helper missing: " + error);
         }
