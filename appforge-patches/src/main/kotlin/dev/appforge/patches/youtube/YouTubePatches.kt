@@ -12,6 +12,7 @@ import dev.appforge.patches.youtube.download.DownloadPatch
 import dev.appforge.patches.youtube.spoof.SpoofAppVersionPatch
 import dev.appforge.patches.youtube.spoof.SpoofVideoStreamsPatch
 import dev.appforge.patches.youtube.diag.DiagnosticLoggingPatch
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
 import dev.appforge.patches.youtube.theme.CustomThemePatch
 
 /**
@@ -41,6 +42,7 @@ object YouTubePatches : AppPatchBundle {
 
     /** List of all patch classes for YouTube. */
     val allPatches: List<Class<out Patch>> = listOf(
+        AppForgeSettingsPatch::class.java,
         HideAdsPatch::class.java,
         BackgroundPlayPatch::class.java,
         DownloadPatch::class.java,
@@ -55,6 +57,7 @@ object YouTubePatches : AppPatchBundle {
     override val displayName: String = "YouTube"
 
     override val patchDescriptions: List<PatchDescription> = listOf(
+        patchDescription(factory = { _ -> AppForgeSettingsPatch() }),
         patchDescription(factory = { options -> HideAdsPatch(options) }),
         patchDescription(factory = { _ -> BackgroundPlayPatch() }),
         patchDescription(factory = { _ -> DownloadPatch() }),

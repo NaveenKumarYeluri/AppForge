@@ -1,0 +1,240 @@
+package dev.appforge.settings;
+
+import android.app.Activity;
+import android.app.Application;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CompoundButton;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Runtime patch settings shared by every patched YouTube class.
+ *
+ * The helper is injected into the clone by the AppForge Settings patch. Patch
+ * hooks call {@link #isEnabled(String)} so users can enable or disable applied
+ * patches from inside YouTube without re-patching.
+ */
+public final class AppForgeSettings {
+
+    public static final String PREFS_NAME = "appforge_settings";
+    public static final String KEY_HIDE_ADS_VIDEO = "hide_ads_video";
+    public static final String KEY_HIDE_ADS_FEED = "hide_ads_feed";
+    public static final String KEY_HIDE_ADS_SHORTS = "hide_ads_shorts";
+    public static final String KEY_HIDE_ADS_OVERLAY = "hide_ads_overlay";
+    public static final String KEY_BACKGROUND_PLAYBACK = "background_playback";
+    public static final String KEY_DOWNLOAD_BUTTON = "download_button";
+    public static final String KEY_FIX_VIDEO_PLAYBACK = "fix_video_playback";
+    public static final String KEY_SPOOF_APP_VERSION = "spoof_app_version";
+    public static final String KEY_SPOOF_APP_VERSION_TARGET = "spoof_app_version_target";
+    public static final String KEY_CLONE_CRASH_LOG = "clone_crash_log";
+    public static final String KEY_CUSTOM_THEME = "custom_theme";
+
+    private static final Object LOCK = new Object();
+    private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
+    private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
+    private static volatile Context appContext;
+    private static volatile SharedPreferences prefs;
+
+    private AppForgeSettings() {
+    }
+
+    /** Captures the application context and loads SharedPreferences. */
+    public static void install(Context context) {
+        if (context == null) return;
+        Context app = context.getApplicationContext();
+        if (app == null) app = context;
+        appContext = app;
+        if (prefs == null) {
+            try {
+                prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static Context context() {
+        Context current = appContext;
+        if (current != null) return current;
+        try {
+            Class<?> activityThread = Class.forName("android.app.ActivityThread");
+            Method currentApplication = activityThread.getMethod("currentApplication");
+            Object value = currentApplication.invoke(null);
+            if (value instanceof Context) {
+                install((Context) value);
+                return appContext;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static SharedPreferences preferences() {
+        SharedPreferences current = prefs;
+        if (current != null) return current;
+        Context context = context();
+        if (context == null) return null;
+        install(context);
+        return prefs;
+    }
+
+    /** Marks a runtime setting as belonging to a patch applied in this build. */
+    public static void markApplied(String key) {
+        if (key != null && key.length() > 0) APPLIED.add(key);
+    }
+
+    /** Marks a patch key as applied. */
+    public static boolean isApplied(String key) {
+        return key != null && APPLIED.contains(key);
+    }
+
+    public static boolean isEnabled(String key) {
+        return isEnabled(key, true);
+    }
+
+    public static boolean isEnabled(String key, boolean defaultValue) {
+        SharedPreferences p = preferences();
+        boolean fallback = defaultValue;
+        if (DEFAULTS.containsKey(key)) {
+            fallback = "true".equalsIgnoreCase(DEFAULTS.get(key));
+        }
+        if (p == null) return fallback;
+        try {
+            return p.getBoolean(key, fallback);
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    public static boolean isEnabled(Context context, String key, boolean defaultValue) {
+        install(context);
+        return isEnabled(key, defaultValue);
+    }
+
+    public static void setEnabled(String key, boolean enabled) {
+        setEnabled(null, key, enabled);
+    }
+
+    public static void setEnabled(Context context, String key, boolean enabled) {
+        if (context != null) install(context);
+        SharedPreferences p = preferences();
+        if (p == null) return;
+        try {
+            p.edit().putBoolean(key, enabled).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static String getString(String key, String defaultValue) {
+        String fallback = DEFAULTS.containsKey(key) ? DEFAULTS.get(key) : defaultValue;
+        SharedPreferences p = preferences();
+        if (p == null) return fallback;
+        try {
+            String value = p.getString(key, fallback);
+            return value == null ? fallback : value;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    public static void setString(String key, String value) {
+        setString(null, key, value);
+    }
+
+    public static void setString(Context context, String key, String value) {
+        if (context != null) install(context);
+        SharedPreferences p = preferences();
+        if (p == null) return;
+        try {
+            p.edit().putString(key, value).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void setDefaultSpoofVersion(String targetVersion) {
+        if (targetVersion != null && targetVersion.length() > 0) {
+            DEFAULTS.put(KEY_SPOOF_APP_VERSION_TARGET, targetVersion);
+        }
+    }
+
+    /**
+     * Resolves the player client version at runtime. Returns [current] when the
+     * patch is disabled so the stock player request stays untouched.
+     */
+    public static String resolveSpoofVersion(String current) {
+        if (!isEnabled(KEY_SPOOF_APP_VERSION, true)) return current;
+        String target = getString(KEY_SPOOF_APP_VERSION_TARGET, "20.40.45");
+        if (target == null || target.trim().length() == 0) return current;
+        return target.trim();
+    }
+
+    /**
+     * Forces SABR / media-fetch hot feature flags to false while the playback
+     * fix is enabled, otherwise leaves YouTube's original lookup result intact.
+     */
+    public static boolean suppressPlaybackFlag(boolean original) {
+        return isEnabled(KEY_FIX_VIDEO_PLAYBACK, true) ? false : original;
+    }
+
+    /**
+     * Adds the AppForge Settings entry to YouTube's settings toolbar menu.
+     * Called from the injected SettingsActivity.onCreatePanelMenu hook.
+     */
+    public static void addSettingsMenu(final Activity activity, Menu menu) {
+        if (activity == null || menu == null) return;
+        install(activity);
+        try {
+            MenuItem existing = menu.findItem(0x00AF0001);
+            if (existing != null) return;
+            MenuItem item = menu.add(0, 0x00AF0001, 0, "AppForge");
+            item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+            item.setIcon(android.R.drawable.ic_menu_manage);
+            item.setOnMenuItemClickListener(new MenuItem.OnMenuItemClickListener() {
+                @Override
+                public boolean onMenuItemClick(MenuItem clicked) {
+                    try {
+                        Intent intent = new Intent(activity, AppForgeSettingsActivity.class);
+                        activity.startActivity(intent);
+                        return true;
+                    } catch (Throwable ignored) {
+                        return false;
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Opens the settings page from anywhere (used for diagnostics/testing). */
+    public static void openSettings(Context context) {
+        if (context == null) return;
+        try {
+            Intent intent = new Intent(context, AppForgeSettingsActivity.class);
+            if (!(context instanceof Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(intent);
+        } catch (Throwable ignored) {
+        }
+    }
+}
