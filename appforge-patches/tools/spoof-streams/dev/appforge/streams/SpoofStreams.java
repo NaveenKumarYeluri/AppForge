@@ -85,6 +85,7 @@ public final class SpoofStreams {
             Collections.synchronizedSet(
                     Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>()));
     private static final AtomicInteger REQUEST_LOG_COUNT = new AtomicInteger();
+    private static final AtomicInteger VIDEO_REQUEST_LOG_COUNT = new AtomicInteger();
     private static final Pattern VIDEO_ID_PATTERN =
             Pattern.compile("^[A-Za-z0-9_-]{11}$");
     private static volatile Map<String, String> lastHeaders = Collections.emptyMap();
@@ -95,7 +96,7 @@ public final class SpoofStreams {
 
     /** Identifies the helper build in clone diagnostics. */
     public static String version() {
-        return "1.9.18-patches1";
+        return "1.9.18-patches2";
     }
 
     /**
@@ -202,14 +203,25 @@ public final class SpoofStreams {
                 return GEN_204;
             }
             if (path != null && path.contains("videoplayback") && request != null) {
+                int methodBefore = intFieldValue(request, "d");
                 if (!loggedPlaybackRewrite) {
                     loggedPlaybackRewrite = true;
                     Log.i(TAG, "Rewriting videoplayback requests to GET without POST body");
                     diag("rewriting videoplayback request class="
-                            + request.getClass().getName());
+                            + request.getClass().getName()
+                            + " methodBefore=" + methodBefore);
                 }
                 clearByteArrayFields(request);
                 switchPostToGet(request);
+                if (VIDEO_REQUEST_LOG_COUNT.incrementAndGet() <= 30) {
+                    diag("videoplayback class=" + request.getClass().getSimpleName()
+                            + " method=" + methodBefore + "->" + intFieldValue(request, "d")
+                            + " range=" + uri.getQueryParameter("range")
+                            + " rn=" + uri.getQueryParameter("rn")
+                            + " rbuf=" + uri.getQueryParameter("rbuf")
+                            + " ump=" + uri.getQueryParameter("ump")
+                            + " host=" + uri.getHost());
+                }
             } else {
                 int logIndex = REQUEST_LOG_COUNT.incrementAndGet();
                 if (logIndex <= 60) {
@@ -1104,6 +1116,25 @@ public final class SpoofStreams {
         } finally {
             gzip.close();
         }
+    }
+
+    private static int intFieldValue(Object object, String fieldName) {
+        try {
+            Class<?> current = object.getClass();
+            while (current != null && current != Object.class) {
+                try {
+                    Field field = current.getDeclaredField(fieldName);
+                    if (!Modifier.isStatic(field.getModifiers()) && field.getType() == int.class) {
+                        field.setAccessible(true);
+                        return field.getInt(object);
+                    }
+                } catch (NoSuchFieldException ignored) {
+                }
+                current = current.getSuperclass();
+            }
+        } catch (Throwable ignored) {
+        }
+        return -1;
     }
 
     private static void switchPostToGet(Object object) {

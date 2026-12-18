@@ -247,42 +247,76 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
                     instructions,
                     playerResponseType
                 )
-                if (paramIndex < 0) continue
-                val register = parameterRegister(method, paramIndex)
-                if (register < 0 || register > 255) continue
                 val mutableMethod = mutableMethod(context, classDef, method)
-                mutableMethod.insertInstruction(
-                    0,
-                    BuilderInstruction3rc(
-                        Opcode.INVOKE_STATIC_RANGE,
+                if (paramIndex >= 0) {
+                    val register = parameterRegister(method, paramIndex)
+                    if (register < 0 || register > 255) continue
+                    injectPlayerResponseHook(
+                        mutableMethod,
+                        0,
                         register,
-                        1,
-                        ImmutableMethodReference(
-                            HELPER_CLASS,
-                            "preparePlayerResponse",
-                            listOf("Ljava/lang/Object;"),
-                            "Ljava/lang/Object;"
-                        )
+                        playerResponseType
                     )
-                )
-                mutableMethod.insertInstruction(
-                    1,
-                    BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, register)
-                )
-                mutableMethod.insertInstruction(
-                    2,
-                    BuilderInstruction21c(
-                        Opcode.CHECK_CAST,
+                    hooked++
+                    continue
+                }
+                val checkCastIndex = instructions.indexOfFirst { instruction ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference
+                    instruction.opcode == Opcode.CHECK_CAST &&
+                        reference is TypeReference &&
+                        reference.type == playerResponseType
+                }
+                if (checkCastIndex >= 0) {
+                    val cast = instructions[checkCastIndex] as? OneRegisterInstruction ?: continue
+                    val register = cast.registerA
+                    if (register < 0 || register > 255) continue
+                    injectPlayerResponseHook(
+                        mutableMethod,
+                        checkCastIndex + 1,
                         register,
-                        ImmutableTypeReference(playerResponseType)
+                        playerResponseType
                     )
-                )
-                hooked++
+                    hooked++
+                }
             }
         }
         if (hooked == 0) {
             throw PatchException("Could not locate PlayerResponse conversion methods")
         }
+    }
+
+    private fun injectPlayerResponseHook(
+        mutableMethod: MutableMethod,
+        index: Int,
+        register: Int,
+        playerResponseType: String
+    ) {
+        mutableMethod.insertInstruction(
+            index,
+            BuilderInstruction3rc(
+                Opcode.INVOKE_STATIC_RANGE,
+                register,
+                1,
+                ImmutableMethodReference(
+                    HELPER_CLASS,
+                    "preparePlayerResponse",
+                    listOf("Ljava/lang/Object;"),
+                    "Ljava/lang/Object;"
+                )
+            )
+        )
+        mutableMethod.insertInstruction(
+            index + 1,
+            BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, register)
+        )
+        mutableMethod.insertInstruction(
+            index + 2,
+            BuilderInstruction21c(
+                Opcode.CHECK_CAST,
+                register,
+                ImmutableTypeReference(playerResponseType)
+            )
+        )
     }
 
     private fun selectPlayerResponseParameter(
