@@ -96,7 +96,7 @@ public final class SpoofStreams {
 
     /** Identifies the helper build in clone diagnostics. */
     public static String version() {
-        return "1.9.18-patches4";
+        return "1.9.18-patches5";
     }
 
     /**
@@ -196,6 +196,7 @@ public final class SpoofStreams {
             diag("preparePlaybackRequest null");
             return null;
         }
+        String resultUrl = url;
         try {
             Uri uri = Uri.parse(url);
             String path = uri.getPath();
@@ -221,6 +222,13 @@ public final class SpoofStreams {
                 }
                 clearByteArrayFields(request);
                 switchPostToGet(request);
+                String withoutUmp = removeQueryParameter(url, "ump");
+                if (!withoutUmp.equals(url)) {
+                    resultUrl = withoutUmp;
+                    if (VIDEO_REQUEST_LOG_COUNT.get() == 0) {
+                        diag("removed ump parameter from videoplayback url");
+                    }
+                }
                 if (VIDEO_REQUEST_LOG_COUNT.incrementAndGet() <= 30) {
                     diag("videoplayback class=" + request.getClass().getSimpleName()
                             + " method=" + methodBefore + "->" + intFieldValue(request, "d")
@@ -240,7 +248,38 @@ public final class SpoofStreams {
             Log.w(TAG, "preparePlaybackRequest failed", error);
             diag("preparePlaybackRequest error: " + error);
         }
-        return url;
+        return resultUrl;
+    }
+
+    private static String removeQueryParameter(String url, String name) {
+        try {
+            int queryStart = url.indexOf('?');
+            if (queryStart < 0) return url;
+            int fragmentStart = url.indexOf('#', queryStart);
+            String prefix = url.substring(0, queryStart + 1);
+            String query = fragmentStart >= 0
+                    ? url.substring(queryStart + 1, fragmentStart)
+                    : url.substring(queryStart + 1);
+            String suffix = fragmentStart >= 0 ? url.substring(fragmentStart) : "";
+            if (query.isEmpty()) return url;
+            String[] parts = query.split("&", -1);
+            StringBuilder kept = new StringBuilder();
+            boolean removed = false;
+            for (String part : parts) {
+                int equals = part.indexOf('=');
+                String key = equals >= 0 ? part.substring(0, equals) : part;
+                if (key.equals(name)) {
+                    removed = true;
+                    continue;
+                }
+                if (kept.length() > 0) kept.append('&');
+                kept.append(part);
+            }
+            if (!removed) return url;
+            return prefix + kept + suffix;
+        } catch (Throwable ignored) {
+            return url;
+        }
     }
 
     /**
