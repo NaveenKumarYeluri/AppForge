@@ -3,6 +3,8 @@
 
     <!-- Permission to install patched APKs -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Required on Android 9+ to open the system uninstaller for another app. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- Query the installed clone/YouTube package on Android 11+ so install
          verification can compare versionCode and lastUpdateTime. -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />

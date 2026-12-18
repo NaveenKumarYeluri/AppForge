@@ -35,9 +35,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.appforge.manager.service.PatcherExecutionEngine
 import dev.appforge.manager.util.ApkInstaller
 import dev.appforge.manager.util.ApkSignatures
@@ -72,7 +75,8 @@ fun PatchExecutionScreen(
     }
 
     // An installed build signed with another key cannot be updated in place.
-    // Detect that before the user hits Install so the failure is explainable.
+    // Detect that before the user hits Install so the failure is explainable,
+    // and re-check when they return from the system uninstaller.
     LaunchedEffect(patchState) {
         val completed = patchState as? PatcherExecutionEngine.PatchState.Completed
         if (completed != null) {
@@ -80,6 +84,27 @@ fun PatchExecutionScreen(
                 ApkSignatures.mismatch(context, targetPackage, completed.outputFile) == true
             }
         }
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, patchState) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val completed = patchState as? PatcherExecutionEngine.PatchState.Completed
+                if (completed != null) {
+                    scope.launch {
+                        signatureMismatch = withContext(Dispatchers.IO) {
+                            ApkSignatures.mismatch(
+                                context,
+                                targetPackage,
+                                completed.outputFile
+                            ) == true
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // SAF picker: the user chooses any writable location (Downloads, Drive, …).

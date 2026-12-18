@@ -332,11 +332,46 @@ object ApkInstaller {
 
     /**
      * Opens the system uninstall dialog for [packageName].
+     *
+     * Returns `true` when the uninstall UI was launched. Android 9+ requires the
+     * `REQUEST_DELETE_PACKAGES` permission for this to resolve; if the primary
+     * intent fails we fall back to the legacy uninstall-package action and log
+     * the failure instead of silently doing nothing.
      */
-    fun uninstallApk(context: Context, packageName: String) {
-        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun uninstallApk(context: Context, packageName: String): Boolean {
+        DiagnosticsLog.log(context, "INSTALL", "uninstall requested package=$packageName")
+        val packageUri = Uri.fromParts("package", packageName, null)
+        val intents = listOf(
+            Intent(Intent.ACTION_DELETE, packageUri),
+            Intent(Intent.ACTION_UNINSTALL_PACKAGE, packageUri).putExtra(Intent.EXTRA_RETURN_RESULT, false)
+        )
+        for (intent in intents) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                if (intent.resolveActivity(context.packageManager) == null) {
+                    DiagnosticsLog.log(
+                        context,
+                        "INSTALL",
+                        "uninstall action ${intent.action} unresolved"
+                    )
+                    continue
+                }
+                context.startActivity(intent)
+                DiagnosticsLog.log(context, "INSTALL", "uninstall launched via ${intent.action}")
+                return true
+            } catch (error: Throwable) {
+                DiagnosticsLog.log(
+                    context,
+                    "INSTALL",
+                    "uninstall action ${intent.action} failed: ${error.message}"
+                )
+            }
         }
-        context.startActivity(intent)
+        Toast.makeText(
+            context,
+            "Could not open the system uninstaller for $packageName",
+            Toast.LENGTH_LONG
+        ).show()
+        return false
     }
 }
