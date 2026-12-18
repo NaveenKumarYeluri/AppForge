@@ -96,7 +96,7 @@ public final class SpoofStreams {
 
     /** Identifies the helper build in clone diagnostics. */
     public static String version() {
-        return "1.9.18-patches2";
+        return "1.9.18-patches3";
     }
 
     /**
@@ -369,6 +369,10 @@ public final class SpoofStreams {
                 diag("preparePlayerResponse: streaming field number not found");
                 return response;
             }
+            byte[] sanitizedStreaming = stripServerAbrUrl(spoofStreaming, streamingBytes);
+            if (sanitizedStreaming != null) {
+                streamingBytes = sanitizedStreaming;
+            }
             byte[] merged = replaceWireField(originalBytes, fieldNumber, streamingBytes);
             if (merged == null) return response;
             Object transformed = parseResponse(response.getClass(), merged);
@@ -422,6 +426,80 @@ public final class SpoofStreams {
             }
         }
         return null;
+    }
+
+    private static byte[] stripServerAbrUrl(Object streamingData, byte[] streamingBytes) {
+        try {
+            Class<?> current = streamingData.getClass();
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (field.getType() != String.class) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(streamingData);
+                    if (!(value instanceof String)) continue;
+                    String text = (String) value;
+                    if (text.isEmpty()) continue;
+                    boolean isAbr = text.contains("initplayback")
+                            || (field.getName().equals("l") && text.startsWith("http"));
+                    if (!isAbr) continue;
+                    byte[] payload = text.getBytes(StandardCharsets.UTF_8);
+                    int fieldNumber = findWireFieldNumber(streamingBytes, payload);
+                    if (fieldNumber <= 0) continue;
+                    byte[] stripped = removeWireField(streamingBytes, fieldNumber);
+                    if (stripped != null) {
+                        diag("preparePlayerResponse stripped serverAbr field="
+                                + fieldNumber + " urlLen=" + text.length());
+                        return stripped;
+                    }
+                }
+                current = current.getSuperclass();
+            }
+        } catch (Throwable error) {
+            diag("stripServerAbrUrl error: " + error);
+        }
+        return null;
+    }
+
+    private static byte[] removeWireField(byte[] data, int targetField) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            int position = 0;
+            int[] cursor = new int[1];
+            while (position < data.length) {
+                int fieldStart = position;
+                cursor[0] = position;
+                long tag = readVarint(data, cursor);
+                int tagEnd = cursor[0];
+                int fieldNumber = (int) (tag >>> 3);
+                int wireType = (int) (tag & 7);
+                int valueEnd;
+                if (wireType == 0) {
+                    cursor[0] = tagEnd;
+                    readVarint(data, cursor);
+                    valueEnd = cursor[0];
+                } else if (wireType == 1) {
+                    valueEnd = tagEnd + 8;
+                } else if (wireType == 2) {
+                    cursor[0] = tagEnd;
+                    int length = (int) readVarint(data, cursor);
+                    valueEnd = cursor[0] + length;
+                } else if (wireType == 5) {
+                    valueEnd = tagEnd + 4;
+                } else {
+                    return null;
+                }
+                if (valueEnd < fieldStart || valueEnd > data.length) return null;
+                if (fieldNumber != targetField) {
+                    out.write(data, fieldStart, valueEnd - fieldStart);
+                }
+                position = valueEnd;
+            }
+            return out.toByteArray();
+        } catch (Throwable error) {
+            diag("removeWireField error: " + error);
+            return null;
+        }
     }
 
     private static int findWireFieldNumber(byte[] data, byte[] payload) {
