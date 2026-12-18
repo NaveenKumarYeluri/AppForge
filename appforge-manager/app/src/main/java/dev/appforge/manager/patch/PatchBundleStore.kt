@@ -77,12 +77,12 @@ object PatchBundleStore {
         // Manager versions were left writable, so fix the mode before loading.
         bundle.setReadOnly()
 
-        val optimizedDir = File(context.codeCacheDir, "patch-bundle-dex").apply { mkdirs() }
+        val safeVersion = manifest.bundleVersion.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val optimizedDir = File(context.codeCacheDir, "patch-bundle-dex-$safeVersion").apply { mkdirs() }
         val loader = runCatching {
-            DexClassLoader(
+            BundleDexClassLoader(
                 bundle.absolutePath,
                 optimizedDir.absolutePath,
-                null,
                 context.classLoader
             )
         }.onFailure { error ->
@@ -207,6 +207,40 @@ object PatchBundleStore {
 
     private fun bundleDir(context: Context): File =
         File(context.filesDir, DIR_NAME).apply { mkdirs() }
+
+    /**
+     * Loads bundle classes before the Manager's built-in copies.
+     *
+     * `DexClassLoader` delegates to its parent first, which would return the
+     * old built-in class whenever a patch class has the same name as one
+     * compiled into the Manager APK. Trying the bundle first lets signed patch
+     * updates actually replace built-in patch implementations.
+     */
+    private class BundleDexClassLoader(
+        dexPath: String,
+        optimizedDirectory: String,
+        parent: ClassLoader
+    ) : DexClassLoader(dexPath, optimizedDirectory, null, parent) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            synchronized(this) {
+                val loaded = findLoadedClass(name)
+                if (loaded != null) {
+                    if (resolve) resolveClass(loaded)
+                    return loaded
+                }
+                val bundleClass = try {
+                    findClass(name)
+                } catch (_: ClassNotFoundException) {
+                    null
+                }
+                if (bundleClass != null) {
+                    if (resolve) resolveClass(bundleClass)
+                    return bundleClass
+                }
+                return super.loadClass(name, resolve)
+            }
+        }
+    }
 
     private fun bundleFile(context: Context): File = File(bundleDir(context), BUNDLE_NAME)
 
