@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,6 +34,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLParameters;
@@ -73,6 +76,12 @@ public final class SpoofStreams {
             "StreamingDataOuterClass$StreamingData";
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
     private static final Map<String, Future<byte[]>> CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, Map<String, String>> HEADER_CACHE =
+            new ConcurrentHashMap<>();
+    private static final AtomicInteger REQUEST_LOG_COUNT = new AtomicInteger();
+    private static final Pattern VIDEO_ID_PATTERN =
+            Pattern.compile("^[A-Za-z0-9_-]{11}$");
+    private static volatile Map<String, String> lastHeaders = Collections.emptyMap();
     private static volatile String latestVideoId;
     private static volatile boolean loggedPlaybackRewrite;
 
@@ -84,12 +93,20 @@ public final class SpoofStreams {
      * requests. Returns the (possibly rewritten) URL.
      */
     public static String prepareRequest(String url, Map headers, byte[] body) {
-        if (url == null) return null;
+        if (url == null) {
+            diag("prepareRequest null");
+            return null;
+        }
         try {
             Uri uri = Uri.parse(url);
             String path = uri.getPath();
+            int logIndex = REQUEST_LOG_COUNT.incrementAndGet();
+            if (logIndex <= 40) {
+                diag("prepareRequest path=" + path + " urlLen=" + url.length());
+            }
             if (isBlockedPath(path)) {
                 Log.i(TAG, "Blocking request path " + path);
+                diag("blocked request path=" + path);
                 return GEN_204;
             }
             if (path == null || !path.contains("player")) return url;
@@ -101,12 +118,21 @@ public final class SpoofStreams {
             String videoId = uri.getQueryParameter("id");
             if (isEmpty(videoId)) videoId = uri.getQueryParameter("videoId");
             if (isEmpty(videoId)) videoId = extractVideoIdFromBody(body);
+            Map<String, String> fetchHeaders = extractHeaders(headers);
+            if (fetchHeaders.isEmpty()) fetchHeaders = lastHeaders;
+            if (!fetchHeaders.isEmpty()) {
+                lastHeaders = fetchHeaders;
+            }
             if (isEmpty(videoId)) {
                 Log.w(TAG, "No video id for player request url=" + url
                         + " bodyLength=" + (body == null ? -1 : body.length));
+                diag("player request without video id path=" + path
+                        + " headers=" + fetchHeaders.keySet()
+                        + " body=" + (body == null ? -1 : body.length)
+                        + " bodyPrefix=" + previewBody(body));
                 return url;
             }
-            Map<String, String> fetchHeaders = extractHeaders(headers);
+            HEADER_CACHE.put(videoId, fetchHeaders);
             diag("player request id=" + videoId + " headers=" + fetchHeaders.keySet()
                     + " body=" + (body == null ? -1 : body.length));
             fetchRequest(videoId, fetchHeaders);
@@ -118,29 +144,60 @@ public final class SpoofStreams {
         }
     }
 
+    private static String previewBody(byte[] body) {
+        if (body == null || body.length == 0) return "";
+        try {
+            int length = Math.min(body.length, 60);
+            StringBuilder out = new StringBuilder();
+            for (int index = 0; index < length; index++) {
+                int value = body[index] & 0xff;
+                if (value >= 32 && value < 127) {
+                    out.append((char) value);
+                } else {
+                    out.append('.');
+                }
+            }
+            return out.toString();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
     /**
      * Called before a playback URL request is built. Blocks get_watch/att/get/
      * initplayback and removes POST bodies for videoplayback requests.
      */
     public static String preparePlaybackRequest(String url, Object request) {
-        if (url == null) return null;
+        if (url == null) {
+            diag("preparePlaybackRequest null");
+            return null;
+        }
         try {
             Uri uri = Uri.parse(url);
             String path = uri.getPath();
             if (isBlockedPath(path)) {
                 Log.i(TAG, "Blocking playback request path " + path);
+                diag("blocked playback path=" + path);
                 return GEN_204;
             }
             if (path != null && path.contains("videoplayback") && request != null) {
                 if (!loggedPlaybackRewrite) {
                     loggedPlaybackRewrite = true;
                     Log.i(TAG, "Rewriting videoplayback requests to GET without POST body");
+                    diag("rewriting videoplayback request class="
+                            + request.getClass().getName());
                 }
                 clearByteArrayFields(request);
                 switchPostToGet(request);
+            } else {
+                int logIndex = REQUEST_LOG_COUNT.incrementAndGet();
+                if (logIndex <= 40) {
+                    diag("preparePlaybackRequest path=" + path);
+                }
             }
         } catch (Throwable error) {
             Log.w(TAG, "preparePlaybackRequest failed", error);
+            diag("preparePlaybackRequest error: " + error);
         }
         return url;
     }
@@ -161,6 +218,14 @@ public final class SpoofStreams {
                 return;
             }
             Future<byte[]> future = CACHE.get(videoId);
+            if (future == null) {
+                Map<String, String> headers = HEADER_CACHE.get(videoId);
+                if (headers == null) headers = lastHeaders;
+                diag("override: fetch not prefetched id=" + videoId
+                        + " headers=" + headers.keySet() + "; fetching now");
+                fetchRequest(videoId, headers);
+                future = CACHE.get(videoId);
+            }
             diag("override wait id=" + videoId + " queued=" + (future != null));
             if (future == null) {
                 Log.w(TAG, "No spoofed stream fetch queued for " + videoId);
@@ -265,13 +330,19 @@ public final class SpoofStreams {
 
     private static void fetchRequest(String videoId, Map<String, String> headers) {
         latestVideoId = videoId;
+        Map<String, String> safeHeaders = headers == null
+                ? Collections.<String, String>emptyMap() : headers;
+        if (!safeHeaders.isEmpty()) {
+            HEADER_CACHE.put(videoId, safeHeaders);
+            lastHeaders = safeHeaders;
+        }
         Log.i(TAG, "Queued spoofed stream fetch for " + videoId
-                + " headers=" + headers.keySet());
+                + " headers=" + safeHeaders.keySet());
         diag("fetch queued id=" + videoId);
         CACHE.put(videoId, EXECUTOR.submit(new java.util.concurrent.Callable<byte[]>() {
             @Override
             public byte[] call() {
-                return fetch(videoId, headers);
+                return fetch(videoId, safeHeaders);
             }
         }));
     }
@@ -803,6 +874,24 @@ public final class SpoofStreams {
         try {
             Class<?> current = object.getClass();
             while (current != null && current != Object.class) {
+                try {
+                    Field methodField = current.getDeclaredField("d");
+                    if (!Modifier.isStatic(methodField.getModifiers())
+                            && methodField.getType() == int.class) {
+                        methodField.setAccessible(true);
+                        if (methodField.getInt(object) == 2) {
+                            methodField.setInt(object, 1);
+                            return;
+                        }
+                    }
+                } catch (NoSuchFieldException ignored) {
+                }
+                current = current.getSuperclass();
+            }
+            // Fallback for obfuscated request classes where the method code
+            // field is not named "d".
+            current = object.getClass();
+            while (current != null && current != Object.class) {
                 for (Field field : current.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers())) continue;
                     if (field.getType() != int.class) continue;
@@ -862,7 +951,11 @@ public final class SpoofStreams {
                     method.setAccessible(true);
                     result = method.invoke(null, proto, bytes);
                 }
-                if (result != null && responseClass.isInstance(result)) return result;
+                if (result != null && responseClass.isInstance(result)) {
+                    diag("parsed response via " + method.getDeclaringClass().getName()
+                            + "." + method.getName() + " params=" + params.length);
+                    return result;
+                }
             }
         }
         return null;
@@ -909,17 +1002,29 @@ public final class SpoofStreams {
     }
 
     private static String findVideoId(Object object) {
-        return findVideoId(object, 0, Collections.newSetFromMap(new IdentityHashMap<>()));
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>());
+        LinkedHashSet<String> candidates = new LinkedHashSet<>();
+        collectVideoIds(object, 0, seen, candidates);
+        String fallback = null;
+        for (String candidate : candidates) {
+            if (CACHE.containsKey(candidate)) return candidate;
+            if (latestVideoId != null && latestVideoId.equals(candidate)) {
+                fallback = candidate;
+            }
+        }
+        if (fallback != null) return fallback;
+        return candidates.size() == 1 ? candidates.iterator().next() : null;
     }
 
-    private static String findVideoId(Object object, int depth, Set<Object> seen) {
-        if (object == null || depth > 2 || !seen.add(object)) return null;
+    private static void collectVideoIds(Object object, int depth, Set<Object> seen,
+                                        Set<String> candidates) {
+        if (object == null || depth > 2 || !seen.add(object)) return;
         Class<?> cls = object.getClass();
-        if (cls.isPrimitive() || cls.isArray()) return null;
+        if (cls.isPrimitive() || cls.isArray()) return;
         String className = cls.getName();
         if (className.startsWith("java.") || className.startsWith("android.")
                 || className.startsWith("androidx.")) {
-            return null;
+            return;
         }
         Class<?> current = cls;
         while (current != null && current != Object.class) {
@@ -929,17 +1034,18 @@ public final class SpoofStreams {
                     field.setAccessible(true);
                     Object value = field.get(object);
                     if (value instanceof String) {
-                        if (CACHE.containsKey(value)) return (String) value;
+                        String text = (String) value;
+                        if (CACHE.containsKey(text) || VIDEO_ID_PATTERN.matcher(text).matches()) {
+                            candidates.add(text);
+                        }
                     } else if (value != null && depth < 2 && shouldDescend(value)) {
-                        String found = findVideoId(value, depth + 1, seen);
-                        if (found != null) return found;
+                        collectVideoIds(value, depth + 1, seen, candidates);
                     }
                 } catch (Throwable ignored) {
                 }
             }
             current = current.getSuperclass();
         }
-        return null;
     }
 
     private static boolean shouldDescend(Object value) {

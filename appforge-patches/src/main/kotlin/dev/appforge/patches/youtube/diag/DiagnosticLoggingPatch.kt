@@ -76,6 +76,20 @@ class DiagnosticLoggingPatch : BytecodePatch() {
                 )
             )
         )
+        onCreate.insertInstruction(
+            1,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                0,
+                0, 0, 0, 0, 0,
+                ImmutableMethodReference(
+                    "Ldev/appforge/diag/CloneDiag;",
+                    "logPlaybackHelperStatus",
+                    emptyList(),
+                    "V"
+                )
+            )
+        )
 
         // MainActivity overrides finish(); log a stack trace before it closes so
         // the clone log shows which YouTube check decided to exit.

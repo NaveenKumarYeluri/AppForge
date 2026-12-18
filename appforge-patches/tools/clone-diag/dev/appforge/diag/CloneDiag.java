@@ -70,6 +70,7 @@ public final class CloneDiag {
                 .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
         header.append("device: ").append(Build.MANUFACTURER).append(" ")
                 .append(Build.MODEL).append("\n");
+        header.append("logger: diag-4\n");
         openLogFile(app, logName, header.toString());
 
         // Capture previous process death reasons (API 30+). This records
@@ -406,6 +407,16 @@ public final class CloneDiag {
     /** Appends a timestamped event from another injected helper (e.g. playback). */
     public static void logEvent(String tag, String message) {
         event(tag, message);
+    }
+
+    /** Records whether the playback helper class was actually injected. */
+    public static void logPlaybackHelperStatus() {
+        try {
+            Class<?> helper = Class.forName("dev.appforge.streams.SpoofStreams");
+            event("diag", "playback helper present class=" + helper.getName());
+        } catch (Throwable error) {
+            event("diag", "playback helper missing: " + error);
+        }
     }
 
     private static void event(String tag, String message) {
