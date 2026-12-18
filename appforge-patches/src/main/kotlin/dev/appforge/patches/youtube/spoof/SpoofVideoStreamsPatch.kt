@@ -20,7 +20,9 @@ import com.android.tools.smali.dexlib2.iface.instruction.WideLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference
 import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.bytecode.MutableClassDef
 import dev.appforge.patcher.bytecode.MutableMethod
@@ -60,7 +62,10 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
         injectHelper(context)
         hookRequestBuilder(context)
         hookPlaybackRequestBuilder(context)
-        hookStreamingDataConstructor(context)
+        val streamingDataTarget = findStreamingDataConstructor(context)
+            ?: throw PatchException("Could not locate the streaming-data constructor")
+        hookStreamingDataConstructor(context, streamingDataTarget)
+        hookPlayerResponseConversion(context, streamingDataTarget)
         hookSabrDecision(context)
         patchFeatureFlags(context)
     }
@@ -172,9 +177,7 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
     }
 
     /** Hooks the constructor that wraps a parsed PlayerResponse's streamingData. */
-    private fun hookStreamingDataConstructor(context: BytecodeContext) {
-        val target = findStreamingDataConstructor(context)
-            ?: throw PatchException("Could not locate the streaming-data constructor")
+    private fun hookStreamingDataConstructor(context: BytecodeContext, target: Target) {
         val instructions = target.method.implementation?.instructions?.toList()
             ?: throw PatchException("Streaming-data constructor has no body")
         val matchEnd = findOpcodeSequenceEnd(instructions, STREAMING_CONSTRUCTOR_PATTERN)
@@ -202,6 +205,122 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
                 )
             )
         )
+    }
+
+    /**
+     * Hooks the PlayerResponse conversion entry points that build (or skip
+     * building) the streaming model. Injecting streamingData into the
+     * PlayerResponse before those methods run also covers responses whose
+     * streamingData is missing/empty, which otherwise never reach the
+     * streaming-data constructor.
+     */
+    private fun hookPlayerResponseConversion(context: BytecodeContext, constructorTarget: Target) {
+        val playerResponseType = constructorTarget.method.parameterTypes.singleOrNull()
+            ?.toString()
+            ?: throw PatchException("Unexpected streaming-data constructor signature")
+        var hooked = 0
+        for (classDef in context.classes.toList()) {
+            for (method in classDef.methods.toList()) {
+                if (classDef.type == constructorTarget.classDef.type &&
+                    method.name == "<init>" &&
+                    method.parameterTypes == listOf(playerResponseType)
+                ) {
+                    continue
+                }
+                val instructions = method.implementation?.instructions?.toList() ?: continue
+                val callsStreamingConstructor = instructions.any { instruction ->
+                    if (instruction.opcode != Opcode.INVOKE_DIRECT &&
+                        instruction.opcode != Opcode.INVOKE_DIRECT_RANGE
+                    ) {
+                        return@any false
+                    }
+                    val reference = (instruction as? ReferenceInstruction)?.reference
+                        as? MethodReference ?: return@any false
+                    reference.definingClass == constructorTarget.classDef.type &&
+                        reference.name == "<init>" &&
+                        reference.parameterTypes == listOf(playerResponseType) &&
+                        reference.returnType == "V"
+                }
+                if (!callsStreamingConstructor) continue
+                val paramIndex = selectPlayerResponseParameter(
+                    method,
+                    instructions,
+                    playerResponseType
+                )
+                if (paramIndex < 0) continue
+                val register = parameterRegister(method, paramIndex)
+                if (register < 0 || register > 255) continue
+                val mutableMethod = mutableMethod(context, classDef, method)
+                mutableMethod.insertInstruction(
+                    0,
+                    BuilderInstruction3rc(
+                        Opcode.INVOKE_STATIC_RANGE,
+                        register,
+                        1,
+                        ImmutableMethodReference(
+                            HELPER_CLASS,
+                            "preparePlayerResponse",
+                            listOf("Ljava/lang/Object;"),
+                            "Ljava/lang/Object;"
+                        )
+                    )
+                )
+                mutableMethod.insertInstruction(
+                    1,
+                    BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, register)
+                )
+                mutableMethod.insertInstruction(
+                    2,
+                    BuilderInstruction21c(
+                        Opcode.CHECK_CAST,
+                        register,
+                        ImmutableTypeReference(playerResponseType)
+                    )
+                )
+                hooked++
+            }
+        }
+        if (hooked == 0) {
+            throw PatchException("Could not locate PlayerResponse conversion methods")
+        }
+    }
+
+    private fun selectPlayerResponseParameter(
+        method: Method,
+        instructions: List<Instruction>,
+        playerResponseType: String
+    ): Int {
+        val params = method.parameterTypes
+        val direct = params.indexOf(playerResponseType)
+        if (direct >= 0) return direct
+        if (params.size == 1 &&
+            (params[0] == "Ljava/lang/Object;" ||
+                params[0] == "Lcom/google/protobuf/MessageLite;")
+        ) {
+            val castsToResponse = instructions.any { instruction ->
+                val reference = (instruction as? ReferenceInstruction)?.reference
+                instruction.opcode == Opcode.CHECK_CAST &&
+                    reference is TypeReference &&
+                    reference.type == playerResponseType
+            }
+            if (castsToResponse) return 0
+        }
+        return -1
+    }
+
+    private fun parameterRegister(method: Method, paramIndex: Int): Int {
+        val implementation = method.implementation ?: return -1
+        var totalWords = 0
+        for (parameter in method.parameterTypes) {
+            totalWords += if (parameter == "J" || parameter == "D") 2 else 1
+        }
+        val firstParam = implementation.registerCount - totalWords
+        var wordOffset = 0
+        for (index in 0 until paramIndex) {
+            val parameter = method.parameterTypes[index]
+            wordOffset += if (parameter == "J" || parameter == "D") 2 else 1
+        }
+        return firstParam + wordOffset
     }
 
     /** Forces YouTube's media-fetch decision method to return the SABR-disabled reason. */

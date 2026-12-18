@@ -78,6 +78,12 @@ public final class SpoofStreams {
     private static final Map<String, Future<byte[]>> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Map<String, String>> HEADER_CACHE =
             new ConcurrentHashMap<>();
+    private static final Set<Object> SPOOFED_PLAYER_RESPONSES =
+            Collections.synchronizedSet(
+                    Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>()));
+    private static final Set<Object> SPOOFED_STREAMING =
+            Collections.synchronizedSet(
+                    Collections.newSetFromMap(new IdentityHashMap<Object, Boolean>()));
     private static final AtomicInteger REQUEST_LOG_COUNT = new AtomicInteger();
     private static final Pattern VIDEO_ID_PATTERN =
             Pattern.compile("^[A-Za-z0-9_-]{11}$");
@@ -210,6 +216,16 @@ public final class SpoofStreams {
     public static void overrideStreamingData(Object holder, Object playerResponse) {
         if (holder == null || playerResponse == null) return;
         try {
+            Field holderStreaming = findStreamingDataField(holder.getClass());
+            if (holderStreaming != null) {
+                holderStreaming.setAccessible(true);
+                Object existing = holderStreaming.get(holder);
+                if (existing != null && SPOOFED_STREAMING.contains(existing)) {
+                    diag("override skipped: already injected id="
+                            + findVideoId(playerResponse));
+                    return;
+                }
+            }
             String videoId = findVideoId(playerResponse);
             if (videoId == null) videoId = latestVideoId;
             if (videoId == null) {
@@ -217,15 +233,7 @@ public final class SpoofStreams {
                 diag("override: no video id in response or cache");
                 return;
             }
-            Future<byte[]> future = CACHE.get(videoId);
-            if (future == null) {
-                Map<String, String> headers = HEADER_CACHE.get(videoId);
-                if (headers == null) headers = lastHeaders;
-                diag("override: fetch not prefetched id=" + videoId
-                        + " headers=" + headers.keySet() + "; fetching now");
-                fetchRequest(videoId, headers);
-                future = CACHE.get(videoId);
-            }
+            Future<byte[]> future = ensureFetch(videoId);
             diag("override wait id=" + videoId + " queued=" + (future != null));
             if (future == null) {
                 Log.w(TAG, "No spoofed stream fetch queued for " + videoId);
@@ -247,7 +255,7 @@ public final class SpoofStreams {
                 return;
             }
             Field replacementStreaming = findStreamingDataField(replacement.getClass());
-            Field holderStreaming = findStreamingDataField(holder.getClass());
+            if (holderStreaming == null) holderStreaming = findStreamingDataField(holder.getClass());
             if (replacementStreaming == null || holderStreaming == null) {
                 Log.w(TAG, "StreamingData field not found on "
                         + replacement.getClass().getName() + " / " + holder.getClass().getName());
@@ -264,6 +272,7 @@ public final class SpoofStreams {
                 diag("override: response had no streamingData id=" + videoId);
                 return;
             }
+            SPOOFED_STREAMING.add(streamingData);
             holderStreaming.set(holder, streamingData);
             Log.i(TAG, "Applied spoofed streams for " + videoId
                     + " (" + bytes.length + " bytes)");
@@ -272,6 +281,218 @@ public final class SpoofStreams {
             Log.w(TAG, "overrideStreamingData failed", error);
             diag("override error: " + error);
         }
+    }
+
+    /**
+     * Called at the entry of YouTube's PlayerResponse-to-streaming model
+     * conversion. Injects the spoofed streamingData into the PlayerResponse
+     * even when the stock response has no streamingData, so the conversion
+     * still creates a playable model.
+     */
+    public static Object preparePlayerResponse(Object response) {
+        if (response == null) return null;
+        try {
+            Field streamingField = findStreamingDataField(response.getClass());
+            if (streamingField == null) return response;
+            if (SPOOFED_PLAYER_RESPONSES.contains(response)) return response;
+            streamingField.setAccessible(true);
+            Object currentStreaming = streamingField.get(response);
+            if (currentStreaming != null && SPOOFED_STREAMING.contains(currentStreaming)) {
+                SPOOFED_PLAYER_RESPONSES.add(response);
+                return response;
+            }
+            byte[] originalBytes = toByteArray(response);
+            if (originalBytes == null || originalBytes.length == 0) {
+                diag("preparePlayerResponse: empty bytes class="
+                        + response.getClass().getName());
+                return response;
+            }
+            String videoId = findVideoId(response);
+            if (videoId == null) videoId = latestVideoId;
+            if (isEmpty(videoId)) {
+                diag("preparePlayerResponse: no video id class="
+                        + response.getClass().getName() + " bytes=" + originalBytes.length);
+                return response;
+            }
+            Future<byte[]> future = ensureFetch(videoId);
+            if (future == null) return response;
+            byte[] spoofBytes = future.get(MAX_WAIT_MS, TimeUnit.MILLISECONDS);
+            if (spoofBytes == null || spoofBytes.length == 0) {
+                diag("preparePlayerResponse: no streams id=" + videoId);
+                return response;
+            }
+            Object spoofResponse = parseResponse(response.getClass(), spoofBytes);
+            if (spoofResponse == null) {
+                diag("preparePlayerResponse: parse failed class="
+                        + response.getClass().getName());
+                return response;
+            }
+            Field spoofStreamingField = findStreamingDataField(spoofResponse.getClass());
+            if (spoofStreamingField == null) return response;
+            spoofStreamingField.setAccessible(true);
+            Object spoofStreaming = spoofStreamingField.get(spoofResponse);
+            if (spoofStreaming == null) {
+                diag("preparePlayerResponse: spoof response had no streamingData");
+                return response;
+            }
+            byte[] streamingBytes = toByteArray(spoofStreaming);
+            if (streamingBytes == null || streamingBytes.length == 0) return response;
+            int fieldNumber = findWireFieldNumber(spoofBytes, streamingBytes);
+            if (fieldNumber <= 0) {
+                diag("preparePlayerResponse: streaming field number not found");
+                return response;
+            }
+            byte[] merged = replaceWireField(originalBytes, fieldNumber, streamingBytes);
+            if (merged == null) return response;
+            Object transformed = parseResponse(response.getClass(), merged);
+            if (transformed == null) {
+                diag("preparePlayerResponse: merged parse failed bytes=" + merged.length);
+                return response;
+            }
+            SPOOFED_PLAYER_RESPONSES.add(transformed);
+            Field transformedStreamingField = findStreamingDataField(transformed.getClass());
+            if (transformedStreamingField != null) {
+                transformedStreamingField.setAccessible(true);
+                Object transformedStreaming = transformedStreamingField.get(transformed);
+                if (transformedStreaming != null) SPOOFED_STREAMING.add(transformedStreaming);
+            }
+            diag("preparePlayerResponse injected id=" + videoId
+                    + " field=" + fieldNumber
+                    + " streamingBytes=" + streamingBytes.length
+                    + " originalBytes=" + originalBytes.length
+                    + " mergedBytes=" + merged.length
+                    + " hadStreaming=" + (currentStreaming != null));
+            return transformed;
+        } catch (Throwable error) {
+            Log.w(TAG, "preparePlayerResponse failed", error);
+            diag("preparePlayerResponse error: " + error);
+            return response;
+        }
+    }
+
+    private static Future<byte[]> ensureFetch(String videoId) {
+        Future<byte[]> future = CACHE.get(videoId);
+        if (future != null) return future;
+        Map<String, String> headers = HEADER_CACHE.get(videoId);
+        if (headers == null) headers = lastHeaders;
+        diag("fetch not prefetched id=" + videoId
+                + " headers=" + headers.keySet() + "; fetching now");
+        fetchRequest(videoId, headers);
+        return CACHE.get(videoId);
+    }
+
+    private static byte[] toByteArray(Object object) throws Exception {
+        if (object == null) return null;
+        for (Class<?> current = object.getClass();
+             current != null && current != Object.class;
+             current = current.getSuperclass()) {
+            try {
+                Method method = current.getDeclaredMethod("toByteArray");
+                method.setAccessible(true);
+                Object result = method.invoke(object);
+                return result instanceof byte[] ? (byte[]) result : null;
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static int findWireFieldNumber(byte[] data, byte[] payload) {
+        int fallback = -1;
+        int position = 0;
+        int[] cursor = new int[1];
+        try {
+            while (position < data.length) {
+                cursor[0] = position;
+                long tag = readVarint(data, cursor);
+                position = cursor[0];
+                int fieldNumber = (int) (tag >>> 3);
+                int wireType = (int) (tag & 7);
+                if (wireType == 0) {
+                    cursor[0] = position;
+                    readVarint(data, cursor);
+                    position = cursor[0];
+                } else if (wireType == 1) {
+                    position += 8;
+                } else if (wireType == 2) {
+                    cursor[0] = position;
+                    int length = (int) readVarint(data, cursor);
+                    position = cursor[0];
+                    if (length < 0 || position + length > data.length) return fallback;
+                    if (fallback < 0) fallback = fieldNumber;
+                    if (payload != null && length == payload.length) {
+                        boolean same = true;
+                        for (int index = 0; index < length; index++) {
+                            if (data[position + index] != payload[index]) {
+                                same = false;
+                                break;
+                            }
+                        }
+                        if (same) return fieldNumber;
+                    }
+                    position += length;
+                } else if (wireType == 5) {
+                    position += 4;
+                } else {
+                    return fallback;
+                }
+                if (position > data.length) return fallback;
+            }
+        } catch (Throwable ignored) {
+        }
+        return fallback;
+    }
+
+    private static byte[] replaceWireField(byte[] data, int targetField, byte[] payload) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            int position = 0;
+            int[] cursor = new int[1];
+            while (position < data.length) {
+                int fieldStart = position;
+                cursor[0] = position;
+                long tag = readVarint(data, cursor);
+                int tagEnd = cursor[0];
+                int fieldNumber = (int) (tag >>> 3);
+                int wireType = (int) (tag & 7);
+                int valueEnd;
+                if (wireType == 0) {
+                    cursor[0] = tagEnd;
+                    readVarint(data, cursor);
+                    valueEnd = cursor[0];
+                } else if (wireType == 1) {
+                    valueEnd = tagEnd + 8;
+                } else if (wireType == 2) {
+                    cursor[0] = tagEnd;
+                    int length = (int) readVarint(data, cursor);
+                    valueEnd = cursor[0] + length;
+                } else if (wireType == 5) {
+                    valueEnd = tagEnd + 4;
+                } else {
+                    return null;
+                }
+                if (valueEnd < fieldStart || valueEnd > data.length) return null;
+                if (fieldNumber != targetField) {
+                    out.write(data, fieldStart, valueEnd - fieldStart);
+                }
+                position = valueEnd;
+            }
+            writeVarint(out, ((long) targetField << 3) | 2L);
+            writeVarint(out, payload.length);
+            out.write(payload);
+            return out.toByteArray();
+        } catch (Throwable error) {
+            diag("replaceWireField error: " + error);
+            return null;
+        }
+    }
+
+    private static void writeVarint(ByteArrayOutputStream out, long value) {
+        while ((value & ~0x7FL) != 0) {
+            out.write((int) ((value & 0x7F) | 0x80));
+            value >>>= 7;
+        }
+        out.write((int) value);
     }
 
     private static void diag(String message) {
