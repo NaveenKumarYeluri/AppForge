@@ -96,7 +96,7 @@ public final class SpoofStreams {
 
     /** Identifies the helper build in clone diagnostics. */
     public static String version() {
-        return "1.9.18-patches3";
+        return "1.9.18-patches4";
     }
 
     /**
@@ -186,8 +186,10 @@ public final class SpoofStreams {
     }
 
     /**
-     * Called before a playback URL request is built. Blocks get_watch/att/get/
-     * initplayback and removes POST bodies for videoplayback requests.
+     * Called before a playback URL request is built. Blocks get_watch/att/get
+     * and removes POST bodies for videoplayback requests. googlevideo
+     * /initplayback is allowed because on newer YouTube builds it is part of
+     * the direct media fetch handshake.
      */
     public static String preparePlaybackRequest(String url, Object request) {
         if (url == null) {
@@ -197,10 +199,16 @@ public final class SpoofStreams {
         try {
             Uri uri = Uri.parse(url);
             String path = uri.getPath();
-            if (isBlockedPath(path)) {
+            if (path != null && (path.contains("get_watch") || path.contains("att/get"))) {
                 Log.i(TAG, "Blocking playback request path " + path);
-                diag("blocked playback path=" + path);
+                diag("blocked playback path=" + path + " host=" + uri.getHost());
                 return GEN_204;
+            }
+            if (path != null && path.contains("initplayback")) {
+                int logIndex = REQUEST_LOG_COUNT.incrementAndGet();
+                if (logIndex <= 60) {
+                    diag("allowing playback initplayback host=" + uri.getHost());
+                }
             }
             if (path != null && path.contains("videoplayback") && request != null) {
                 int methodBefore = intFieldValue(request, "d");
@@ -430,6 +438,8 @@ public final class SpoofStreams {
 
     private static byte[] stripServerAbrUrl(Object streamingData, byte[] streamingBytes) {
         try {
+            LinkedHashSet<Integer> fieldNumbers = new LinkedHashSet<>();
+            StringBuilder names = new StringBuilder();
             Class<?> current = streamingData.getClass();
             while (current != null && current != Object.class) {
                 for (Field field : current.getDeclaredFields()) {
@@ -446,15 +456,22 @@ public final class SpoofStreams {
                     byte[] payload = text.getBytes(StandardCharsets.UTF_8);
                     int fieldNumber = findWireFieldNumber(streamingBytes, payload);
                     if (fieldNumber <= 0) continue;
-                    byte[] stripped = removeWireField(streamingBytes, fieldNumber);
-                    if (stripped != null) {
-                        diag("preparePlayerResponse stripped serverAbr field="
-                                + fieldNumber + " urlLen=" + text.length());
-                        return stripped;
-                    }
+                    fieldNumbers.add(fieldNumber);
+                    if (names.length() > 0) names.append(',');
+                    names.append(field.getName()).append(':').append(text.length());
                 }
                 current = current.getSuperclass();
             }
+            if (fieldNumbers.isEmpty()) return null;
+            byte[] stripped = streamingBytes;
+            for (int fieldNumber : fieldNumbers) {
+                byte[] next = removeWireField(stripped, fieldNumber);
+                if (next != null) stripped = next;
+            }
+            if (stripped.length == streamingBytes.length) return null;
+            diag("preparePlayerResponse stripped serverAbr fields=" + fieldNumbers
+                    + " fields=" + names);
+            return stripped;
         } catch (Throwable error) {
             diag("stripServerAbrUrl error: " + error);
         }
