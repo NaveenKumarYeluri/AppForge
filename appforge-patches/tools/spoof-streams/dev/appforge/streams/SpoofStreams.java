@@ -96,7 +96,7 @@ public final class SpoofStreams {
 
     /** Identifies the helper build in clone diagnostics. */
     public static String version() {
-        return "1.9.18-patches5";
+        return "1.9.19-patches1";
     }
 
     /**
@@ -104,7 +104,17 @@ public final class SpoofStreams {
      * SABR/get_watch playback and starts an Android VR stream fetch for player
      * requests. Returns the (possibly rewritten) URL.
      */
+    private static boolean playbackFixEnabled() {
+        try {
+            return dev.appforge.settings.AppForgeSettings.isEnabled(
+                    dev.appforge.settings.AppForgeSettings.KEY_FIX_VIDEO_PLAYBACK, true);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     public static String prepareRequest(String url, Map headers, byte[] body) {
+        if (!playbackFixEnabled()) return url;
         if (url == null) {
             diag("prepareRequest null");
             return null;
@@ -192,6 +202,7 @@ public final class SpoofStreams {
      * the direct media fetch handshake.
      */
     public static String preparePlaybackRequest(String url, Object request) {
+        if (!playbackFixEnabled()) return url;
         if (url == null) {
             diag("preparePlaybackRequest null");
             return null;
@@ -288,6 +299,7 @@ public final class SpoofStreams {
      * with the Android VR response fetched for the same video.
      */
     public static void overrideStreamingData(Object holder, Object playerResponse) {
+        if (!playbackFixEnabled()) return;
         if (holder == null || playerResponse == null) return;
         try {
             Field holderStreaming = findStreamingDataField(holder.getClass());
@@ -365,6 +377,7 @@ public final class SpoofStreams {
      */
     public static Object preparePlayerResponse(Object response) {
         if (response == null) return null;
+        if (!playbackFixEnabled()) return response;
         try {
             Field streamingField = findStreamingDataField(response.getClass());
             if (streamingField == null) return response;
@@ -1461,3 +1474,4 @@ public final class SpoofStreams {
                 && !name.startsWith("androidx.");
     }
 }
+

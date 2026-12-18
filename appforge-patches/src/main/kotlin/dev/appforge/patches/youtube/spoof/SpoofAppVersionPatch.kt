@@ -1,13 +1,16 @@
 package dev.appforge.patches.youtube.spoof
 
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction31c
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
@@ -16,6 +19,8 @@ import dev.appforge.patcher.patch.PatchException
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patcher.patch.PatchOption
 import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsRuntime
 
 /**
  * Reports an older client version in YouTube's playback request.
@@ -37,6 +42,7 @@ import dev.appforge.patches.youtube.YouTubePatches
             versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
+    dependencies = [AppForgeSettingsPatch::class],
     options = [
         PatchOption(
             id = SpoofAppVersionPatch.OPTION_19_01_34,
@@ -73,6 +79,7 @@ class SpoofAppVersionPatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
+        SettingsRuntime.ensureHelper(context)
         val selected = TARGETS.filter { (option, _) -> option in enabledOptions }
         if (selected.size != 1) {
             throw PatchException(
@@ -141,19 +148,38 @@ class SpoofAppVersionPatch(
         )
         mutableMethod.insertInstruction(
             index++,
-            BuilderInstruction31c(
-                Opcode.CONST_STRING_JUMBO,
+            BuilderInstruction22c(Opcode.IGET_OBJECT, valueRegister, clientInfoRegister, clientVersionField)
+        )
+        mutableMethod.insertInstruction(
+            index++,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                1,
                 valueRegister,
-                ImmutableStringReference(targetVersion)
+                0, 0, 0, 0,
+                ImmutableMethodReference(
+                    SettingsRuntime.HELPER_CLASS,
+                    "resolveSpoofVersion",
+                    listOf("Ljava/lang/String;"),
+                    "Ljava/lang/String;"
+                )
             )
+        )
+        mutableMethod.insertInstruction(
+            index++,
+            BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, valueRegister)
         )
         mutableMethod.insertInstruction(
             index,
             BuilderInstruction22c(Opcode.IPUT_OBJECT, valueRegister, clientInfoRegister, clientVersionField)
         )
+
+        SettingsRuntime.markDefaultSpoofVersion(context, targetVersion)
+        SettingsRuntime.markApplied(context, SETTING_KEY)
     }
 
     companion object {
+        const val SETTING_KEY = "spoof_app_version"
         const val OPTION_19_01_34 = "version_19_01_34"
         const val OPTION_19_26_42 = "version_19_26_42"
         const val OPTION_19_33_37 = "version_19_33_37"

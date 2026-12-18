@@ -5,6 +5,9 @@ import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsGuards
+import dev.appforge.patches.youtube.settings.SettingsRuntime
 
 /**
  * # Custom Theme Patch
@@ -20,7 +23,8 @@ import dev.appforge.patches.youtube.YouTubePatches
             packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
-    enabled = true
+    enabled = true,
+    dependencies = [AppForgeSettingsPatch::class]
 )
 class CustomThemePatch : BytecodePatch(
     fingerprints = setOf(
@@ -28,10 +32,19 @@ class CustomThemePatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
-        // Force dark-mode / AMOLED style resolution to succeed.
+        SettingsRuntime.ensureHelper(context)
+        // Force dark-mode / AMOLED style resolution to succeed while enabled.
         val resolver = ThemeFingerprints.themeResolverFingerprint.resultOrThrow
-        context.proxy(resolver.classDef)
-            .findMutableMethod(resolver.method.name)
-            ?.replaceBodyWithBoolean(true)
+        SettingsGuards.guardBoolean(
+            context,
+            resolver.classDef,
+            resolver.method,
+            SETTING_KEY
+        )
+        SettingsRuntime.markApplied(context, SETTING_KEY)
+    }
+
+    companion object {
+        const val SETTING_KEY = "custom_theme"
     }
 }

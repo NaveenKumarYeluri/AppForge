@@ -5,6 +5,9 @@ import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsGuards
+import dev.appforge.patches.youtube.settings.SettingsRuntime
 
 /**
  * # Background Playback Patch
@@ -24,15 +27,25 @@ import dev.appforge.patches.youtube.YouTubePatches
             versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
-    enabled = true
+    enabled = true,
+    dependencies = [AppForgeSettingsPatch::class]
 )
 class BackgroundPlayPatch : BytecodePatch(
     fingerprints = setOf(BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint)
 ) {
     override fun execute(context: BytecodeContext) {
+        SettingsRuntime.ensureHelper(context)
         val policy = BackgroundPlayFingerprints.backgroundPlaybackPolicyFingerprint.resultOrThrow
-        context.proxy(policy.classDef)
-            .findMutableMethod(policy.method.name)
-            ?.replaceBodyWithBoolean(true)
+        SettingsGuards.guardBoolean(
+            context,
+            policy.classDef,
+            policy.method,
+            SETTING_KEY
+        )
+        SettingsRuntime.markApplied(context, SETTING_KEY)
+    }
+
+    companion object {
+        const val SETTING_KEY = "background_playback"
     }
 }

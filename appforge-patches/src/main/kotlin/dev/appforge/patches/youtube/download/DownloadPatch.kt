@@ -5,6 +5,9 @@ import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsGuards
+import dev.appforge.patches.youtube.settings.SettingsRuntime
 
 /**
  * # Download Button Patch
@@ -20,7 +23,8 @@ import dev.appforge.patches.youtube.YouTubePatches
             packageName = YouTubePatches.PACKAGE_NAME, versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
-    enabled = true
+    enabled = true,
+    dependencies = [AppForgeSettingsPatch::class]
 )
 class DownloadPatch : BytecodePatch(
     fingerprints = setOf(
@@ -31,10 +35,19 @@ class DownloadPatch : BytecodePatch(
     )
 ) {
     override fun execute(context: BytecodeContext) {
-        // Force the download button visibility check to always return true.
+        SettingsRuntime.ensureHelper(context)
+        // Force the download button visibility check to be true while enabled.
         val visibility = DownloadFingerprints.downloadButtonVisibilityFingerprint.resultOrThrow
-        context.proxy(visibility.classDef)
-            .findMutableMethod(visibility.method.name)
-            ?.replaceBodyWithBoolean(true)
+        SettingsGuards.guardBoolean(
+            context,
+            visibility.classDef,
+            visibility.method,
+            SETTING_KEY
+        )
+        SettingsRuntime.markApplied(context, SETTING_KEY)
+    }
+
+    companion object {
+        const val SETTING_KEY = "download_button"
     }
 }

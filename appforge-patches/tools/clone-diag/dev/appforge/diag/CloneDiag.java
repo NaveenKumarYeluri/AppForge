@@ -40,6 +40,9 @@ public final class CloneDiag {
     private static final Object WRITE_LOCK = new Object();
     private static boolean installed;
     private static OutputStream logStream;
+    private static Context logContext;
+    private static String logName;
+    private static String logHeader;
 
     private CloneDiag() {}
 
@@ -70,8 +73,13 @@ public final class CloneDiag {
                 .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
         header.append("device: ").append(Build.MANUFACTURER).append(" ")
                 .append(Build.MODEL).append("\n");
-        header.append("logger: diag-5\n");
-        openLogFile(app, logName, header.toString());
+        header.append("logger: diag-6\n");
+        logContext = app;
+        CloneDiag.logName = logName;
+        logHeader = header.toString();
+        if (logEnabled(app)) {
+            openLogFile(app, logName, logHeader);
+        }
 
         // Capture previous process death reasons (API 30+). This records
         // native crashes, ANRs and system kills that Java handlers cannot see.
@@ -426,8 +434,24 @@ public final class CloneDiag {
         }
     }
 
+    private static boolean logEnabled(Context context) {
+        try {
+            return dev.appforge.settings.AppForgeSettings.isEnabled(
+                    context,
+                    dev.appforge.settings.AppForgeSettings.KEY_CLONE_CRASH_LOG,
+                    true);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
     private static void event(String tag, String message) {
+        Context context = logContext;
+        if (context != null && !logEnabled(context)) return;
         synchronized (WRITE_LOCK) {
+            if (logStream == null && context != null) {
+                openLogFile(context, logName, logHeader);
+            }
             if (logStream == null) return;
             String time = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
                     .format(new Date());

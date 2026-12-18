@@ -1,8 +1,8 @@
 package dev.appforge.patches.youtube.spoof
 
 import com.android.tools.smali.dexlib2.AccessFlags
-import com.android.tools.smali.dexlib2.DexFileFactory
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.DexFileFactory
 import com.android.tools.smali.dexlib2.Opcodes
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
@@ -31,6 +31,9 @@ import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchException
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsGuards
+import dev.appforge.patches.youtube.settings.SettingsRuntime
 import java.io.File
 import java.util.Base64
 
@@ -54,12 +57,15 @@ import java.util.Base64
             versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
+    dependencies = [AppForgeSettingsPatch::class],
     enabled = true
 )
 class SpoofVideoStreamsPatch : BytecodePatch() {
 
     override fun execute(context: BytecodeContext) {
+        SettingsRuntime.ensureHelper(context)
         injectHelper(context)
+        SettingsRuntime.markApplied(context, SETTING_KEY)
         hookRequestBuilder(context)
         hookPlaybackRequestBuilder(context)
         val streamingDataTarget = findStreamingDataConstructor(context)
@@ -387,14 +393,13 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
             ?: throw PatchException("Could not locate the media-fetch decision method")
         val method = targetMethod
             ?: throw PatchException("Could not locate the media-fetch decision method")
-        val mutableMethod = mutableMethod(context, classDef, method)
-        mutableMethod.insertInstruction(
-            0,
-            BuilderInstruction21c(Opcode.SGET_OBJECT, 0, sabrField)
-        )
-        mutableMethod.insertInstruction(
-            1,
-            BuilderInstruction11x(Opcode.RETURN_OBJECT, 0)
+        val mutableMethod = SettingsRuntime.mutableMethod(context, classDef, method)
+        SettingsGuards.guardStaticObject(
+            context,
+            classDef,
+            method,
+            SETTING_KEY,
+            sabrField
         )
     }
 
@@ -404,9 +409,9 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
      */
     private fun patchFeatureFlags(context: BytecodeContext) {
         for (classDef in context.classes.toList()) {
-            for (method in classDef.methods) {
+            for (method in classDef.methods.toList()) {
                 val instructions = method.implementation?.instructions?.toList() ?: continue
-                var mutableMethod: MutableMethod? = null
+                val matches = mutableListOf<Pair<Int, Int>>()
                 for ((index, instruction) in instructions.withIndex()) {
                     if (instruction !is WideLiteralInstruction) continue
                     if (instruction.wideLiteral !in SPOOF_FLAGS) continue
@@ -422,14 +427,16 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
                         }
                     }
                     if (moveIndex < 0 || resultRegister < 0) continue
-                    val mutable = mutableMethod
-                        ?: mutableMethod(context, classDef, method).also { mutableMethod = it }
-                    val replacement = if (resultRegister <= 15) {
-                        BuilderInstruction11n(Opcode.CONST_4, resultRegister, 0)
-                    } else {
-                        BuilderInstruction21s(Opcode.CONST_16, resultRegister, 0)
-                    }
-                    mutable.replaceInstruction(moveIndex, replacement)
+                    matches += moveIndex to resultRegister
+                }
+                for ((moveIndex, resultRegister) in matches.sortedByDescending { it.first }) {
+                    SettingsGuards.filterFeatureFlagResult(
+                        context,
+                        classDef,
+                        method,
+                        moveIndex,
+                        resultRegister
+                    )
                 }
             }
         }
@@ -623,6 +630,7 @@ class SpoofVideoStreamsPatch : BytecodePatch() {
     private data class Target(val classDef: ClassDef, val method: Method)
 
     companion object {
+        const val SETTING_KEY = "fix_video_playback"
         private const val HELPER_CLASS = "Ldev/appforge/streams/SpoofStreams;"
         private const val STREAMING_DATA_SUFFIX =
             "StreamingDataOuterClass\$StreamingData;"

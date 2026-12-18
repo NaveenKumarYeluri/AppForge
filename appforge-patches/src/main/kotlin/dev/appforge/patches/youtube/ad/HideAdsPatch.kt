@@ -8,6 +8,9 @@ import dev.appforge.patcher.patch.PatchException
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patcher.patch.PatchOption
 import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsGuards
+import dev.appforge.patches.youtube.settings.SettingsRuntime
 
 /**
  * # Hide Ads Patch
@@ -34,6 +37,7 @@ import dev.appforge.patches.youtube.YouTubePatches
         )
     ],
     enabled = true,
+    dependencies = [AppForgeSettingsPatch::class],
     options = [
         PatchOption(
             id = AD_OPTION_VIDEO,
@@ -61,11 +65,7 @@ class HideAdsPatch(
     private val enabledOptions: Set<String> = DEFAULT_OPTIONS
 ) : BytecodePatch(
     fingerprints = buildSet {
-        if (enabledOptions.isNotEmpty()) {
-            // The shared ad-slot handler covers video, feed and Shorts ads on
-            // builds where surface-specific anchors are unavailable.
-            add(HideAdsFingerprints.videoAdFingerprint)
-        }
+        if (AD_OPTION_VIDEO in enabledOptions) add(HideAdsFingerprints.videoAdFingerprint)
         if (AD_OPTION_FEED in enabledOptions) add(HideAdsFingerprints.feedAdFingerprint)
         if (AD_OPTION_SHORTS in enabledOptions) add(HideAdsFingerprints.shortsAdFingerprint)
         if (AD_OPTION_OVERLAY in enabledOptions) add(HideAdsFingerprints.overlayAdFingerprint)
@@ -75,23 +75,27 @@ class HideAdsPatch(
     requireAllFingerprints = false
 ) {
     override fun execute(context: BytecodeContext) {
+        SettingsRuntime.ensureHelper(context)
         var applied = 0
 
-        fun neutralize(fingerprint: MethodFingerprint) {
+        fun neutralize(fingerprint: MethodFingerprint, option: String, settingKey: String) {
+            if (option !in enabledOptions) return
             fingerprint.result?.let { result ->
-                context.proxy(result.classDef)
-                    .findMutableMethod(result.method.name)
-                    ?.insertReturnVoidAtStart()
+                SettingsGuards.guardVoid(
+                    context,
+                    result.classDef,
+                    result.method,
+                    settingKey
+                )
+                SettingsRuntime.markApplied(context, settingKey)
                 applied++
             }
         }
 
-        if (enabledOptions.isNotEmpty()) {
-            neutralize(HideAdsFingerprints.videoAdFingerprint)
-        }
-        if (AD_OPTION_FEED in enabledOptions) neutralize(HideAdsFingerprints.feedAdFingerprint)
-        if (AD_OPTION_SHORTS in enabledOptions) neutralize(HideAdsFingerprints.shortsAdFingerprint)
-        if (AD_OPTION_OVERLAY in enabledOptions) neutralize(HideAdsFingerprints.overlayAdFingerprint)
+        neutralize(HideAdsFingerprints.videoAdFingerprint, AD_OPTION_VIDEO, SETTING_VIDEO)
+        neutralize(HideAdsFingerprints.feedAdFingerprint, AD_OPTION_FEED, SETTING_FEED)
+        neutralize(HideAdsFingerprints.shortsAdFingerprint, AD_OPTION_SHORTS, SETTING_SHORTS)
+        neutralize(HideAdsFingerprints.overlayAdFingerprint, AD_OPTION_OVERLAY, SETTING_OVERLAY)
 
         if (applied == 0) {
             throw PatchException(
@@ -105,6 +109,10 @@ class HideAdsPatch(
         val DEFAULT_OPTIONS = setOf(
             AD_OPTION_VIDEO, AD_OPTION_FEED, AD_OPTION_SHORTS, AD_OPTION_OVERLAY
         )
+        const val SETTING_VIDEO = "hide_ads_video"
+        const val SETTING_FEED = "hide_ads_feed"
+        const val SETTING_SHORTS = "hide_ads_shorts"
+        const val SETTING_OVERLAY = "hide_ads_overlay"
     }
 }
 

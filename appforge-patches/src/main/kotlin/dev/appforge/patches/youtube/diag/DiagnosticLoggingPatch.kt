@@ -12,6 +12,8 @@ import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchException
 import dev.appforge.patcher.patch.PatchMetadata
 import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsRuntime
 import java.io.File
 import java.util.Base64
 
@@ -31,11 +33,14 @@ import java.util.Base64
             versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
         )
     ],
+    dependencies = [AppForgeSettingsPatch::class],
     enabled = true
 )
 class DiagnosticLoggingPatch : BytecodePatch() {
 
     override fun execute(context: BytecodeContext) {
+        SettingsRuntime.ensureHelper(context)
+        SettingsRuntime.markApplied(context, SETTING_KEY)
         val helperDex = File.createTempFile("clone-diag", ".dex")
         try {
             helperDex.writeBytes(Base64.getDecoder().decode(CloneDiagDex.BASE64))
@@ -121,6 +126,10 @@ class DiagnosticLoggingPatch : BytecodePatch() {
                 )
             )
         }
+    }
+
+    companion object {
+        const val SETTING_KEY = "clone_crash_log"
     }
 
     private fun findApplicationClass(context: BytecodeContext) =
