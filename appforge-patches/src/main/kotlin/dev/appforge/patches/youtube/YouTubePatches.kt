@@ -6,6 +6,7 @@ import dev.appforge.patches.PatchDescription
 import dev.appforge.patches.patchDescription
 import dev.appforge.patches.youtube.ad.HideAdsPatch
 import dev.appforge.patches.youtube.background.BackgroundPlayPatch
+import dev.appforge.patches.youtube.captions.DisableForcedAutoCaptionsPatch
 import dev.appforge.patches.youtube.clone.CloneManifestPatch
 import dev.appforge.patches.youtube.clone.StandaloneCompatPatch
 import dev.appforge.patches.youtube.download.DownloadPatch
@@ -50,6 +51,7 @@ object YouTubePatches : AppPatchBundle {
         SpoofAppVersionPatch::class.java,
         SpoofVideoStreamsPatch::class.java,
         DisableHapticFeedbackPatch::class.java,
+        DisableForcedAutoCaptionsPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         CustomThemePatch::class.java
     )
@@ -74,6 +76,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> DisableHapticFeedbackPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> DisableForcedAutoCaptionsPatch() }
         ),
         patchDescription(
             defaultEnabled = false,

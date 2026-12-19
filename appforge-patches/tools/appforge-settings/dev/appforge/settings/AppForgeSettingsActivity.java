@@ -105,7 +105,10 @@ public class AppForgeSettingsActivity extends Activity {
                         "Report an older client version in the player request."),
                 new Entry(AppForgeSettings.KEY_DISABLE_HAPTIC_FEEDBACK,
                         "Disable haptic feedback",
-                        "Turn off vibration feedback for seek, scrub, markers and zoom.")
+                        "Turn off vibration feedback for seek, scrub, markers and zoom."),
+                new Entry(AppForgeSettings.KEY_DISABLE_FORCED_AUTO_CAPTIONS,
+                        "Disable forced auto captions",
+                        "Prevent YouTube from automatically enabling captions when a video starts.")
         });
         if (playback) {
             anySection = true;
