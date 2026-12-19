@@ -132,7 +132,10 @@ public class AppForgeSettingsActivity extends Activity {
                         "Use HTTP/2 over TCP instead of QUIC for network requests."),
                 new Entry(AppForgeSettings.KEY_OPEN_LINKS_EXTERNALLY,
                         "Open links externally",
-                        "Open links in the default browser instead of YouTube's in-app Custom Tab.")
+                        "Open links in the default browser instead of YouTube's in-app Custom Tab."),
+                new Entry(AppForgeSettings.KEY_DISABLE_LAYOUT_UPDATES,
+                        "Disable layout updates",
+                        "Block remote layout and config headers from changing the YouTube UI.")
         });
 
         anySection |= addSection(content, "Sharing", new Entry[] {

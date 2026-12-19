@@ -55,6 +55,7 @@ public final class AppForgeSettings {
     public static final String KEY_OPEN_LINKS_EXTERNALLY = "open_links_externally";
     public static final String KEY_CHANGE_SHARE_SHEET = "change_share_sheet";
     public static final String KEY_DISABLE_RESUMING_SHORTS_ON_STARTUP = "disable_resuming_shorts_on_startup";
+    public static final String KEY_DISABLE_LAYOUT_UPDATES = "disable_layout_updates";
 
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
@@ -210,6 +211,18 @@ public final class AppForgeSettings {
     /** Prevents Custom Tabs binding while the open-links-externally toggle is on. */
     public static String openLinksExternally(String original) {
         return isEnabled(KEY_OPEN_LINKS_EXTERNALLY, true) ? "" : original;
+    }
+
+    /** Empties YouTube's remote layout/config headers while the toggle is on. */
+    public static String disableLayoutUpdates(String key, String value) {
+        if (!isEnabled(KEY_DISABLE_LAYOUT_UPDATES, true) || key == null) return value;
+        if ("X-Youtube-Cold-Config-Data".equals(key)
+                || "X-Youtube-Cold-Hash-Data".equals(key)
+                || "X-Youtube-Hot-Config-Data".equals(key)
+                || "X-Youtube-Hot-Hash-Data".equals(key)) {
+            return "";
+        }
+        return value;
     }
 
     /**

@@ -15,6 +15,7 @@ import dev.appforge.patches.youtube.spoof.SpoofVideoStreamsPatch
 import dev.appforge.patches.youtube.diag.DiagnosticLoggingPatch
 import dev.appforge.patches.youtube.haptic.DisableHapticFeedbackPatch
 import dev.appforge.patches.youtube.links.OpenLinksExternallyPatch
+import dev.appforge.patches.youtube.layout.DisableLayoutUpdatesPatch
 import dev.appforge.patches.youtube.quic.DisableQuicProtocolPatch
 import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
 import dev.appforge.patches.youtube.share.ChangeShareSheetPatch
@@ -60,6 +61,7 @@ object YouTubePatches : AppPatchBundle {
         OpenLinksExternallyPatch::class.java,
         ChangeShareSheetPatch::class.java,
         DisableResumingShortsOnStartupPatch::class.java,
+        DisableLayoutUpdatesPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         CustomThemePatch::class.java
     )
@@ -104,6 +106,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> DisableResumingShortsOnStartupPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> DisableLayoutUpdatesPatch() }
         ),
         patchDescription(
             defaultEnabled = false,
