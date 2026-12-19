@@ -116,6 +116,64 @@ class ThemePatch : BytecodePatch() {
         SettingsRuntime.markApplied(context, SETTING_KEY)
         injectThemeResRemapHook(context)
         injectNightModeHook(context)
+        injectHardcodedColorHook(context)
+    }
+
+    /**
+     * Some YouTube custom drawables paint hardcoded greyscale surface colours
+     * in onBoundsChange(). Route those colours through AppForgeTheme so
+     * drawers, chips and panels follow the active theme.
+     *
+     * The general idea of intercepting this drawable paint call is inspired by
+     * ReVanced's YouTube theme work (see README Credits); the AppForge
+     * implementation uses its own runtime luminance/polarity remapper.
+     */
+    private fun injectHardcodedColorHook(context: BytecodeContext) {
+        val helper = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "remapPaintedColor",
+            listOf("I"),
+            "I"
+        )
+        var hooked = 0
+        for (classDef in context.classes.toList()) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            if (classDef.superclass != "Landroid/graphics/drawable/Drawable;") continue
+            val method = classDef.methods.firstOrNull { candidate ->
+                candidate.name == "onBoundsChange" &&
+                    candidate.returnType == "V" &&
+                    candidate.parameterTypes == listOf("Landroid/graphics/Rect;") &&
+                    candidate.implementation != null
+            } ?: continue
+            val immutableInstructions = method.implementation!!.instructions.toList()
+            val setColorIndex = immutableInstructions.indexOfFirst { instruction ->
+                val reference =
+                    (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                reference != null &&
+                    reference.definingClass == "Landroid/graphics/Paint;" &&
+                    reference.name == "setColor" &&
+                    reference.parameterTypes == listOf("I")
+            }
+            if (setColorIndex < 0) continue
+            val colorRegister = (immutableInstructions[setColorIndex]
+                as? com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction)
+                ?.registerD ?: continue
+            val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+            val impl = mutable.implementation ?: continue
+            mutable.insertInstruction(
+                setColorIndex,
+                SettingsRuntime.singleRegisterInvoke(colorRegister, helper)
+            )
+            mutable.insertInstruction(
+                setColorIndex + 1,
+                com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x(
+                    com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT,
+                    colorRegister
+                )
+            )
+            hooked++
+        }
     }
 
     /**
