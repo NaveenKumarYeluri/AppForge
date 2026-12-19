@@ -40,9 +40,11 @@ Patches are implemented specifically for this project against each app's code.
   succeeds (or longer, if "Keep source APK" is enabled).
 - **Install or save** — after a successful run, install the result directly or
   save the APK anywhere through the system file picker.
-- **In-app settings** — patched YouTube builds include an **AppForge** menu entry in YouTube Settings that opens an AppForge Settings page. Applied patches can be enabled or disabled at runtime without re-patching.
-- **Themes** — custom accent palettes plus dark/light mode; Material You
-  wallpaper colours are offered only on Android 12+.
+- **In-app settings** — patched YouTube builds include an **AppForge Settings** toolbar entry styled like YouTube's own settings icon. The settings home lists parent categories (Themes, Ads, Playback, Interface, Network, Sharing, Shorts, Diagnostics) and opens categorised child pages with runtime toggles, so every applied patch can be enabled or disabled without re-patching.
+- **Themes** — selectable themes in AppForge Settings with Indian names and a palette preview (background, foreground, accent and surface) on every item:
+  - **Normal themes** — white, black and grey backgrounds with multiple accents (for example Chandan White, Lotus White, Kajal Black, Sindoor Black, Badal Grey). Works on every supported Android version.
+  - **Material You themes** — wallpaper-based, white, grey and black variants (Indraprastha, Chandan, Badal and Kajal Material You) using Android 12+ dynamic wallpaper colours. Pre-Android 12 builds show a warning styled with the active theme and list normal themes only.
+  - **Default** — white + saffron (Chandan White). Theme changes apply to YouTube's own settings, menus, icons and accent controls as well as the AppForge Settings page, and can be changed at any time from AppForge Settings.
 
 ---
 
@@ -116,7 +118,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Fix video playback | Default-on. Fetches spoofed VisionOS video streams, rewrites SABR/get_watch/initplayback media requests, and disables SABR so playback does not stall around 60 seconds. |
 | Spoof app version (opt-in) | Legacy workaround that reports an older client version in the player request. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
 | Clone crash log (opt-in) | Writes clone startup, playback-patch diagnostics, activity lifecycle, crash traces and previous process exit reasons (native crash/ANR/kill) to `Download/AppForge/AppForge-clone-start.txt`, overwriting it each run so it can be shared without ADB. |
-| Custom Theme (AMOLED) | Pure black background. |
+| Themes | Injects colour configurations for the normal and Material You theme catalog into `resources.arsc` plus `assets/appforge_themes.json`, applies the selected theme's light/dark style to YouTube screens, and exposes the theme picker with palette previews in AppForge Settings. Default: white + saffron. |
 | Disable haptic feedback | Turns off seek, scrub, marker and zoom vibration feedback. |
 | Disable forced auto captions | Prevents captions from turning on automatically when a video starts. |
 | Disable QUIC protocol | Forces Cronet HTTP/2 over TCP instead of QUIC. |
