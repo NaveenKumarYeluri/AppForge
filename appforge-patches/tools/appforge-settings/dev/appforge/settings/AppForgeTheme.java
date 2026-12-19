@@ -46,6 +46,8 @@ public final class AppForgeTheme {
     private static volatile List<ThemeInfo> cachedThemes;
     private static final Map<Activity, Integer> APPLIED =
             Collections.synchronizedMap(new WeakHashMap<Activity, Integer>());
+    private static final Map<Activity, Integer> MAPPED_STYLE =
+            Collections.synchronizedMap(new WeakHashMap<Activity, Integer>());
 
     private AppForgeTheme() {
     }
@@ -103,27 +105,46 @@ public final class AppForgeTheme {
     /**
      * YouTube picks explicit Light/Dark style resource IDs from its own theme
      * preference instead of relying on AppCompat day/night. Remap the style
-     * passed to setTheme() so its screens (Settings, Home, dialogs, menus)
-     * use the style matching the AppForge theme.
-     */
-    /**
-     * Activity-aware variant used by the setTheme(int) hook. When the style is
-     * remapped we reset the already-initialized theme so the new parent chain is
-     * applied cleanly (otherwise attributes inherited from the previous light
-     * theme can survive the overlay).
+     * passed to setTheme() so its screens (Home, Shorts, Subscriptions, Settings,
+     * dialogs, menus) use the style matching the AppForge theme.
      */
     public static int adjustThemeResId(Activity activity, int resId) {
-        int mapped = adjustThemeResId(resId);
-        if (mapped != resId && activity != null) {
+        if (activity != null) {
             try {
-                Resources.Theme theme = activity.getTheme();
-                Resources.Theme fresh = activity.getResources().newTheme();
-                theme.setTo(fresh);
-                theme.applyStyle(mapped, true);
+                int id = selectedThemeId(activity);
+                ThemeInfo theme = findTheme(activity, id);
+                applyConfig(activity.getResources(), theme);
+                Context app = activity.getApplicationContext();
+                if (app != null && app != activity) {
+                    applyConfig(app.getResources(), theme);
+                }
             } catch (Throwable ignored) {
             }
         }
+        int mapped = adjustThemeResId(resId);
+        if (activity != null && mapped != 0) {
+            MAPPED_STYLE.put(activity, mapped);
+        }
+        // Apply the mapped style after super.setTheme() has run; otherwise
+        // attributes inherited from the manifest's light theme survive.
+        if (mapped != resId && activity != null) {
+            applyMappedTheme(activity, mapped);
+        }
         return mapped;
+    }
+
+    /**
+     * Rebuilds the Activity's theme from scratch with the selected style so
+     * stale attributes (for example the light windowBackground) cannot leak in.
+     */
+    private static void applyMappedTheme(Activity activity, int styleResId) {
+        try {
+            Resources.Theme theme = activity.getTheme();
+            Resources.Theme fresh = activity.getResources().newTheme();
+            theme.setTo(fresh);
+            theme.applyStyle(styleResId, true);
+        } catch (Throwable ignored) {
+        }
     }
 
     public static int adjustThemeResId(int resId) {
@@ -131,13 +152,21 @@ public final class AppForgeTheme {
             Context context = AppForgeSettings.getAppContext();
             if (context == null || resId == 0) return resId;
             ThemeInfo theme = findTheme(context, selectedThemeId(context));
-            if (theme == null || "system".equals(theme.mode)) return resId;
+            if (theme == null || resId == 0) return resId;
             Resources resources = context.getResources();
             if (!"style".equals(resources.getResourceTypeName(resId))) return resId;
             String name = resources.getResourceEntryName(resId);
             String pkg = resources.getResourcePackageName(resId);
             if (name == null || pkg == null) return resId;
-            boolean wantDark = "dark".equals(theme.mode);
+            boolean wantDark;
+            if ("light".equals(theme.mode)) {
+                wantDark = false;
+            } else if ("dark".equals(theme.mode)) {
+                wantDark = true;
+            } else {
+                int sysNight = Resources.getSystem().getConfiguration().uiMode & 0x30;
+                wantDark = sysNight == 0x20;
+            }
             String[] candidates = themeStyleCandidates(name, wantDark);
             for (String candidate : candidates) {
                 if (candidate == null || candidate.equals(name)) continue;
@@ -152,41 +181,52 @@ public final class AppForgeTheme {
     private static String[] themeStyleCandidates(String name, boolean wantDark) {
         if (wantDark) {
             if (name.contains(".Dark")) return new String[0];
+            java.util.ArrayList<String> list = new java.util.ArrayList<String>();
+            if (name.contains(".Light")) {
+                list.add(name.replace(".Light", ".Dark"));
+            }
+            if (name.endsWith(".DarkerPalette")) {
+                list.add(name.substring(0, name.length() - ".DarkerPalette".length())
+                        + ".Dark.DarkerPalette");
+            }
+            if (name.startsWith("Theme.YouTube.")) {
+                list.add("Theme.YouTube.Dark." + name.substring("Theme.YouTube.".length()));
+            }
             if ("Theme.YouTube.Light".equals(name)) {
-                return new String[] {"Theme.YouTube.Dark"};
+                list.add("Theme.YouTube.Dark");
             }
             if ("Theme.YouTube.Light.NoActionBar".equals(name)) {
-                return new String[] {"Theme.YouTube.Dark.NoActionBar"};
+                list.add("Theme.YouTube.Dark.NoActionBar");
             }
-            if ("Theme.YouTube.Settings".equals(name)) {
-                return new String[] {"Theme.YouTube.Settings.Dark"};
-            }
-            if ("Base.Theme.YouTube.Settings".equals(name)) {
-                return new String[] {"Base.Theme.YouTube.Settings.Dark"};
-            }
-            if (name.contains(".Light")) {
-                return new String[] {name.replace(".Light", ".Dark")};
-            }
+            list.add(name + ".Dark");
             if (name.contains("Light")) {
-                return new String[] {name.replace("Light", "Dark"), name + ".Dark"};
+                list.add(name.replace("Light", "Dark"));
             }
-            return new String[] {name + ".Dark", name.replace(".Base", ".Dark")};
+            return list.toArray(new String[0]);
+        }
+        java.util.ArrayList<String> list = new java.util.ArrayList<String>();
+        if (name.contains(".Dark.")) {
+            list.add(name.replace(".Dark.", ".Light."));
+            list.add(name.replace(".Dark.", "."));
         }
         if (name.endsWith(".Dark")) {
             String stripped = name.substring(0, name.length() - 5);
-            String light = name.replace(".Dark", ".Light");
-            return new String[] {stripped, light};
+            list.add(stripped);
+            list.add(stripped + ".Light");
+        }
+        if (name.startsWith("Theme.YouTube.Dark.")) {
+            list.add("Theme.YouTube." + name.substring("Theme.YouTube.Dark.".length()));
         }
         if ("Theme.YouTube.Dark".equals(name)) {
-            return new String[] {"Theme.YouTube.Light"};
+            list.add("Theme.YouTube.Light");
         }
         if ("Theme.YouTube.Dark.NoActionBar".equals(name)) {
-            return new String[] {"Theme.YouTube.Light.NoActionBar"};
+            list.add("Theme.YouTube.Light.NoActionBar");
         }
         if (name.contains("Dark")) {
-            return new String[] {name.replace("Dark", "Light")};
+            list.add(name.replace("Dark", "Light"));
         }
-        return new String[0];
+        return list.toArray(new String[0]);
     }
 
     public static boolean isMaterialYouSupported() {
@@ -267,7 +307,7 @@ public final class AppForgeTheme {
         prefs.edit()
                 .putInt(KEY_THEME_ID, theme.id)
                 .putString(KEY_THEME_KEY, theme.key)
-                .apply();
+                .commit();
         applyToActivity(activity);
         Context app = activity.getApplicationContext();
         if (app != null && app != activity) {
@@ -286,6 +326,12 @@ public final class AppForgeTheme {
                 applyConfig(app.getResources(), theme);
             }
         } catch (Throwable ignored) {
+        }
+        Integer mappedStyle = MAPPED_STYLE.get(activity);
+        if (mappedStyle != null) {
+            int updatedStyle = adjustThemeResId(mappedStyle);
+            if (updatedStyle != 0) MAPPED_STYLE.put(activity, updatedStyle);
+            applyMappedTheme(activity, updatedStyle != 0 ? updatedStyle : mappedStyle);
         }
         APPLIED.put(activity, id);
     }
