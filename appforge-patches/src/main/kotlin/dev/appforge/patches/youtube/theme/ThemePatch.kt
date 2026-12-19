@@ -35,80 +35,126 @@ class ThemePatch : BytecodePatch() {
 
     override fun execute(context: BytecodeContext) {
         SettingsRuntime.ensureHelper(context)
+        val activityClasses = context.classes.toList().filter {
+            !it.type.startsWith("Ldev/appforge/") && extendsActivity(context, it.type)
+        }
+
         val applyTheme = ImmutableMethodReference(
             THEME_HELPER_CLASS,
             "applyToActivity",
             listOf("Landroid/app/Activity;"),
             "V"
         )
-        // Activity.onCreate is a fallback for Activities that do not override
-        // attachBaseContext; the early hook runs before the Activity theme is resolved.
-        var attachHooks = 0
-        for (classDef in context.classes.toList()) {
-            if (classDef.type.startsWith("Ldev/appforge/")) continue
-            if (!extendsActivity(context, classDef.type)) continue
-            for (method in classDef.methods.toList()) {
-                if (method.name != "onCreate" ||
-                    method.returnType != "V" ||
-                    method.parameterTypes != listOf("Landroid/os/Bundle;") ||
-                    method.implementation == null
-                ) {
-                    continue
-                }
-                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
-                val impl = mutable.implementation ?: continue
-                // instance method with one Bundle parameter: this is registerCount - 2
-                val thisRegister = impl.registerCount - 2
-                if (thisRegister < 0) continue
-                mutable.insertInstruction(
-                    0,
-                    SettingsRuntime.singleRegisterInvoke(thisRegister, applyTheme)
-                )
+        // Hook only the shared base Activity implementation instead of every
+        // concrete Activity. Touching every Activity rewrites several huge
+        // YouTube DEX files and exhausts the Manager heap on phones.
+        val onCreateOwner = findSharedActivityMethod(
+            context,
+            activityClasses,
+            "onCreate",
+            "V",
+            listOf("Landroid/os/Bundle;")
+        ) ?: throw PatchException("Could not locate base Activity.onCreate(Bundle) for theming")
+        run {
+            val mutable = SettingsRuntime.mutableMethod(
+                context,
+                onCreateOwner.first,
+                onCreateOwner.second
+            )
+            val impl = mutable.implementation ?: throw PatchException("onCreate has no body")
+            val thisRegister = impl.registerCount - 2
+            if (thisRegister < 0) {
+                throw PatchException("Activity.onCreate has no receiver register for theming")
             }
+            mutable.insertInstruction(
+                0,
+                SettingsRuntime.singleRegisterInvoke(thisRegister, applyTheme)
+            )
         }
-        for (classDef in context.classes.toList()) {
-            if (classDef.type.startsWith("Ldev/appforge/")) continue
-            if (!extendsActivity(context, classDef.type)) continue
-            for (method in classDef.methods.toList()) {
-                if (method.name != "attachBaseContext" ||
-                    method.returnType != "V" ||
-                    method.parameterTypes != listOf("Landroid/content/Context;") ||
-                    method.implementation == null
+
+        val attachOwner = findSharedActivityMethod(
+            context,
+            activityClasses,
+            "attachBaseContext",
+            "V",
+            listOf("Landroid/content/Context;")
+        ) ?: throw PatchException("Could not locate base Activity.attachBaseContext for theming")
+        run {
+            val mutable = SettingsRuntime.mutableMethod(
+                context,
+                attachOwner.first,
+                attachOwner.second
+            )
+            val impl = mutable.implementation ?: throw PatchException("attachBaseContext has no body")
+            val instructions = impl.instructions.toList()
+            val superIndex = instructions.indexOfFirst { instruction ->
+                if (instruction.opcode != com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER &&
+                    instruction.opcode != com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER_RANGE
                 ) {
-                    continue
+                    return@indexOfFirst false
                 }
-                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
-                val impl = mutable.implementation ?: continue
-                val instructions = impl.instructions.toList()
-                val superIndex = instructions.indexOfFirst { instruction ->
-                    if (instruction.opcode != com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER &&
-                        instruction.opcode != com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER_RANGE
-                    ) {
-                        return@indexOfFirst false
-                    }
-                    val reference =
-                        (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
-                            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
-                    reference != null &&
-                        reference.name == "attachBaseContext" &&
-                        reference.parameterTypes == listOf("Landroid/content/Context;")
-                }
-                if (superIndex < 0) continue
-                val thisRegister = impl.registerCount - 2
-                if (thisRegister < 0) continue
-                mutable.insertInstruction(
-                    superIndex + 1,
-                    SettingsRuntime.singleRegisterInvoke(thisRegister, applyTheme)
-                )
-                attachHooks++
+                val reference =
+                    (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                reference != null &&
+                    reference.name == "attachBaseContext" &&
+                    reference.parameterTypes == listOf("Landroid/content/Context;")
             }
+            if (superIndex < 0) {
+                throw PatchException("Base attachBaseContext has no super call for theming")
+            }
+            val thisRegister = impl.registerCount - 2
+            if (thisRegister < 0) {
+                throw PatchException("attachBaseContext has no receiver register for theming")
+            }
+            mutable.insertInstruction(
+                superIndex + 1,
+                SettingsRuntime.singleRegisterInvoke(thisRegister, applyTheme)
+            )
         }
-        if (attachHooks == 0) {
-            throw PatchException("Could not locate any Activity.attachBaseContext methods for theming")
-        }
+
         SettingsRuntime.markApplied(context, SETTING_KEY)
         injectThemeResRemapHook(context)
         injectNightModeHook(context)
+    }
+
+    /**
+     * Finds the class/method in the Activity inheritance graph that is
+     * inherited by the most Activity classes. Patching that single base method
+     * themes the whole family of screens while keeping the number of modified
+     * DEX files minimal.
+     */
+    private fun findSharedActivityMethod(
+        context: BytecodeContext,
+        activityClasses: List<com.android.tools.smali.dexlib2.iface.ClassDef>,
+        methodName: String,
+        returnType: String,
+        parameterTypes: List<String>
+    ): Pair<com.android.tools.smali.dexlib2.iface.ClassDef, com.android.tools.smali.dexlib2.iface.Method>? {
+        val coverage = HashMap<String, Int>()
+        val targets = HashMap<String, Pair<com.android.tools.smali.dexlib2.iface.ClassDef, com.android.tools.smali.dexlib2.iface.Method>>()
+        for (activity in activityClasses) {
+            var current: String? = activity.type
+            var depth = 0
+            while (current != null && depth < 24) {
+                val classDef = context.findClassByType(current) ?: break
+                val method = classDef.methods.firstOrNull {
+                    it.name == methodName &&
+                        it.returnType == returnType &&
+                        it.parameterTypes == parameterTypes &&
+                        it.implementation != null &&
+                        (it.accessFlags and 0x400) == 0 // not abstract
+                }
+                if (method != null) {
+                    coverage[classDef.type] = (coverage[classDef.type] ?: 0) + 1
+                    targets[classDef.type] = classDef to method
+                }
+                current = classDef.superclass
+                depth++
+            }
+        }
+        val best = coverage.entries.maxByOrNull { it.value }?.key ?: return null
+        return targets[best]
     }
 
     /**
