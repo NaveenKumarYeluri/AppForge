@@ -6,6 +6,7 @@ import dev.appforge.patcher.patch.Patch
 import dev.appforge.patches.PatchCatalog
 import dev.appforge.patches.PatchDescription
 import dev.appforge.manager.diagnostics.DiagnosticsLog
+import dev.appforge.manager.update.UpdateChecker
 import dev.appforge.patches.PatchOptionInfo
 
 /**
@@ -22,7 +23,22 @@ object PatchRepository {
 
     /** Reloads the installed bundle. Cheap enough to call at startup. */
     fun refresh(context: Context) {
-        loaded = PatchBundleStore.load(context)
+        val candidate = PatchBundleStore.load(context)
+        val managerVersion = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()
+        val stale = candidate != null && managerVersion != null &&
+            UpdateChecker.compareVersions(candidate.manifest.bundleVersion, managerVersion) < 0
+        if (stale) {
+            DiagnosticsLog.log(
+                context,
+                "PATCH",
+                "ignoring older downloaded bundle ${candidate!!.manifest.bundleVersion} " +
+                    "(manager $managerVersion); using newer built-in patches"
+            )
+        }
+        loaded = if (stale) null else candidate
         val version = loaded?.manifest?.bundleVersion ?: "built-in"
         Log.i("AppForge", "Patch bundle loaded: $version")
         DiagnosticsLog.log(context, "PATCH", "bundle loaded: $version")
