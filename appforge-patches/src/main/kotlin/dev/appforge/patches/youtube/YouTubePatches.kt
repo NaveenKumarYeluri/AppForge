@@ -17,6 +17,7 @@ import dev.appforge.patches.youtube.haptic.DisableHapticFeedbackPatch
 import dev.appforge.patches.youtube.links.OpenLinksExternallyPatch
 import dev.appforge.patches.youtube.quic.DisableQuicProtocolPatch
 import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.share.ChangeShareSheetPatch
 import dev.appforge.patches.youtube.theme.CustomThemePatch
 
 /**
@@ -56,6 +57,7 @@ object YouTubePatches : AppPatchBundle {
         DisableForcedAutoCaptionsPatch::class.java,
         DisableQuicProtocolPatch::class.java,
         OpenLinksExternallyPatch::class.java,
+        ChangeShareSheetPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         CustomThemePatch::class.java
     )
@@ -92,6 +94,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> OpenLinksExternallyPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> ChangeShareSheetPatch() }
         ),
         patchDescription(
             defaultEnabled = false,

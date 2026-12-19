@@ -135,6 +135,12 @@ public class AppForgeSettingsActivity extends Activity {
                         "Open links in the default browser instead of YouTube's in-app Custom Tab.")
         });
 
+        anySection |= addSection(content, "Sharing", new Entry[] {
+                new Entry(AppForgeSettings.KEY_CHANGE_SHARE_SHEET,
+                        "Change share sheet",
+                        "Use the system share sheet instead of YouTube's custom app list.")
+        });
+
         anySection |= addSection(content, "Diagnostics", new Entry[] {
                 new Entry(AppForgeSettings.KEY_CLONE_CRASH_LOG,
                         "Clone crash log",
