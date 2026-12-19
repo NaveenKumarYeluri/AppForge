@@ -115,6 +115,13 @@ class BytecodeContext(private val dexFiles: List<File>) {
      */
     private val modifiedTypes: MutableSet<String> = mutableSetOf()
 
+    /**
+     * Only the classes actually changed/added by patches. Keeping this small
+     * map lets [writeDexFiles] release the 50k+ unchanged class objects before
+     * serialising DEX pools, which used to exhaust the Manager heap on phones.
+     */
+    private val changedClasses: MutableMap<String, ClassDef> = linkedMapOf()
+
     /** Type descriptors contained in each original DEX file, in [dexFiles] order. */
     private val dexTypeSets: MutableList<Set<String>> = mutableListOf()
 
@@ -248,6 +255,7 @@ class BytecodeContext(private val dexFiles: List<File>) {
         }
 
         classes.add(classDef)
+        changedClasses[classDef.type] = classDef
 
         // Update the index directly instead of marking it dirty — cheaper for single adds.
         classIndex[classDef.type] = classDef
@@ -280,6 +288,10 @@ class BytecodeContext(private val dexFiles: List<File>) {
         classes[index] = replacement
         modifiedTypes += original.type
         modifiedTypes += replacement.type
+        if (original.type != replacement.type) {
+            changedClasses.remove(original.type)
+        }
+        changedClasses[replacement.type] = replacement
 
         // Update the index: remove the old entry (in case the type changed) and add the new one.
         classIndex.remove(original.type)
@@ -326,6 +338,7 @@ class BytecodeContext(private val dexFiles: List<File>) {
             indexDirty = true
         }
         modifiedTypes += mutable.type
+        changedClasses[mutable.type] = mutable
 
         return mutable
     }
@@ -427,18 +440,24 @@ class BytecodeContext(private val dexFiles: List<File>) {
         outputDir.mkdirs()
 
         val opcodes = Opcodes.getDefault()
-        val currentByType = classes.associateBy { it.type }
-        val consumedTypes = mutableSetOf<String>()
+        // Snapshot the classes that patches actually changed, then release the
+        // tens of thousands of unchanged ClassDef objects held by `classes`.
+        // Serialising a DEX allocates large pool structures; keeping every
+        // original class resident at the same time pushed Android Manager runs
+        // over its 512 MB heap limit during WRITING_BYTECODE.
+        val changed = LinkedHashMap(changedClasses)
+        classes.clear()
+        classIndex.clear()
+        val originalTypesAll = dexTypeSets.flatten().toSet()
         val movedTypes = mutableSetOf<String>()
         val written = mutableListOf<File>()
 
         dexFiles.forEachIndexed { index, sourceDex ->
             val originalTypes = dexTypeSets.getOrElse(index) { emptySet() }
-            consumedTypes += originalTypes
 
             val fileName = dexFileName(index + 1)
             val output = File(outputDir, fileName)
-            val modifiedInDex = originalTypes.any { it in modifiedTypes }
+            val modifiedInDex = originalTypes.any { it in changed }
 
             if (!modifiedInDex) {
                 // Nothing in this DEX changed. Leave the extracted file untouched;
@@ -453,18 +472,18 @@ class BytecodeContext(private val dexFiles: List<File>) {
                 return@forEachIndexed
             }
 
-            // Reload the original DEX so we can keep its class order (and therefore
-            // its pool order) intact.
+            // Reload only this modified original DEX so we can keep its class
+            // order (and therefore its pool order) intact.
             val moveModified = dexNearPoolLimit.getOrElse(index) { false }
             val original = DexFileFactory.loadDexFile(sourceDex, opcodes)
             val orderedClasses = original.classes.mapNotNull { classDef ->
-                if (moveModified && classDef.type in modifiedTypes) {
+                if (moveModified && classDef.type in changed) {
                     // Modified classes go into the trailing DEX so new helper
                     // references cannot overflow this DEX's method/field pool.
                     movedTypes += classDef.type
                     null
                 } else {
-                    currentByType[classDef.type] ?: classDef
+                    changed[classDef.type] ?: classDef
                 }
             }
 
@@ -478,7 +497,7 @@ class BytecodeContext(private val dexFiles: List<File>) {
         }
 
         // Classes introduced by patches or moved out of a full original DEX.
-        val extras = classes.filter { it.type !in consumedTypes || it.type in movedTypes }
+        val extras = changed.values.filter { it.type !in originalTypesAll || it.type in movedTypes }
         if (extras.isNotEmpty()) {
             val fileName = dexFileName(written.size + 1)
             val output = File(outputDir, fileName)
