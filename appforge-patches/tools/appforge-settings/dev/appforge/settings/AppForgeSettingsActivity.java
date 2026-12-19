@@ -126,6 +126,12 @@ public class AppForgeSettingsActivity extends Activity {
                         "Use pure black backgrounds in dark mode.")
         });
 
+        anySection |= addSection(content, "Network", new Entry[] {
+                new Entry(AppForgeSettings.KEY_DISABLE_QUIC_PROTOCOL,
+                        "Disable QUIC protocol",
+                        "Use HTTP/2 over TCP instead of QUIC for network requests.")
+        });
+
         anySection |= addSection(content, "Diagnostics", new Entry[] {
                 new Entry(AppForgeSettings.KEY_CLONE_CRASH_LOG,
                         "Clone crash log",

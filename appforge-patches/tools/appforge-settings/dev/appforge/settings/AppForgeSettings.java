@@ -51,6 +51,7 @@ public final class AppForgeSettings {
     public static final String KEY_CUSTOM_THEME = "custom_theme";
     public static final String KEY_DISABLE_HAPTIC_FEEDBACK = "disable_haptic_feedback";
     public static final String KEY_DISABLE_FORCED_AUTO_CAPTIONS = "disable_forced_auto_captions";
+    public static final String KEY_DISABLE_QUIC_PROTOCOL = "disable_quic_protocol";
 
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
@@ -196,6 +197,11 @@ public final class AppForgeSettings {
      */
     public static boolean suppressPlaybackFlag(boolean original) {
         return isEnabled(KEY_FIX_VIDEO_PLAYBACK, true) ? false : original;
+    }
+
+    /** Returns false for Cronet's enableQuic while the QUIC toggle is enabled. */
+    public static boolean suppressQuic(boolean original) {
+        return isEnabled(KEY_DISABLE_QUIC_PROTOCOL, true) ? false : original;
     }
 
     /**
