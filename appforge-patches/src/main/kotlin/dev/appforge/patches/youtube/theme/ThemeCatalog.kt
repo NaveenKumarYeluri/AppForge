@@ -59,7 +59,8 @@ internal data class ThemeArscChunk(
     val accentInverse: ThemeColor,
     val bg: ThemeColor,
     val surface: ThemeColor,
-    val text: ThemeColor
+    val text: ThemeColor,
+    val subtle: ThemeColor
 )
 
 internal object ThemeCatalog {
@@ -232,6 +233,58 @@ internal object ThemeCatalog {
             0xFFD0BCFF.toInt(), 0xFFCAC4D0.toInt(),
             "Pure black background with system wallpaper accent color",
             dynamicAccent = true
+        ),
+        ThemeSpec(
+            21, "kumkum_white", "Kumkum White", ThemeGroup.NORMAL,
+            ThemeBackground.WHITE, ThemeMode.LIGHT,
+            0xFFFFFFFF.toInt(), 0xFFFFF3F1.toInt(), 0xFF2A1414.toInt(),
+            0xFFB3261E.toInt(), 0xFF7A5B58.toInt(),
+            "Kumkum white background with deep crimson accent"
+        ),
+        ThemeSpec(
+            22, "jamun_white", "Jamun White", ThemeGroup.NORMAL,
+            ThemeBackground.WHITE, ThemeMode.LIGHT,
+            0xFFFFFFFF.toInt(), 0xFFF5F0FF.toInt(), 0xFF1D1230.toInt(),
+            0xFF5E35B1.toInt(), 0xFF665A7A.toInt(),
+            "Jamun white background with royal purple accent"
+        ),
+        ThemeSpec(
+            23, "morpankh_black", "Morpankh Black", ThemeGroup.NORMAL,
+            ThemeBackground.BLACK, ThemeMode.DARK,
+            0xFF000000.toInt(), 0xFF0A1A1D.toInt(), 0xFFFFFFFF.toInt(),
+            0xFF26C6DA.toInt(), 0xFFA8C7CC.toInt(),
+            "Pure black background with Morpankh teal accent"
+        ),
+        ThemeSpec(
+            24, "kumkum_grey", "Kumkum Grey", ThemeGroup.NORMAL,
+            ThemeBackground.GREY, ThemeMode.DARK,
+            0xFF1E1F22.toInt(), 0xFF2A1D1D.toInt(), 0xFFF2F2F2.toInt(),
+            0xFFEF5350.toInt(), 0xFFC2A8A8.toInt(),
+            "Cloud grey background with Kumkum red accent"
+        ),
+        ThemeSpec(
+            25, "lotus_you", "Lotus Material You", ThemeGroup.MATERIAL_YOU,
+            ThemeBackground.WHITE, ThemeMode.LIGHT,
+            0xFFFFFFFF.toInt(), 0xFFFFF1F6.toInt(), 0xFF24141B.toInt(),
+            0xFFC2185B.toInt(), 0xFF7A5865.toInt(),
+            "Lotus white background with system wallpaper accent color",
+            dynamicAccent = true
+        ),
+        ThemeSpec(
+            26, "morpankh_you", "Morpankh Material You", ThemeGroup.MATERIAL_YOU,
+            ThemeBackground.GREY, ThemeMode.DARK,
+            0xFF172426.toInt(), 0xFF203133.toInt(), 0xFFEAF5F5.toInt(),
+            0xFF26C6DA.toInt(), 0xFFA9C4C7.toInt(),
+            "Teal grey background with system wallpaper accent color",
+            dynamicAccent = true
+        ),
+        ThemeSpec(
+            27, "jamun_you", "Jamun Material You", ThemeGroup.MATERIAL_YOU,
+            ThemeBackground.BLACK, ThemeMode.DARK,
+            0xFF000000.toInt(), 0xFF140F1B.toInt(), 0xFFFFFFFF.toInt(),
+            0xFFD0BCFF.toInt(), 0xFFC9BFD8.toInt(),
+            "Deep black background with system wallpaper accent color",
+            dynamicAccent = true
         )
     )
 
@@ -264,12 +317,13 @@ internal object ThemeCatalog {
             mcc = theme.mcc,
             uiModeNight = !light,
             sdkVersion = 0,
-            overrides = buildOverrides(light, bg, surface, text, accent, accentInverse),
+            overrides = buildOverrides(light, bg, surface, text, accent, accentInverse, ThemeColor.Argb(theme.subtle)),
             accent = accent,
             accentInverse = accentInverse,
             bg = bg,
             surface = surface,
-            text = text
+            text = text,
+            subtle = ThemeColor.Argb(theme.subtle)
         )
     }
 
@@ -287,20 +341,25 @@ internal object ThemeCatalog {
         return ThemeArscChunk(
             mcc = theme.mcc,
             uiModeNight = !light,
-            sdkVersion = 31,
+            // Material You visibility is enforced in AppForgeTheme (Android
+            // 12+). Keeping the chunk unversioned avoids version-qualifier
+            // mismatches on newer Android releases such as API 36.
+            sdkVersion = 0,
             overrides = buildOverrides(
                 light,
                 bg,
                 surface,
                 text,
                 accentRef,
-                accentInverse
+                accentInverse,
+                ThemeColor.Argb(theme.subtle)
             ),
             accent = accentRef,
             accentInverse = accentInverse,
             bg = bg,
             surface = surface,
-            text = text
+            text = text,
+            subtle = ThemeColor.Argb(theme.subtle)
         )
     }
 
@@ -315,6 +374,7 @@ internal object ThemeCatalog {
         )
         val surf = ThemeColor.Reference(ANDROID_SYSTEM_NEUTRAL1_100)
         val surfDark = ThemeColor.Reference(ANDROID_SYSTEM_NEUTRAL1_800)
+        val subtleSide = ThemeColor.Reference(ANDROID_SYSTEM_NEUTRAL1_100)
         val overrides = if (light) {
             buildOverrides(
                 light = true,
@@ -322,7 +382,8 @@ internal object ThemeCatalog {
                 surface = surf,
                 text = foregroundSide,
                 accent = accent,
-                accentInverse = accentInverse
+                accentInverse = accentInverse,
+                subtle = subtleSide
             )
         } else {
             buildOverrides(
@@ -331,19 +392,21 @@ internal object ThemeCatalog {
                 surface = surfDark,
                 text = backgroundSide,
                 accent = accent,
-                accentInverse = accentInverse
+                accentInverse = accentInverse,
+                subtle = subtleSide
             )
         }
         return ThemeArscChunk(
             mcc = theme.mcc,
             uiModeNight = !light,
-            sdkVersion = 31,
+            sdkVersion = 0,
             overrides = overrides,
             accent = accent,
             accentInverse = accentInverse,
             bg = if (light) backgroundSide else foregroundSide,
             surface = if (light) surf else surfDark,
-            text = if (light) foregroundSide else backgroundSide
+            text = if (light) foregroundSide else backgroundSide,
+            subtle = ThemeColor.Reference(ANDROID_SYSTEM_NEUTRAL1_100)
         )
     }
 
@@ -353,7 +416,8 @@ internal object ThemeCatalog {
         surface: ThemeColor,
         text: ThemeColor,
         accent: ThemeColor,
-        accentInverse: ThemeColor
+        accentInverse: ThemeColor,
+        subtle: ThemeColor
     ): Map<String, ThemeColor> {
         val result = linkedMapOf<String, ThemeColor>()
         fun put(name: String, color: ThemeColor) {
@@ -369,6 +433,19 @@ internal object ThemeCatalog {
             put(prefix, color)
             put(prefix + "_opacity95", withAlpha(color, 0xF2))
             put(prefix + "_opacity98", withAlpha(color, 0xFA))
+        }
+        fun blend(fg: ThemeColor, back: ThemeColor, amount: Float): ThemeColor {
+            if (fg !is ThemeColor.Argb || back !is ThemeColor.Argb) return back
+            val inv = 1f - amount
+            val a = (((fg.value ushr 24) and 0xFF) * amount + ((back.value ushr 24) and 0xFF) * inv)
+                .toInt().coerceIn(0, 255)
+            val r = (((fg.value shr 16) and 0xFF) * amount + ((back.value shr 16) and 0xFF) * inv)
+                .toInt().coerceIn(0, 255)
+            val g = (((fg.value shr 8) and 0xFF) * amount + ((back.value shr 8) and 0xFF) * inv)
+                .toInt().coerceIn(0, 255)
+            val b = ((fg.value and 0xFF) * amount + (back.value and 0xFF) * inv)
+                .toInt().coerceIn(0, 255)
+            return ThemeColor.Argb((a shl 24) or (r shl 16) or (g shl 8) or b)
         }
         // In light mode white* are backgrounds and black* are foreground text.
         // In dark mode black* are backgrounds and white* are foreground text.
@@ -414,6 +491,22 @@ internal object ThemeCatalog {
         put("yt_separator_light", withAlpha(text, 0x33))
         put("yt_separator_dark", withAlpha(text, 0x33))
         put("yt_status_bar_background_dark", bg)
+        put("navigation_bar_background_light", bg)
+        put("navigation_bar_background_dark", bg)
+
+        // Hardcoded Litho surfaces that otherwise remain white/grey in dark
+        // themes (feedback/survey cards, category chips, header icons).
+        val chipBg = blend(text, bg, 0.12f)
+        put("yt_chip_background_light", chipBg)
+        put("yt_chip_background_dark", chipBg)
+        put("inline_survey_background_color", surface)
+        put("reel_player_survey_background", surface)
+        put("survey_smiley", accent)
+        put("yt_header_icon_light", text)
+        put("yt_sys_color_baseline_light_text_secondary", subtle)
+        put("yt_sys_color_baseline_dark_text_secondary", subtle)
+        put("yt_sys_color_baseline_mobile_light_default_text_secondary_inverse", subtle)
+        put("yt_sys_color_baseline_mobile_dark_default_text_secondary_inverse", subtle)
 
         // Accent colors used by YouTube buttons, links, progress, switches,
         // selected tabs/navigation, settings controls and tinted icons.
@@ -459,6 +552,7 @@ internal object ThemeCatalog {
                 name.contains("_default_base_background") &&
                     !name.contains("_add_on_") -> chunk.bg
                 name.endsWith("_inverted_background") -> chunk.text
+                name.endsWith("_text_secondary") -> chunk.subtle
                 else -> null
             }
         }

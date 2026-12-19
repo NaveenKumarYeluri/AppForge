@@ -42,8 +42,8 @@ Patches are implemented specifically for this project against each app's code.
   save the APK anywhere through the system file picker.
 - **In-app settings** — patched YouTube builds include an **AppForge Settings** toolbar entry styled like YouTube's own settings icon. The settings home lists parent categories (Themes, Ads, Playback, Interface, Network, Sharing, Shorts, Diagnostics) and opens categorised child pages with runtime toggles, so every applied patch can be enabled or disabled without re-patching.
 - **Themes** — selectable themes in AppForge Settings with Indian names and a palette preview (background, foreground, accent and surface) on every item:
-  - **Normal themes** — white, black and grey backgrounds with multiple accents (for example Chandan White, Lotus White, Kajal Black, Sindoor Black, Badal Grey). Works on every supported Android version.
-  - **Material You themes** — wallpaper-based, white, grey and black variants (Indraprastha, Chandan, Badal and Kajal Material You) using Android 12+ dynamic wallpaper colours. Pre-Android 12 builds show a warning styled with the active theme and list normal themes only.
+  - **Normal themes** — white, black and grey backgrounds with multiple accents: Chandan White, Lotus White, Neelkanth White, Mehndi White, Haldi White, Kumkum White, Jamun White; Kajal Black, Sindoor Black, Neel Black, Panna Black, Gulabi Black, Sona Black, Morpankh Black; Badal Grey, Kesar Grey, Panna Grey, Rani Grey, Chakra Grey, Kumkum Grey. Works on every supported Android version.
+  - **Material You themes** — wallpaper-based, white, grey and black variants (Indraprastha, Chandan, Badal, Kajal, Lotus, Morpankh and Jamun Material You) using Android 12+ dynamic wallpaper colours. These entries are only usable on Android 12 / API 31 or newer; pre-Android 12 builds show a warning styled with the active theme and list normal themes only.
   - **Default** — white + saffron (Chandan White). Theme changes apply to YouTube's own settings, menus, icons and accent controls as well as the AppForge Settings page, and can be changed at any time from AppForge Settings.
 
 ---
@@ -134,6 +134,16 @@ skipped.
 
 Patch compatibility is version-specific. YouTube's code changes every release;
 the dashboard shows the recommended target version and lets you override it.
+
+## Credits
+
+- Theme colour-resource semantics and the idea of remapping hardcoded neutral
+  drawable colours were inspired by the [ReVanced](https://github.com/ReVanced/revanced-patches)
+  project's YouTube theme patches. AppForge's implementation is independent: it
+  injects per-theme ARSC colour configurations, performs runtime style remapping,
+  and adds its own Indian-named theme catalog, palette preview and settings UI.
+- Custom microG and YouTube patch compatibility follow the ReVanced ecosystem;
+  AppForge never modifies or replaces the stock YouTube app.
 
 ### Manager (`appforge-manager`)
 
