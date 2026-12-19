@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.Menu;
@@ -49,6 +50,7 @@ public final class AppForgeSettings {
     public static final String KEY_SPOOF_APP_VERSION_TARGET = "spoof_app_version_target";
     public static final String KEY_CLONE_CRASH_LOG = "clone_crash_log";
     public static final String KEY_CUSTOM_THEME = "custom_theme";
+    public static final String KEY_THEMES = "themes";
     public static final String KEY_DISABLE_HAPTIC_FEEDBACK = "disable_haptic_feedback";
     public static final String KEY_DISABLE_FORCED_AUTO_CAPTIONS = "disable_forced_auto_captions";
     public static final String KEY_DISABLE_QUIC_PROTOCOL = "disable_quic_protocol";
@@ -62,6 +64,7 @@ public final class AppForgeSettings {
     private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;
+    private static volatile boolean lifecycleRegistered;
 
     private AppForgeSettings() {
     }
@@ -78,6 +81,61 @@ public final class AppForgeSettings {
             } catch (Throwable ignored) {
             }
         }
+        try {
+            AppForgeTheme.applyToContext(app);
+        } catch (Throwable ignored) {
+        }
+        if (!lifecycleRegistered && app instanceof Application) {
+            lifecycleRegistered = true;
+            try {
+                ((Application) app).registerActivityLifecycleCallbacks(
+                        new Application.ActivityLifecycleCallbacks() {
+                            @Override
+                            public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
+                            }
+
+                            @Override
+                            public void onActivityStarted(Activity activity) {
+                            }
+
+                            @Override
+                            public void onActivityResumed(Activity activity) {
+                                try {
+                                    if (AppForgeTheme.handleActivityResumed(activity)
+                                            && !activity.isFinishing()) {
+                                        activity.recreate();
+                                    }
+                                } catch (Throwable ignored) {
+                                }
+                            }
+
+                            @Override
+                            public void onActivityPaused(Activity activity) {
+                            }
+
+                            @Override
+                            public void onActivityStopped(Activity activity) {
+                            }
+
+                            @Override
+                            public void onActivitySaveInstanceState(
+                                    Activity activity, Bundle outState) {
+                            }
+
+                            @Override
+                            public void onActivityDestroyed(Activity activity) {
+                            }
+                        });
+            } catch (Throwable ignored) {
+                lifecycleRegistered = false;
+            }
+        }
+    }
+
+    public static Context getAppContext() {
+        Context current = appContext;
+        if (current != null) return current;
+        return context();
     }
 
     private static Context context() {
@@ -235,9 +293,18 @@ public final class AppForgeSettings {
         try {
             MenuItem existing = menu.findItem(0x00AF0001);
             if (existing != null) return;
-            MenuItem item = menu.add(0, 0x00AF0001, 0, "AppForge");
+            MenuItem item = menu.add(0, 0x00AF0001, 0, "AppForge Settings");
             item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-            item.setIcon(android.R.drawable.ic_menu_manage);
+            if (Build.VERSION.SDK_INT >= 26) {
+                item.setContentDescription("AppForge Settings");
+                item.setTooltipText("AppForge Settings");
+            }
+            android.graphics.drawable.Drawable icon = loadYouTubeSettingsIcon(activity);
+            if (icon != null) {
+                item.setIcon(icon);
+            } else {
+                item.setIcon(android.R.drawable.ic_menu_manage);
+            }
             item.setOnMenuItemClickListener(new MenuItem.OnMenuItemClickListener() {
                 @Override
                 public boolean onMenuItemClick(MenuItem clicked) {
@@ -252,6 +319,29 @@ public final class AppForgeSettings {
             });
         } catch (Throwable ignored) {
         }
+    }
+
+    private static android.graphics.drawable.Drawable loadYouTubeSettingsIcon(Activity activity) {
+        try {
+            int flags = activity.getResources().getConfiguration().uiMode;
+            boolean night = (flags & 0x30) == 0x20;
+            String[] names = new String[] {
+                    "yt_outline_gear_vd_theme_24",
+                    night ? "yt_outline_gear_white_24" : "yt_outline_gear_black_24",
+                    "yt_outline_gear_black_24",
+                    "ic_settings_grey"
+            };
+            for (String name : names) {
+                int id = activity.getResources().getIdentifier(
+                        name, "drawable", activity.getPackageName());
+                if (id == 0) continue;
+                android.graphics.drawable.Drawable drawable =
+                        activity.getResources().getDrawable(id, activity.getTheme());
+                if (drawable != null) return drawable;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /** Opens the settings page from anywhere (used for diagnostics/testing). */

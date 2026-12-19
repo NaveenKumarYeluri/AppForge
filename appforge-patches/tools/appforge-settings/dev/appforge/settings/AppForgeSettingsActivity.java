@@ -1,14 +1,13 @@
 package dev.appforge.settings;
 
 import android.app.Activity;
-import android.content.Context;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -16,21 +15,44 @@ import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * In-app AppForge settings page. Built entirely with framework widgets so the
  * patch needs no compiled resources or aapt2 on the phone.
+ *
+ * The UI is hierarchical: the home page lists parent categories, and each
+ * category opens a dedicated child page. Themes have an extra level so normal
+ * and Material You themes are not mixed into one long list.
  */
 public class AppForgeSettingsActivity extends Activity {
 
-    private static final int BG = 0xFF121212;
-    private static final int CARD = 0xFF1E1E1E;
-    private static final int TEXT = 0xFFF1F1F1;
-    private static final int SUBTEXT = 0xFFAAAAAA;
-    private static final int ACCENT = 0xFF3EA6FF;
+    private static final int CARD_RADIUS_DP = 12;
+    private static final int PAGE_HOME = 0;
+    private static final int PAGE_THEMES = 1;
+    private static final int PAGE_THEMES_NORMAL = 2;
+    private static final int PAGE_THEMES_MATERIAL_YOU = 3;
+    private static final int PAGE_ADS = 4;
+    private static final int PAGE_PLAYBACK = 5;
+    private static final int PAGE_INTERFACE = 6;
+    private static final int PAGE_NETWORK = 7;
+    private static final int PAGE_SHARING = 8;
+    private static final int PAGE_SHORTS = 9;
+    private static final int PAGE_DIAGNOSTICS = 10;
+
+    private int colorBg;
+    private int colorSurface;
+    private int colorText;
+    private int colorAccent;
+    private int colorSubtle;
+
+    private LinearLayout content;
+    private TextView topBarTitle;
+    private int currentPage = PAGE_HOME;
 
     private static final class Entry {
         final String key;
@@ -45,121 +67,222 @@ public class AppForgeSettingsActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        setTheme(android.R.style.Theme_Material);
+        setTheme(android.R.style.Theme_Material_NoActionBar);
+        AppForgeTheme.applyToActivity(this);
         super.onCreate(savedInstanceState);
         AppForgeSettings.install(this);
-        setTitle("AppForge Settings");
-        if (getActionBar() != null) {
-            getActionBar().setDisplayHomeAsUpEnabled(true);
-            getActionBar().setBackgroundDrawable(new ColorDrawable(0xFF0F0F0F));
+        if (savedInstanceState != null) {
+            currentPage = savedInstanceState.getInt("appforge_page", PAGE_HOME);
         }
+        int[] palette = AppForgeTheme.paletteForSelected(this);
+        colorBg = palette[0];
+        colorSurface = palette[1];
+        colorText = palette[2];
+        colorAccent = palette[3];
+        colorSubtle = palette[4];
+
+        Window window = getWindow();
+        if (window != null) {
+            window.setStatusBarColor(colorBg);
+            window.setNavigationBarColor(colorBg);
+            int flags = window.getDecorView().getSystemUiVisibility();
+            if (isLight(colorBg)) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            } else {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (isLight(colorBg)) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
+        }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(colorBg);
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(colorSurface);
+        topBar.setPadding(dp(10), dp(10), dp(12), dp(10));
+
+        TextView back = new TextView(this);
+        back.setText("\u2190");
+        back.setTextColor(colorAccent);
+        back.setTextSize(24f);
+        back.setPadding(dp(6), dp(2), dp(12), dp(2));
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                handleBack();
+            }
+        });
+        topBar.addView(back);
+
+        topBarTitle = new TextView(this);
+        topBarTitle.setTextColor(colorText);
+        topBarTitle.setTextSize(20f);
+        topBarTitle.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.addView(topBarTitle, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(topBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        scroll.setBackgroundColor(colorBg);
         scroll.setFillViewport(true);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout content = new LinearLayout(this);
+        content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(16), dp(16), dp(28));
+        content.setPadding(dp(14), dp(12), dp(14), dp(28));
 
-        TextView header = new TextView(this);
-        header.setText("AppForge Settings");
-        header.setTextColor(TEXT);
-        header.setTextSize(22f);
-        header.setPadding(dp(4), 0, dp(4), dp(4));
-        content.addView(header);
+        scroll.addView(content, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll);
+        setContentView(root);
+        renderPage();
+    }
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("appforge_page", currentPage);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (currentPage == PAGE_HOME) {
+            super.onBackPressed();
+        } else {
+            handleBack();
+        }
+    }
+
+    private void handleBack() {
+        if (currentPage == PAGE_HOME) {
+            finish();
+        } else {
+            currentPage = parentPage(currentPage);
+            renderPage();
+        }
+    }
+
+    private static int parentPage(int page) {
+        if (page == PAGE_THEMES_NORMAL || page == PAGE_THEMES_MATERIAL_YOU) return PAGE_THEMES;
+        return PAGE_HOME;
+    }
+
+    private void renderPage() {
+        content.removeAllViews();
+        topBarTitle.setText(pageTitle(currentPage));
+        if (currentPage == PAGE_HOME) {
+            buildHome();
+        } else if (currentPage == PAGE_THEMES) {
+            buildThemesHome();
+        } else if (currentPage == PAGE_THEMES_NORMAL) {
+            buildThemeList(false);
+        } else if (currentPage == PAGE_THEMES_MATERIAL_YOU) {
+            buildThemeList(true);
+        } else if (currentPage == PAGE_ADS) {
+            buildEntryPage(adsEntries(), false);
+        } else if (currentPage == PAGE_PLAYBACK) {
+            buildEntryPage(playbackEntries(), true);
+        } else if (currentPage == PAGE_INTERFACE) {
+            buildEntryPage(interfaceEntries(), false);
+        } else if (currentPage == PAGE_NETWORK) {
+            buildEntryPage(networkEntries(), false);
+        } else if (currentPage == PAGE_SHARING) {
+            buildEntryPage(sharingEntries(), false);
+        } else if (currentPage == PAGE_SHORTS) {
+            buildEntryPage(shortsEntries(), false);
+        } else if (currentPage == PAGE_DIAGNOSTICS) {
+            buildEntryPage(diagnosticsEntries(), false);
+        }
+    }
+
+    private String pageTitle(int page) {
+        switch (page) {
+            case PAGE_THEMES: return "Themes";
+            case PAGE_THEMES_NORMAL: return "Normal Themes";
+            case PAGE_THEMES_MATERIAL_YOU: return "Material You Themes";
+            case PAGE_ADS: return "Ads";
+            case PAGE_PLAYBACK: return "Playback";
+            case PAGE_INTERFACE: return "Interface";
+            case PAGE_NETWORK: return "Network";
+            case PAGE_SHARING: return "Sharing";
+            case PAGE_SHORTS: return "Shorts";
+            case PAGE_DIAGNOSTICS: return "Diagnostics";
+            default: return "AppForge Settings";
+        }
+    }
+
+    private void buildHome() {
         TextView intro = new TextView(this);
-        intro.setText("Runtime controls for patches applied to this build. Changes apply immediately.");
-        intro.setTextColor(SUBTEXT);
+        intro.setText("Runtime controls for patches applied to this build. Choose a category to configure its options.");
+        intro.setTextColor(colorSubtle);
         intro.setTextSize(13f);
-        intro.setPadding(dp(4), 0, dp(4), dp(14));
+        intro.setPadding(dp(4), 0, dp(4), dp(8));
         content.addView(intro);
 
-        boolean anySection = false;
-
-        anySection |= addSection(content, "Ads", new Entry[] {
-                new Entry(AppForgeSettings.KEY_HIDE_ADS_VIDEO,
-                        "In-stream video ads",
-                        "Block ads played before or during a video."),
-                new Entry(AppForgeSettings.KEY_HIDE_ADS_FEED,
-                        "Feed & sponsored cards",
-                        "Hide promoted posts in the home and search feeds."),
-                new Entry(AppForgeSettings.KEY_HIDE_ADS_SHORTS,
-                        "Shorts ads",
-                        "Block ads inserted between Shorts."),
-                new Entry(AppForgeSettings.KEY_HIDE_ADS_OVERLAY,
-                        "Banner & overlay ads",
-                        "Hide banners shown over the player.")
-        });
-
-        boolean playback = addSection(content, "Playback", new Entry[] {
-                new Entry(AppForgeSettings.KEY_FIX_VIDEO_PLAYBACK,
-                        "Fix video playback",
-                        "Fetch spoofed video streams and disable SABR so videos play past 60 seconds."),
-                new Entry(AppForgeSettings.KEY_BACKGROUND_PLAYBACK,
-                        "Background playback",
-                        "Keep audio playing when YouTube is minimized or the screen is off."),
-                new Entry(AppForgeSettings.KEY_SPOOF_APP_VERSION,
-                        "Spoof app version",
-                        "Report an older client version in the player request."),
-                new Entry(AppForgeSettings.KEY_DISABLE_HAPTIC_FEEDBACK,
-                        "Disable haptic feedback",
-                        "Turn off vibration feedback for seek, scrub, markers and zoom."),
-                new Entry(AppForgeSettings.KEY_DISABLE_FORCED_AUTO_CAPTIONS,
-                        "Disable forced auto captions",
-                        "Prevent YouTube from automatically enabling captions when a video starts.")
-        });
-        if (playback) {
-            anySection = true;
-            if (AppForgeSettings.isApplied(AppForgeSettings.KEY_SPOOF_APP_VERSION)) {
-                addVersionChooser(content);
-            }
+        int categories = 0;
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_THEMES)
+                && !AppForgeTheme.themes(this).isEmpty()) {
+            AppForgeTheme.ThemeInfo current = AppForgeTheme.findTheme(
+                    this, AppForgeTheme.selectedThemeId(this));
+            addMenuCard("Themes",
+                    current != null
+                            ? "Current: " + current.name + " \u00b7 Normal and Material You themes"
+                            : "Normal and Material You themes",
+                    PAGE_THEMES, true);
+            categories++;
+        }
+        List<Entry> ads = visibleEntries(adsEntries());
+        if (!ads.isEmpty()) {
+            addMenuCard("Ads", summary(ads.size(), "ad-blocking option"), PAGE_ADS, true);
+            categories++;
+        }
+        List<Entry> playback = visibleEntries(playbackEntries());
+        if (!playback.isEmpty()) {
+            addMenuCard("Playback", summary(playback.size(), "playback option"), PAGE_PLAYBACK, true);
+            categories++;
+        }
+        List<Entry> iface = visibleEntries(interfaceEntries());
+        if (!iface.isEmpty()) {
+            addMenuCard("Interface", summary(iface.size(), "interface option"), PAGE_INTERFACE, true);
+            categories++;
+        }
+        List<Entry> network = visibleEntries(networkEntries());
+        if (!network.isEmpty()) {
+            addMenuCard("Network", summary(network.size(), "network option"), PAGE_NETWORK, true);
+            categories++;
+        }
+        List<Entry> sharing = visibleEntries(sharingEntries());
+        if (!sharing.isEmpty()) {
+            addMenuCard("Sharing", "Share sheet behaviour", PAGE_SHARING, true);
+            categories++;
+        }
+        List<Entry> shorts = visibleEntries(shortsEntries());
+        if (!shorts.isEmpty()) {
+            addMenuCard("Shorts", "Shorts startup behaviour", PAGE_SHORTS, true);
+            categories++;
+        }
+        List<Entry> diagnostics = visibleEntries(diagnosticsEntries());
+        if (!diagnostics.isEmpty()) {
+            addMenuCard("Diagnostics", summary(diagnostics.size(), "diagnostic option"), PAGE_DIAGNOSTICS, true);
+            categories++;
         }
 
-        anySection |= addSection(content, "Interface", new Entry[] {
-                new Entry(AppForgeSettings.KEY_DOWNLOAD_BUTTON,
-                        "Download button",
-                        "Show the download / offline action in the video controls."),
-                new Entry(AppForgeSettings.KEY_CUSTOM_THEME,
-                        "Custom Theme (AMOLED Black)",
-                        "Use pure black backgrounds in dark mode.")
-        });
-
-        anySection |= addSection(content, "Network", new Entry[] {
-                new Entry(AppForgeSettings.KEY_DISABLE_QUIC_PROTOCOL,
-                        "Disable QUIC protocol",
-                        "Use HTTP/2 over TCP instead of QUIC for network requests."),
-                new Entry(AppForgeSettings.KEY_OPEN_LINKS_EXTERNALLY,
-                        "Open links externally",
-                        "Open links in the default browser instead of YouTube's in-app Custom Tab."),
-                new Entry(AppForgeSettings.KEY_DISABLE_LAYOUT_UPDATES,
-                        "Disable layout updates",
-                        "Block remote layout and config headers from changing the YouTube UI.")
-        });
-
-        anySection |= addSection(content, "Sharing", new Entry[] {
-                new Entry(AppForgeSettings.KEY_CHANGE_SHARE_SHEET,
-                        "Change share sheet",
-                        "Use the system share sheet instead of YouTube's custom app list.")
-        });
-
-        anySection |= addSection(content, "Shorts", new Entry[] {
-                new Entry(AppForgeSettings.KEY_DISABLE_RESUMING_SHORTS_ON_STARTUP,
-                        "Disable resuming Shorts on startup",
-                        "Open the normal home feed instead of resuming the Shorts player on launch.")
-        });
-
-        anySection |= addSection(content, "Diagnostics", new Entry[] {
-                new Entry(AppForgeSettings.KEY_CLONE_CRASH_LOG,
-                        "Clone crash log",
-                        "Write startup, lifecycle and crash logs to Download/AppForge/AppForge-clone-start.txt.")
-        });
-
-        if (!anySection) {
+        if (categories == 0) {
             TextView empty = new TextView(this);
             empty.setText("No patches in this build expose runtime settings.");
-            empty.setTextColor(SUBTEXT);
+            empty.setTextColor(colorSubtle);
             empty.setTextSize(14f);
             empty.setPadding(dp(4), dp(8), dp(4), dp(8));
             content.addView(empty);
@@ -167,45 +290,286 @@ public class AppForgeSettingsActivity extends Activity {
 
         TextView footer = new TextView(this);
         footer.setText("AppForge runtime settings");
-        footer.setTextColor(0xFF777777);
+        footer.setTextColor(colorSubtle);
         footer.setTextSize(11f);
         footer.setPadding(dp(4), dp(20), dp(4), 0);
         content.addView(footer);
-
-        scroll.addView(content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
     }
 
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == android.R.id.home) {
-            finish();
-            return true;
+    private void buildThemesHome() {
+        AppForgeTheme.ThemeInfo current = AppForgeTheme.findTheme(
+                this, AppForgeTheme.selectedThemeId(this));
+        if (current != null) {
+            content.addView(makeCurrentThemeCard(current), marginParams(2));
         }
-        return super.onOptionsItemSelected(item);
+        if (!AppForgeTheme.isMaterialYouSupported()) {
+            TextView warning = new TextView(this);
+            warning.setText(
+                    "Material You themes are not supported on this Android version " +
+                    "(requires Android 12 / API 31 or newer). Normal themes are available below.");
+            warning.setTextColor(colorAccent);
+            warning.setTextSize(12.5f);
+            warning.setBackground(cardDrawable(
+                    AppForgeTheme.blend(colorAccent, colorSurface, 0.14f),
+                    AppForgeTheme.withAlpha(colorAccent, 0x88)));
+            warning.setPadding(dp(12), dp(10), dp(12), dp(10));
+            content.addView(warning, marginParams(8));
+        }
+        addMenuCard("Normal Themes",
+                "White, black and grey backgrounds with Indian accent palettes",
+                PAGE_THEMES_NORMAL, true);
+        addMenuCard("Material You Themes",
+                AppForgeTheme.isMaterialYouSupported()
+                        ? "Wallpaper based, white, grey and black variants using Android 12+ dynamic colors"
+                        : "Unavailable: requires Android 12 / API 31 or newer",
+                PAGE_THEMES_MATERIAL_YOU,
+                AppForgeTheme.isMaterialYouSupported());
     }
 
-    private boolean addSection(LinearLayout parent, String title, Entry[] entries) {
-        List<Entry> visible = new ArrayList<Entry>();
-        for (Entry entry : entries) {
-            if (AppForgeSettings.isApplied(entry.key)) visible.add(entry);
+    private View makeCurrentThemeCard(AppForgeTheme.ThemeInfo theme) {
+        int[] palette = AppForgeTheme.paletteFor(this, theme);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorAccent, 0x55)));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        TextView title = new TextView(this);
+        title.setText("Current theme: " + theme.name);
+        title.setTextColor(colorText);
+        title.setTextSize(15f);
+        card.addView(title);
+        TextView desc = new TextView(this);
+        desc.setText(theme.description);
+        desc.setTextColor(colorSubtle);
+        desc.setTextSize(12f);
+        desc.setPadding(0, dp(2), 0, dp(6));
+        card.addView(desc);
+        card.addView(buildPaletteRow(palette));
+        return card;
+    }
+
+    private void buildThemeList(boolean materialYou) {
+        if (materialYou && !AppForgeTheme.isMaterialYouSupported()) {
+            TextView warning = new TextView(this);
+            warning.setText("Material You themes require Android 12 / API 31 or newer.");
+            warning.setTextColor(colorAccent);
+            warning.setTextSize(13f);
+            warning.setBackground(cardDrawable(
+                    AppForgeTheme.blend(colorAccent, colorSurface, 0.14f),
+                    AppForgeTheme.withAlpha(colorAccent, 0x88)));
+            warning.setPadding(dp(12), dp(10), dp(12), dp(10));
+            content.addView(warning, marginParams(6));
+            return;
         }
-        if (visible.isEmpty()) return false;
+        int selectedId = AppForgeTheme.selectedThemeId(this);
+        List<AppForgeTheme.ThemeInfo> themes = AppForgeTheme.themes(this);
+        boolean any = false;
+        for (AppForgeTheme.ThemeInfo theme : themes) {
+            if (theme.isMaterialYou() != materialYou) continue;
+            content.addView(buildThemeRow(theme, theme.id == selectedId), marginParams(6));
+            any = true;
+        }
+        if (!any) {
+            TextView empty = new TextView(this);
+            empty.setText("No themes available.");
+            empty.setTextColor(colorSubtle);
+            content.addView(empty, marginParams(8));
+        }
+    }
 
-        TextView sectionTitle = new TextView(this);
-        sectionTitle.setText(title.toUpperCase());
-        sectionTitle.setTextColor(ACCENT);
-        sectionTitle.setTextSize(12f);
-        sectionTitle.setPadding(dp(4), dp(18), dp(4), dp(6));
-        parent.addView(sectionTitle);
+    private View buildThemeRow(final AppForgeTheme.ThemeInfo theme, boolean selected) {
+        int[] palette = AppForgeTheme.paletteFor(this, theme);
+        int accent = palette[3];
 
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(10), dp(10));
+        if (selected) {
+            row.setBackground(cardDrawable(
+                    AppForgeTheme.blend(accent, colorSurface, 0.16f), accent));
+        } else {
+            row.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorSubtle, 0x33)));
+        }
+        row.setClickable(true);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int current = AppForgeTheme.selectedThemeId(AppForgeSettingsActivity.this);
+                if (current == theme.id) return;
+                if (theme.isMaterialYou() && !AppForgeTheme.isMaterialYouSupported()) {
+                    Toast.makeText(
+                            AppForgeSettingsActivity.this,
+                            "Material You requires Android 12 or newer",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                AppForgeTheme.selectTheme(AppForgeSettingsActivity.this, theme);
+                Toast.makeText(
+                        AppForgeSettingsActivity.this,
+                        "Theme applied: " + theme.name,
+                        Toast.LENGTH_SHORT).show();
+                recreate();
+            }
+        });
+
+        RadioButton radio = new RadioButton(this);
+        radio.setChecked(selected);
+        radio.setClickable(false);
+        radio.setFocusable(false);
+        radio.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+        LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        radioParams.rightMargin = dp(2);
+        row.addView(radio, radioParams);
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout nameRow = new LinearLayout(this);
+        nameRow.setOrientation(LinearLayout.HORIZONTAL);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView nameView = new TextView(this);
+        nameView.setText(theme.name);
+        nameView.setTextColor(colorText);
+        nameView.setTextSize(15.5f);
+        nameRow.addView(nameView);
+
+        if (selected) {
+            TextView badge = new TextView(this);
+            badge.setText("  CURRENT");
+            badge.setTextColor(accent);
+            badge.setTextSize(10.5f);
+            nameRow.addView(badge);
+        }
+        labels.addView(nameRow);
+
+        TextView descView = new TextView(this);
+        descView.setText(theme.description);
+        descView.setTextColor(colorSubtle);
+        descView.setTextSize(12f);
+        descView.setPadding(0, dp(1), 0, dp(5));
+        labels.addView(descView);
+        labels.addView(buildPaletteRow(palette));
+
+        row.addView(labels);
+        return row;
+    }
+
+    /**
+     * Compact preview chip showing the theme background with foreground "Aa"
+     * text and accent bar, followed by explicit BG / FG / accent hex values.
+     */
+    private View buildPaletteRow(int[] palette) {
+        int bg = palette[0];
+        int surface = palette[1];
+        int text = palette[2];
+        int accent = palette[3];
+        LinearLayout paletteRow = new LinearLayout(this);
+        paletteRow.setOrientation(LinearLayout.HORIZONTAL);
+        paletteRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout chip = new LinearLayout(this);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable chipBg = new GradientDrawable();
+        chipBg.setColor(bg);
+        chipBg.setCornerRadius(dp(6));
+        chipBg.setStroke(dp(1), AppForgeTheme.withAlpha(text, 0x66));
+        chip.setBackground(chipBg);
+        chip.setPadding(dp(7), dp(3), dp(7), dp(3));
+
+        TextView aa = new TextView(this);
+        aa.setText("Aa");
+        aa.setTextColor(text);
+        aa.setTextSize(12.5f);
+        chip.addView(aa);
+
+        View accentBar = new View(this);
+        accentBar.setBackgroundColor(accent);
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(dp(14), dp(4));
+        barParams.leftMargin = dp(6);
+        chip.addView(accentBar, barParams);
+        paletteRow.addView(chip);
+
+        TextView hex = new TextView(this);
+        hex.setText(String.format(Locale.US,
+                " BG #%06X  FG #%06X", bg & 0xFFFFFF, text & 0xFFFFFF));
+        hex.setTextColor(colorSubtle);
+        hex.setTextSize(10.5f);
+        paletteRow.addView(hex);
+
+        TextView accentHex = new TextView(this);
+        accentHex.setText(String.format(Locale.US,
+                "\nAccent #%06X  Surface #%06X", accent & 0xFFFFFF, surface & 0xFFFFFF));
+        accentHex.setTextColor(colorSubtle);
+        accentHex.setTextSize(10.5f);
+        paletteRow.addView(accentHex);
+        return paletteRow;
+    }
+
+    private void addMenuCard(String titleText, String subtitleText, final int page, boolean enabled) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorSubtle, 0x33)));
+        row.setPadding(dp(14), dp(14), dp(12), dp(14));
+        row.setClickable(true);
+        row.setAlpha(enabled ? 1f : 0.55f);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!enabled) {
+                    Toast.makeText(
+                            AppForgeSettingsActivity.this,
+                            "Material You requires Android 12 or newer",
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                currentPage = page;
+                renderPage();
+            }
+        });
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView title = new TextView(this);
+        title.setText(titleText);
+        title.setTextColor(colorText);
+        title.setTextSize(16f);
+        labels.addView(title);
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText(subtitleText);
+        subtitle.setTextColor(colorSubtle);
+        subtitle.setTextSize(12f);
+        subtitle.setPadding(0, dp(2), 0, 0);
+        labels.addView(subtitle);
+        row.addView(labels);
+
+        TextView arrow = new TextView(this);
+        arrow.setText("\u203A");
+        arrow.setTextColor(colorAccent);
+        arrow.setTextSize(24f);
+        arrow.setPadding(dp(10), 0, dp(2), 0);
+        row.addView(arrow);
+        content.addView(row, marginParams(6));
+    }
+
+    private void buildEntryPage(Entry[] entries, boolean showVersionChooser) {
+        List<Entry> visible = visibleEntries(entries);
         for (final Entry entry : visible) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackgroundColor(CARD);
+            row.setBackground(cardDrawable(
+                    colorSurface,
+                    AppForgeTheme.withAlpha(colorSubtle, 0x22)));
             row.setPadding(dp(14), dp(12), dp(10), dp(12));
 
             LinearLayout labels = new LinearLayout(this);
@@ -215,13 +579,13 @@ public class AppForgeSettingsActivity extends Activity {
 
             TextView titleView = new TextView(this);
             titleView.setText(entry.title);
-            titleView.setTextColor(TEXT);
+            titleView.setTextColor(colorText);
             titleView.setTextSize(16f);
             labels.addView(titleView);
 
             TextView descView = new TextView(this);
             descView.setText(entry.description);
-            descView.setTextColor(SUBTEXT);
+            descView.setTextColor(colorSubtle);
             descView.setTextSize(12f);
             descView.setPadding(0, dp(2), dp(8), 0);
             labels.addView(descView);
@@ -229,6 +593,9 @@ public class AppForgeSettingsActivity extends Activity {
 
             final Switch toggle = new Switch(this);
             toggle.setChecked(AppForgeSettings.isEnabled(this, entry.key, true));
+            if (Build.VERSION.SDK_INT >= 23) {
+                toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(colorAccent));
+            }
             toggle.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 @Override
                 public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
@@ -236,17 +603,20 @@ public class AppForgeSettingsActivity extends Activity {
                 }
             });
             row.addView(toggle);
-            parent.addView(row, cardParams());
+            content.addView(row, marginParams(6));
         }
-        return true;
+        if (showVersionChooser
+                && AppForgeSettings.isApplied(AppForgeSettings.KEY_SPOOF_APP_VERSION)) {
+            addVersionChooser(content);
+        }
     }
 
     private void addVersionChooser(LinearLayout parent) {
         TextView label = new TextView(this);
         label.setText("Spoofed version");
-        label.setTextColor(SUBTEXT);
+        label.setTextColor(colorSubtle);
         label.setTextSize(12f);
-        label.setPadding(dp(18), dp(10), dp(4), dp(4));
+        label.setPadding(dp(18), dp(14), dp(4), dp(4));
         parent.addView(label);
 
         final String[] versions = {"19.01.34", "19.26.42", "19.33.37", "20.40.45"};
@@ -255,7 +625,7 @@ public class AppForgeSettingsActivity extends Activity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(CARD);
+        box.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorSubtle, 0x33)));
         box.setPadding(dp(10), dp(6), dp(10), dp(6));
 
         final RadioGroup group = new RadioGroup(this);
@@ -263,9 +633,12 @@ public class AppForgeSettingsActivity extends Activity {
             RadioButton radio = new RadioButton(this);
             radio.setId(View.generateViewId());
             radio.setText(version);
-            radio.setTextColor(TEXT);
+            radio.setTextColor(colorText);
             radio.setTextSize(15f);
             radio.setTag(version);
+            if (Build.VERSION.SDK_INT >= 23) {
+                radio.setButtonTintList(android.content.res.ColorStateList.valueOf(colorAccent));
+            }
             if (version.equals(current)) radio.setChecked(true);
             group.addView(radio);
         }
@@ -286,15 +659,125 @@ public class AppForgeSettingsActivity extends Activity {
             }
         });
         box.addView(group);
-        parent.addView(box, cardParams());
+        parent.addView(box, marginParams(6));
     }
 
-    private LinearLayout.LayoutParams cardParams() {
+    private List<Entry> visibleEntries(Entry[] entries) {
+        List<Entry> visible = new ArrayList<Entry>();
+        for (Entry entry : entries) {
+            if (AppForgeSettings.isApplied(entry.key)) visible.add(entry);
+        }
+        return visible;
+    }
+
+    private Entry[] adsEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_HIDE_ADS_VIDEO,
+                        "In-stream video ads",
+                        "Block ads played before or during a video."),
+                new Entry(AppForgeSettings.KEY_HIDE_ADS_FEED,
+                        "Feed & sponsored cards",
+                        "Hide promoted posts in the home and search feeds."),
+                new Entry(AppForgeSettings.KEY_HIDE_ADS_SHORTS,
+                        "Shorts ads",
+                        "Block ads inserted between Shorts."),
+                new Entry(AppForgeSettings.KEY_HIDE_ADS_OVERLAY,
+                        "Banner & overlay ads",
+                        "Hide banners shown over the player.")
+        };
+    }
+
+    private Entry[] playbackEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_FIX_VIDEO_PLAYBACK,
+                        "Fix video playback",
+                        "Fetch spoofed video streams and disable SABR so videos play past 60 seconds."),
+                new Entry(AppForgeSettings.KEY_BACKGROUND_PLAYBACK,
+                        "Background playback",
+                        "Keep audio playing when YouTube is minimized or the screen is off."),
+                new Entry(AppForgeSettings.KEY_SPOOF_APP_VERSION,
+                        "Spoof app version",
+                        "Report an older client version in the player request."),
+                new Entry(AppForgeSettings.KEY_DISABLE_HAPTIC_FEEDBACK,
+                        "Disable haptic feedback",
+                        "Turn off vibration feedback for seek, scrub, markers and zoom."),
+                new Entry(AppForgeSettings.KEY_DISABLE_FORCED_AUTO_CAPTIONS,
+                        "Disable forced auto captions",
+                        "Prevent YouTube from automatically enabling captions when a video starts.")
+        };
+    }
+
+    private Entry[] interfaceEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_DOWNLOAD_BUTTON,
+                        "Download button",
+                        "Show the download / offline action in the video controls.")
+        };
+    }
+
+    private Entry[] networkEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_DISABLE_QUIC_PROTOCOL,
+                        "Disable QUIC protocol",
+                        "Use HTTP/2 over TCP instead of QUIC for network requests."),
+                new Entry(AppForgeSettings.KEY_OPEN_LINKS_EXTERNALLY,
+                        "Open links externally",
+                        "Open links in the default browser instead of YouTube's in-app Custom Tab."),
+                new Entry(AppForgeSettings.KEY_DISABLE_LAYOUT_UPDATES,
+                        "Disable layout updates",
+                        "Block remote layout and config headers from changing the YouTube UI.")
+        };
+    }
+
+    private Entry[] sharingEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_CHANGE_SHARE_SHEET,
+                        "Change share sheet",
+                        "Use the system share sheet instead of YouTube's custom app list.")
+        };
+    }
+
+    private Entry[] shortsEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_DISABLE_RESUMING_SHORTS_ON_STARTUP,
+                        "Disable resuming Shorts on startup",
+                        "Open the normal home feed instead of resuming the Shorts player on launch.")
+        };
+    }
+
+    private Entry[] diagnosticsEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_CLONE_CRASH_LOG,
+                        "Clone crash log",
+                        "Write startup, lifecycle and crash logs to Download/AppForge/AppForge-clone-start.txt.")
+        };
+    }
+
+    private static String summary(int count, String noun) {
+        return count + " " + noun + (count == 1 ? "" : "s");
+    }
+
+    private GradientDrawable cardDrawable(int fill, int stroke) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(dp(CARD_RADIUS_DP));
+        drawable.setStroke(dp(1), stroke);
+        return drawable;
+    }
+
+    private LinearLayout.LayoutParams marginParams(int topDp) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(6);
+        params.topMargin = dp(topDp);
         return params;
+    }
+
+    private static boolean isLight(int color) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        return (r * 299 + g * 587 + b * 114) / 1000 >= 160;
     }
 
     private int dp(int value) {
