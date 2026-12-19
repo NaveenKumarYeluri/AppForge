@@ -54,6 +54,7 @@ public final class AppForgeSettings {
     public static final String KEY_DISABLE_QUIC_PROTOCOL = "disable_quic_protocol";
     public static final String KEY_OPEN_LINKS_EXTERNALLY = "open_links_externally";
     public static final String KEY_CHANGE_SHARE_SHEET = "change_share_sheet";
+    public static final String KEY_DISABLE_RESUMING_SHORTS_ON_STARTUP = "disable_resuming_shorts_on_startup";
 
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());

@@ -141,6 +141,12 @@ public class AppForgeSettingsActivity extends Activity {
                         "Use the system share sheet instead of YouTube's custom app list.")
         });
 
+        anySection |= addSection(content, "Shorts", new Entry[] {
+                new Entry(AppForgeSettings.KEY_DISABLE_RESUMING_SHORTS_ON_STARTUP,
+                        "Disable resuming Shorts on startup",
+                        "Open the normal home feed instead of resuming the Shorts player on launch.")
+        });
+
         anySection |= addSection(content, "Diagnostics", new Entry[] {
                 new Entry(AppForgeSettings.KEY_CLONE_CRASH_LOG,
                         "Clone crash log",
