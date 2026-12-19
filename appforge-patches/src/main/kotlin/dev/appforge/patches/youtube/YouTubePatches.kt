@@ -20,7 +20,7 @@ import dev.appforge.patches.youtube.quic.DisableQuicProtocolPatch
 import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
 import dev.appforge.patches.youtube.share.ChangeShareSheetPatch
 import dev.appforge.patches.youtube.shorts.DisableResumingShortsOnStartupPatch
-import dev.appforge.patches.youtube.theme.CustomThemePatch
+import dev.appforge.patches.youtube.theme.ThemePatch
 
 /**
  * Patch bundle for YouTube.
@@ -63,7 +63,7 @@ object YouTubePatches : AppPatchBundle {
         DisableResumingShortsOnStartupPatch::class.java,
         DisableLayoutUpdatesPatch::class.java,
         DiagnosticLoggingPatch::class.java,
-        CustomThemePatch::class.java
+        ThemePatch::class.java
     )
 
     override val packageName: String = PACKAGE_NAME
@@ -116,8 +116,8 @@ object YouTubePatches : AppPatchBundle {
             factory = { _ -> DiagnosticLoggingPatch() }
         ),
         patchDescription(
-            defaultEnabled = false,
-            factory = { _ -> CustomThemePatch() }
+            defaultEnabled = true,
+            factory = { _ -> ThemePatch() }
         )
     )
 

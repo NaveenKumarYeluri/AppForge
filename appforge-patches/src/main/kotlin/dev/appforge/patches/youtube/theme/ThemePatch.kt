@@ -1,0 +1,297 @@
+package dev.appforge.patches.youtube.theme
+
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
+import dev.appforge.patcher.bytecode.BytecodeContext
+import dev.appforge.patcher.patch.BytecodePatch
+import dev.appforge.patcher.patch.CompatiblePackage
+import dev.appforge.patcher.patch.PatchException
+import dev.appforge.patcher.patch.PatchMetadata
+import dev.appforge.patches.youtube.YouTubePatches
+import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
+import dev.appforge.patches.youtube.settings.SettingsRuntime
+
+/**
+ * Adds the AppForge theme engine to YouTube.
+ *
+ * - `ThemeResourcesPatch` injects color configurations for every theme into
+ *   `resources.arsc`.
+ * - Every Activity's `onCreate` applies the selected theme's resource config
+ *   before the Activity builds its UI.
+ * - The theme picker and palette previews live in AppForge Settings.
+ */
+@PatchMetadata(
+    name = "AppForge Themes",
+    description = "Adds selectable white, black and grey themes plus Material You themes with Indian accent palettes, configurable in AppForge Settings.",
+    compatiblePackages = [
+        CompatiblePackage(
+            packageName = YouTubePatches.PACKAGE_NAME,
+            versions = [YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION]
+        )
+    ],
+    dependencies = [AppForgeSettingsPatch::class, ThemeResourcesPatch::class],
+    enabled = true
+)
+class ThemePatch : BytecodePatch() {
+
+    override fun execute(context: BytecodeContext) {
+        SettingsRuntime.ensureHelper(context)
+        val applyTheme = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "applyToActivity",
+            listOf("Landroid/app/Activity;"),
+            "V"
+        )
+        // Activity.onCreate is a fallback for Activities that do not override
+        // attachBaseContext; the early hook runs before the Activity theme is resolved.
+        var attachHooks = 0
+        for (classDef in context.classes.toList()) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            if (!extendsActivity(context, classDef.type)) continue
+            for (method in classDef.methods.toList()) {
+                if (method.name != "onCreate" ||
+                    method.returnType != "V" ||
+                    method.parameterTypes != listOf("Landroid/os/Bundle;") ||
+                    method.implementation == null
+                ) {
+                    continue
+                }
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                val impl = mutable.implementation ?: continue
+                // instance method with one Bundle parameter: this is registerCount - 2
+                val thisRegister = impl.registerCount - 2
+                if (thisRegister < 0) continue
+                mutable.insertInstruction(
+                    0,
+                    SettingsRuntime.singleRegisterInvoke(thisRegister, applyTheme)
+                )
+            }
+        }
+        for (classDef in context.classes.toList()) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            if (!extendsActivity(context, classDef.type)) continue
+            for (method in classDef.methods.toList()) {
+                if (method.name != "attachBaseContext" ||
+                    method.returnType != "V" ||
+                    method.parameterTypes != listOf("Landroid/content/Context;") ||
+                    method.implementation == null
+                ) {
+                    continue
+                }
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                val impl = mutable.implementation ?: continue
+                val instructions = impl.instructions.toList()
+                val superIndex = instructions.indexOfFirst { instruction ->
+                    if (instruction.opcode != com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER &&
+                        instruction.opcode != com.android.tools.smali.dexlib2.Opcode.INVOKE_SUPER_RANGE
+                    ) {
+                        return@indexOfFirst false
+                    }
+                    val reference =
+                        (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                            ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                    reference != null &&
+                        reference.name == "attachBaseContext" &&
+                        reference.parameterTypes == listOf("Landroid/content/Context;")
+                }
+                if (superIndex < 0) continue
+                val thisRegister = impl.registerCount - 2
+                if (thisRegister < 0) continue
+                mutable.insertInstruction(
+                    superIndex + 1,
+                    SettingsRuntime.singleRegisterInvoke(thisRegister, applyTheme)
+                )
+                attachHooks++
+            }
+        }
+        if (attachHooks == 0) {
+            throw PatchException("Could not locate any Activity.attachBaseContext methods for theming")
+        }
+        SettingsRuntime.markApplied(context, SETTING_KEY)
+        injectThemeResRemapHook(context)
+        injectNightModeHook(context)
+    }
+
+    /**
+     * YouTube resolves its Light/Dark theme style from its own theme setting
+     * and passes the style resource id to setTheme(int). Remap that id so the
+     * YouTube UI matches the AppForge theme's light/dark mode.
+     */
+    private fun injectThemeResRemapHook(context: BytecodeContext) {
+        val adjustMethod = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "adjustThemeResId",
+            listOf("Landroid/app/Activity;", "I"),
+            "I"
+        )
+        var hooked = 0
+        for (classDef in context.classes.toList()) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            if (!extendsActivity(context, classDef.type)) continue
+            for (method in classDef.methods.toList()) {
+                if (method.name != "setTheme" ||
+                    method.returnType != "V" ||
+                    method.parameterTypes != listOf("I") ||
+                    method.implementation == null ||
+                    (method.accessFlags and 0x8) != 0
+                ) {
+                    continue
+                }
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                val impl = mutable.implementation ?: continue
+                val paramReg = impl.registerCount - 1
+                val thisReg = impl.registerCount - 2
+                if (paramReg < 0 || thisReg < 0) continue
+                // Reuse the int parameter register for the remapped style id.
+                val registerCount = if (thisReg <= 15 && paramReg <= 15) {
+                    com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC,
+                        2,
+                        thisReg,
+                        paramReg,
+                        0, 0, 0,
+                        adjustMethod
+                    )
+                } else {
+                    com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc(
+                        com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC_RANGE,
+                        thisReg,
+                        2,
+                        adjustMethod
+                    )
+                }
+                mutable.insertInstruction(0, registerCount)
+                mutable.insertInstruction(
+                    1,
+                    com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x(
+                        com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT,
+                        paramReg
+                    )
+                )
+                hooked++
+            }
+        }
+        if (hooked == 0) {
+            throw PatchException("Could not locate Activity setTheme(int) for AppForge themes")
+        }
+    }
+
+    /**
+     * AppCompatDelegate chooses light/dark from the system setting unless forced.
+     * Hook its private "effective night mode" getter so dark themes use YouTube's
+     * dark style and light themes use its light style.
+     */
+    private fun injectNightModeHook(context: BytecodeContext) {
+        val forcedMethod = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "getForcedNightMode",
+            emptyList(),
+            "I"
+        )
+        var hooked = 0
+        for (classDef in context.classes.toList()) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            // Find the AppCompatDelegateImpl attachBaseContext2-equivalent:
+            // a Context -> Context method that obtains an int night mode and maps it.
+            val contextWrapperMethod = classDef.methods.firstOrNull { method ->
+                method.parameterTypes == listOf("Landroid/content/Context;") &&
+                    method.returnType == "Landroid/content/Context;" &&
+                    method.implementation != null
+            } ?: continue
+            val callsNightMap = contextWrapperMethod.implementation!!.instructions.any { instruction ->
+                val reference = (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                    ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                reference != null &&
+                    reference.definingClass == classDef.type &&
+                    reference.parameterTypes == listOf("Landroid/content/Context;", "I") &&
+                    reference.returnType == "I"
+            }
+            if (!callsNightMap) continue
+            // The first no-arg int method invoked from the wrapper method is the
+            // effective-night-mode getter (e.g. af()/ag()).
+            val getter = contextWrapperMethod.implementation!!.instructions
+                .mapNotNull { instruction ->
+                    val reference = (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference as? com.android.tools.smali.dexlib2.iface.reference.MethodReference
+                    if (reference != null &&
+                        reference.definingClass == classDef.type &&
+                        reference.parameterTypes.isEmpty() &&
+                        reference.returnType == "I"
+                    ) reference else null
+                }
+                .firstOrNull()
+                ?.let { reference ->
+                    classDef.methods.firstOrNull { method ->
+                        method.name == reference.name &&
+                            method.parameterTypes.isEmpty() &&
+                            method.returnType == "I" &&
+                            method.implementation != null
+                    }
+                } ?: continue
+            val mutable = SettingsRuntime.mutableMethod(context, classDef, getter)
+            val impl = mutable.implementation ?: continue
+            val reg = SettingsRuntime.scratchRegister(getter)
+            val original = impl.newLabelForIndex(0)
+            mutable.insertInstruction(
+                0,
+                com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c(
+                    com.android.tools.smali.dexlib2.Opcode.INVOKE_STATIC,
+                    0, 0, 0, 0, 0, 0,
+                    forcedMethod
+                )
+            )
+            mutable.insertInstruction(
+                1,
+                com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x(
+                    com.android.tools.smali.dexlib2.Opcode.MOVE_RESULT,
+                    reg
+                )
+            )
+            mutable.insertInstruction(
+                2,
+                com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t(
+                    com.android.tools.smali.dexlib2.Opcode.IF_EQZ,
+                    reg,
+                    original
+                )
+            )
+            mutable.insertInstruction(
+                3,
+                com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x(
+                    com.android.tools.smali.dexlib2.Opcode.RETURN,
+                    reg
+                )
+            )
+            hooked++
+            break
+        }
+        if (hooked == 0) {
+            throw PatchException("Could not locate AppCompatDelegate night-mode getter")
+        }
+    }
+
+    private fun extendsActivity(context: BytecodeContext, type: String): Boolean {
+        var current: String? = type
+        var depth = 0
+        while (current != null && depth < 24) {
+            if (current == "Landroid/app/Activity;" ||
+                current == "Landroidx/activity/ComponentActivity;" ||
+                current.endsWith("/ComponentActivity;")
+            ) {
+                return true
+            }
+            val classDef = context.findClassByType(current)
+            if (classDef == null) {
+                // Framework base classes are not in the APK DEX; reach Activity via known library bases.
+                return current.startsWith("Landroidx/") && current.endsWith("Activity;")
+            }
+            current = classDef.superclass
+            depth++
+        }
+        return false
+    }
+
+    companion object {
+        const val SETTING_KEY = "themes"
+        private const val THEME_HELPER_CLASS = "Ldev/appforge/settings/AppForgeTheme;"
+    }
+}
