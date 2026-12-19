@@ -84,8 +84,14 @@ class PatcherExecutionEngine(private val context: Context) {
 
             val patcher = Patcher(config)
 
+            val patchStartedAt = System.currentTimeMillis()
             val callback = object : Patcher.ProgressCallback {
                 override fun onStepStarted(step: Patcher.PatchStep, message: String) {
+                    DiagnosticsLog.log(
+                        context,
+                        "PATCH",
+                        "step ${step.name} +${System.currentTimeMillis() - patchStartedAt}ms"
+                    )
                     val progressFraction = when (step) {
                         Patcher.PatchStep.EXTRACTING -> 0.15f
                         Patcher.PatchStep.LOADING_BYTECODE -> 0.30f
