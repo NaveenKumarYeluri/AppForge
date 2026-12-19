@@ -40,6 +40,7 @@ Patches are implemented specifically for this project against each app's code.
   succeeds (or longer, if "Keep source APK" is enabled).
 - **Install or save** — after a successful run, install the result directly or
   save the APK anywhere through the system file picker.
+- **In-app settings** — patched YouTube builds include an **AppForge** menu entry in YouTube Settings that opens an AppForge Settings page. Applied patches can be enabled or disabled at runtime without re-patching.
 - **Themes** — custom accent palettes plus dark/light mode; Material You
   wallpaper colours are offered only on Android 12+.
 
@@ -108,6 +109,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 
 | Patch | Notes |
 |---|---|
+| AppForge Settings | Adds the in-app AppForge Settings page to YouTube Settings with runtime toggles for every applied patch below. |
 | Hide Ads | Independent toggles for in-stream video, feed, Shorts and overlay ads. Surfaces that cannot be located are skipped. |
 | Background Playback | Continues audio when minimized / screen off. |
 | Download Button | Restores the offline download action. |
@@ -115,6 +117,13 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Spoof app version (opt-in) | Legacy workaround that reports an older client version in the player request. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
 | Clone crash log (opt-in) | Writes clone startup, playback-patch diagnostics, activity lifecycle, crash traces and previous process exit reasons (native crash/ANR/kill) to `Download/AppForge/AppForge-clone-start.txt`, overwriting it each run so it can be shared without ADB. |
 | Custom Theme (AMOLED) | Pure black background. |
+| Disable haptic feedback | Turns off seek, scrub, marker and zoom vibration feedback. |
+| Disable forced auto captions | Prevents captions from turning on automatically when a video starts. |
+| Disable QUIC protocol | Forces Cronet HTTP/2 over TCP instead of QUIC. |
+| Open links externally | Opens links in the default browser instead of YouTube's Custom Tab. |
+| Change share sheet | Uses the system share sheet instead of YouTube's custom app list. |
+| Disable resuming Shorts on startup | Opens the home feed instead of resuming the Shorts player on launch. |
+| Disable layout updates | Blocks remote layout/config headers that change the UI. |
 
 Verified on YouTube 21.23.485: Hide Ads, Background Playback and default-on
 Fix video playback (including playback and seeking past 60 seconds). The
