@@ -129,7 +129,10 @@ public class AppForgeSettingsActivity extends Activity {
         anySection |= addSection(content, "Network", new Entry[] {
                 new Entry(AppForgeSettings.KEY_DISABLE_QUIC_PROTOCOL,
                         "Disable QUIC protocol",
-                        "Use HTTP/2 over TCP instead of QUIC for network requests.")
+                        "Use HTTP/2 over TCP instead of QUIC for network requests."),
+                new Entry(AppForgeSettings.KEY_OPEN_LINKS_EXTERNALLY,
+                        "Open links externally",
+                        "Open links in the default browser instead of YouTube's in-app Custom Tab.")
         });
 
         anySection |= addSection(content, "Diagnostics", new Entry[] {

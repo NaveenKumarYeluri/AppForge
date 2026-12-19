@@ -52,6 +52,7 @@ public final class AppForgeSettings {
     public static final String KEY_DISABLE_HAPTIC_FEEDBACK = "disable_haptic_feedback";
     public static final String KEY_DISABLE_FORCED_AUTO_CAPTIONS = "disable_forced_auto_captions";
     public static final String KEY_DISABLE_QUIC_PROTOCOL = "disable_quic_protocol";
+    public static final String KEY_OPEN_LINKS_EXTERNALLY = "open_links_externally";
 
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
@@ -202,6 +203,11 @@ public final class AppForgeSettings {
     /** Returns false for Cronet's enableQuic while the QUIC toggle is enabled. */
     public static boolean suppressQuic(boolean original) {
         return isEnabled(KEY_DISABLE_QUIC_PROTOCOL, true) ? false : original;
+    }
+
+    /** Prevents Custom Tabs binding while the open-links-externally toggle is on. */
+    public static String openLinksExternally(String original) {
+        return isEnabled(KEY_OPEN_LINKS_EXTERNALLY, true) ? "" : original;
     }
 
     /**
