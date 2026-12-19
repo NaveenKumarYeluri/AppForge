@@ -53,6 +53,8 @@ public class AppForgeSettingsActivity extends Activity {
     private LinearLayout content;
     private TextView topBarTitle;
     private int currentPage = PAGE_HOME;
+    private View rootView;
+    private Object predictiveBackCallback;
 
     private static final class Entry {
         final String key;
@@ -82,28 +84,37 @@ public class AppForgeSettingsActivity extends Activity {
         colorSubtle = palette[4];
 
         Window window = getWindow();
+        boolean edgeToEdge = Build.VERSION.SDK_INT >= 30;
         if (window != null) {
-            window.setStatusBarColor(colorBg);
-            window.setNavigationBarColor(colorBg);
-            int flags = window.getDecorView().getSystemUiVisibility();
-            if (isLight(colorBg)) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (edgeToEdge) {
+                Api30.applyEdgeToEdge(this, window, isLight(colorBg));
             } else {
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            }
-            if (Build.VERSION.SDK_INT >= 26) {
+                window.setStatusBarColor(colorBg);
+                window.setNavigationBarColor(colorBg);
+                int flags = window.getDecorView().getSystemUiVisibility();
                 if (isLight(colorBg)) {
-                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                 } else {
-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
                 }
+                if (Build.VERSION.SDK_INT >= 26) {
+                    if (isLight(colorBg)) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    } else {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                }
+                window.getDecorView().setSystemUiVisibility(flags);
             }
-            window.getDecorView().setSystemUiVisibility(flags);
         }
 
         LinearLayout root = new LinearLayout(this);
+        rootView = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(colorBg);
+        if (edgeToEdge) {
+            Api30.applyInsets(root);
+        }
 
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -147,6 +158,14 @@ public class AppForgeSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(scroll);
         setContentView(root);
+        if (Build.VERSION.SDK_INT >= 33) {
+            predictiveBackCallback = Api33.registerBack(this, new Runnable() {
+                @Override
+                public void run() {
+                    handleBack();
+                }
+            });
+        }
         renderPage();
     }
 
@@ -158,10 +177,70 @@ public class AppForgeSettingsActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (currentPage == PAGE_HOME) {
-            super.onBackPressed();
-        } else {
-            handleBack();
+        handleBack();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && predictiveBackCallback != null) {
+            try {
+                Api33.unregisterBack(this, predictiveBackCallback);
+            } catch (Throwable ignored) {
+            }
+        }
+        predictiveBackCallback = null;
+        super.onDestroy();
+    }
+
+    private static final class Api30 {
+        static void applyEdgeToEdge(Activity activity, Window window, boolean light) {
+            window.setDecorFitsSystemWindows(false);
+            window.setStatusBarColor(0);
+            window.setNavigationBarColor(0);
+            window.setNavigationBarContrastEnforced(false);
+            android.view.WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(light ? mask : 0, mask);
+            }
+        }
+
+        static void applyInsets(final View view) {
+            view.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override
+                public android.view.WindowInsets onApplyWindowInsets(
+                        View v, android.view.WindowInsets insets) {
+                    android.graphics.Insets bars = insets.getInsets(
+                            android.view.WindowInsets.Type.systemBars()
+                                    | android.view.WindowInsets.Type.displayCutout());
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    return android.view.WindowInsets.CONSUMED;
+                }
+            });
+            view.requestApplyInsets();
+        }
+    }
+
+    private static final class Api33 {
+        static Object registerBack(final Activity activity, final Runnable onBack) {
+            android.window.OnBackInvokedCallback callback =
+                    new android.window.OnBackInvokedCallback() {
+                        @Override
+                        public void onBackInvoked() {
+                            onBack.run();
+                        }
+                    };
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return callback;
+        }
+
+        static void unregisterBack(Activity activity, Object callback) {
+            if (callback instanceof android.window.OnBackInvokedCallback) {
+                activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                        (android.window.OnBackInvokedCallback) callback);
+            }
         }
     }
 

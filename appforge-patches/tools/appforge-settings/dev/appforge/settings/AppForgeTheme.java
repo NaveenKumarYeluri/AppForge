@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Build;
+import android.view.View;
+import android.view.Window;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -134,17 +136,23 @@ public final class AppForgeTheme {
     }
 
     /**
-     * Rebuilds the Activity's theme from scratch with the selected style so
-     * stale attributes (for example the light windowBackground) cannot leak in.
+     * Rebuilds the Activity's / Application's theme from scratch with the
+     * selected style so stale attributes (for example the light
+     * windowBackground) cannot leak in.
      */
-    private static void applyMappedTheme(Activity activity, int styleResId) {
+    private static void applyMappedTheme(Context context, int styleResId) {
+        if (context == null || styleResId == 0) return;
         try {
-            Resources.Theme theme = activity.getTheme();
-            Resources.Theme fresh = activity.getResources().newTheme();
+            Resources.Theme theme = context.getTheme();
+            Resources.Theme fresh = context.getResources().newTheme();
             theme.setTo(fresh);
             theme.applyStyle(styleResId, true);
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void applyMappedTheme(Activity activity, int styleResId) {
+        applyMappedTheme((Context) activity, styleResId);
     }
 
     public static int adjustThemeResId(int resId) {
@@ -227,6 +235,66 @@ public final class AppForgeTheme {
             list.add(name.replace("Dark", "Light"));
         }
         return list.toArray(new String[0]);
+    }
+
+    /**
+     * Custom drawables in YouTube paint some surface colours from hardcoded
+     * greyscale literals instead of theme attributes. Remap neutral near-white
+     * and near-black literals to the active theme's surface/background palette
+     * while leaving coloured artwork and pure black video overlays untouched.
+     *
+     * AppForge's own luminance/polarity based remapper; inspired by the
+     * problem addressed in ReVanced's YouTube theme patches (see README
+     * Credits for attribution).
+     */
+    public static int remapPaintedColor(int colorValue) {
+        try {
+            int alpha = (colorValue >>> 24) & 0xFF;
+            if (alpha == 0) return colorValue;
+            int r = (colorValue >>> 16) & 0xFF;
+            int g = (colorValue >>> 8) & 0xFF;
+            int b = colorValue & 0xFF;
+            int max = Math.max(r, Math.max(g, b));
+            int min = Math.min(r, Math.min(g, b));
+            if (max - min > 10) return colorValue;
+            int luminance = (r * 299 + g * 587 + b * 114) / 1000;
+            if (max == 0) return colorValue;
+            if (luminance < 56 || luminance >= 232) {
+                Context context = AppForgeSettings.getAppContext();
+                if (context == null) return colorValue;
+                ThemeInfo theme = findTheme(context, selectedThemeId(context));
+                boolean lightSurface;
+                if (theme == null) {
+                    lightSurface = true;
+                } else if ("light".equals(theme.mode)) {
+                    lightSurface = true;
+                } else if ("dark".equals(theme.mode)) {
+                    lightSurface = false;
+                } else {
+                    lightSurface =
+                            (Resources.getSystem().getConfiguration().uiMode & 0x30) != 0x20;
+                }
+                return resolveThemeColor(
+                        lightSurface ? "yt_white1" : "yt_black1",
+                        colorValue
+                );
+            }
+        } catch (Throwable ignored) {
+        }
+        return colorValue;
+    }
+
+    private static int resolveThemeColor(String name, int fallback) {
+        Context context = AppForgeSettings.getAppContext();
+        if (context == null) return fallback;
+        Resources resources = context.getResources();
+        int id = resources.getIdentifier(name, "color", context.getPackageName());
+        if (id == 0) return fallback;
+        try {
+            return resources.getColor(id);
+        } catch (Throwable ignored) {
+            return fallback;
+        }
     }
 
     public static boolean isMaterialYouSupported() {
@@ -333,13 +401,57 @@ public final class AppForgeTheme {
             if (updatedStyle != 0) MAPPED_STYLE.put(activity, updatedStyle);
             applyMappedTheme(activity, updatedStyle != 0 ? updatedStyle : mappedStyle);
         }
+        applySystemBars(activity, theme);
         APPLIED.put(activity, id);
+    }
+
+    private static void applySystemBars(Activity activity, ThemeInfo theme) {
+        if (activity == null || theme == null) return;
+        try {
+            int bg = paletteFor(activity, theme)[0];
+            Window window = activity.getWindow();
+            if (window == null) return;
+            window.setStatusBarColor(bg);
+            window.setNavigationBarColor(bg);
+            int flags = window.getDecorView().getSystemUiVisibility();
+            if (isLightColor(bg)) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            } else {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (isLightColor(bg)) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            window.getDecorView().setSystemUiVisibility(flags);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isLightColor(int color) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        return (r * 299 + g * 587 + b * 114) / 1000 >= 160;
     }
 
     public static void applyToContext(Context context) {
         if (context == null) return;
         ThemeInfo theme = findTheme(context, selectedThemeId(context));
         applyConfig(context.getResources(), theme);
+        if (!(context instanceof Activity)) {
+            try {
+                int baseTheme = context.getApplicationInfo().theme;
+                int mapped = adjustThemeResId(baseTheme);
+                if (mapped != 0) {
+                    applyMappedTheme(context, mapped);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private static void applyConfig(Resources resources, ThemeInfo theme) {
@@ -372,11 +484,74 @@ public final class AppForgeTheme {
     /** Called by Application lifecycle callbacks when an Activity resumes. */
     public static boolean handleActivityResumed(Activity activity) {
         if (activity == null) return false;
+        try {
+            Context app = activity.getApplicationContext();
+            if (app != null && app != activity) {
+                applyToContext(app);
+            }
+        } catch (Throwable ignored) {
+        }
         int selected = selectedThemeId(activity);
+        ThemeInfo theme = findTheme(activity, selected);
         Integer applied = APPLIED.get(activity);
-        if (applied != null && applied == selected) return false;
-        applyToActivity(activity);
-        return true;
+        Integer mappedStyle = MAPPED_STYLE.get(activity);
+        // Only YouTube Activities whose theme was remapped can be checked for
+        // stale window attributes. AppForgeSettingsActivity paints its own
+        // surfaces and must never be recreated on resume (that causes blinking).
+        boolean mismatch = mappedStyle != null && !matchesAppliedTheme(activity, theme);
+        if (applied == null) {
+            applyToActivity(activity);
+            return false;
+        }
+        if (applied != selected) {
+            applyToActivity(activity);
+            return true;
+        }
+        if (mismatch) {
+            // Re-apply resources and window attributes, but never recreate on
+            // a mismatch check. Some OEMs/API levels normalize window
+            // attributes differently, and recreating here causes resume loops
+            // and visible blinking.
+            applyToActivity(activity);
+            return false;
+        }
+        applySystemBars(activity, theme);
+        return false;
+    }
+
+    private static boolean matchesAppliedTheme(Activity activity, ThemeInfo theme) {
+        if (theme == null) return true;
+        try {
+            Resources resources = activity.getResources();
+            Configuration config = resources.getConfiguration();
+            int expectedMcc = MCC_BASE + theme.id;
+            int nightBits;
+            if ("light".equals(theme.mode)) {
+                nightBits = 0x10;
+            } else if ("dark".equals(theme.mode)) {
+                nightBits = 0x20;
+            } else {
+                nightBits = Resources.getSystem().getConfiguration().uiMode & 0x30;
+                if (nightBits != 0x10 && nightBits != 0x20) nightBits = 0x10;
+            }
+            if (config.mcc != expectedMcc || (config.uiMode & 0x30) != nightBits) {
+                return false;
+            }
+            if (theme.isMaterialYou() && "wallpaper".equals(theme.background)) {
+                return true;
+            }
+            android.util.TypedValue tv = new android.util.TypedValue();
+            if (activity.getTheme().resolveAttribute(
+                    android.R.attr.windowBackground, tv, true)) {
+                if (tv.type == android.util.TypedValue.TYPE_INT_COLOR_ARGB8) {
+                    int expectedBg = paletteFor(activity, theme)[0];
+                    if (tv.data != expectedBg) return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return true;
+        }
     }
 
     public static int[] paletteFor(Context context, ThemeInfo theme) {
