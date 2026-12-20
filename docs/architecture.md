@@ -70,6 +70,11 @@ resume, configuration changes and theme-style methods:
   pre-draw (important during video playback) and re-dispatching window insets
   on resume (fixes You-tab toolbar shifting after returning from Settings).
 - Tints the PivotBar selected tab icon + label with the theme accent.
+- Runs a throttled runtime UI pass on YouTube Activities (also triggered by
+  layout): styles Home filter chips/Explore pill, replaces the Shorts shelf
+  logo with an accent-tinted Shorts drawable, hides the broken watch Download
+  action, restores the missing Downloads title in YouTube Settings, and tints
+  AppForge Settings toolbar icon.
 - `remapPaintedColor()` hooks custom drawable `Paint.setColor()` calls; stock
   themes skip remapping.
 - Provides `AppForgeSettings.addSettingsMenu()` for the YouTube Settings toolbar

@@ -19,20 +19,18 @@ Light themes (`buildOverrides`):
 - `yt_black1_opacity95/98` -> text with alpha (keeps body text neutral).
 - `yt_light_blue`, `yt_dark_blue`, `yt_material_blue_500`, `call_to_action`,
   `suggested_action` and their baseline aliases -> accent.
-- `yt_sys_color_baseline_*_inverted_background` -> currently `text`; **pending
-  fix**: selected Home filter chips should be **accent**.
-- `yt_sys_color_baseline_*_additive_background` -> not overridden yet (stock 5%
-  black/10% white); **pending fix**: subtle accent tint so unselected chips and
-  Explore-menu pill follow theme.
-- `yt_chip_background_light/dark` -> `chipBg = blend(text, bg, 0.12f)`; consider
-  switching to subtle accent tint for filter chips.
+- `yt_sys_color_baseline_*_inverted_background` -> **accent** (selected Home
+  filter chips and filled inverted controls).
+- `yt_sys_color_baseline_*_additive_background` and `yt_chip_background_*` ->
+  subtle accent tint (`blend(accent, bg, 0.12f)`), used by unselected chips and
+  the Explore/sidebar pill.
 
 Pattern matching (`colorForResource`):
 
 - `*_call_to_action*` -> accent / accentInverse.
 - `*_suggested_action*` -> accent / accentInverse.
 - `*_menu_background` / `*_raised_background` -> surface.
-- `*_inverted_background` -> text (change to accent for filter chips).
+- `*_inverted_background` -> accent.
 - `*_text_secondary` -> subtle.
 - `*_default_base_background` -> bg.
 

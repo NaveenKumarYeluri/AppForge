@@ -122,7 +122,8 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest commit: `ea178aa` (playback `IOS_PRODUCER` + resumed-inset fix).
-- Latest published bundle: `1.9.20-patches5` on release `v1.9.20`.
+- Latest commit: `7f0eaef` (filter/shelf/Settings runtime UI fixes).
+- Latest published bundle: `1.9.20-patches6` on release `v1.9.20`.
 - Manager APK remains `1.9.20`.
-- Known open UI issues are tracked in `docs/known-issues.md`.
+- Known open UI issues are tracked in `docs/known-issues.md` (community post
+  Subscribe accent; Shorts shelf 3-dot menu spinner).
