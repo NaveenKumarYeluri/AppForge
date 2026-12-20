@@ -12,7 +12,7 @@ import java.nio.ByteOrder
  *
  * Android resource selection matches the most specific configuration. Each
  * theme chunk uses a reserved MCC (901..999) so the runtime helper can switch
- * themes by updating `Configuration.mcc` on the app's resources. The color
+ * themes by updating `Configuration.mnc` on the app's resources. The color
  * entries themselves are copied from the APK's default color table, keeping
  * every resource key/offset layout identical; only the values we theme change.
  */
@@ -116,11 +116,13 @@ internal object ThemeArscWriter {
             val clone = original.copyOfRange(templateStart, templateStart + templateSize)
             val cloneBuf = ByteBuffer.wrap(clone).order(ByteOrder.LITTLE_ENDIAN)
 
-            // Reset the 64-byte ResTable_config to defaults, then set theme selectors.
+            // Reset the 64-byte ResTable_config to defaults, then set theme
+            // selectors: MNC carries the theme id while MCC stays wildcard so
+            // YouTube's region/location detection is not affected.
             val cfg = 20
             for (i in cfg + 4 until cfg + CONFIG_SIZE) clone[i] = 0
-            cloneBuf.putShort(cfg + 4, chunk.mcc.toShort()) // mcc
-            cloneBuf.putShort(cfg + 6, 0)                    // mnc
+            cloneBuf.putShort(cfg + 4, 0)                    // mcc untouched/wildcard
+            cloneBuf.putShort(cfg + 6, chunk.selector.toShort()) // mnc selector
             cloneBuf.putShort(cfg + 24, chunk.sdkVersion.toShort())
             cloneBuf.put(cfg + 29, (if (chunk.uiModeNight) 0x20 else 0x10).toByte())
 

@@ -38,10 +38,12 @@ internal data class ThemeSpec(
     val accent: Int,
     val subtle: Int,
     val description: String,
-    val dynamicAccent: Boolean = false
+    val dynamicAccent: Boolean = false,
+    /** Stock YouTube theme: no AppForge colour overrides are injected. */
+    val stock: Boolean = false
 ) {
-    /** Encoded into the Android `Configuration.mcc` field to select this theme. */
-    val mcc: Int get() = ThemeCatalog.MCC_BASE + id
+    /** Encoded into the Android `Configuration.mnc` field to select this theme. */
+    val selector: Int get() = ThemeCatalog.SELECTOR_BASE + id
 }
 
 /** Result of an ARSC color override: literal ARGB or an Android framework color reference. */
@@ -51,7 +53,7 @@ internal sealed class ThemeColor {
 }
 
 internal data class ThemeArscChunk(
-    val mcc: Int,
+    val selector: Int,
     val uiModeNight: Boolean,
     val sdkVersion: Int,
     val overrides: Map<String, ThemeColor>,
@@ -65,7 +67,7 @@ internal data class ThemeArscChunk(
 
 internal object ThemeCatalog {
 
-    const val MCC_BASE = 900
+    const val SELECTOR_BASE = 0xF000
     const val PREF_THEME_ID = "appforge_theme_id"
     const val PREF_THEME_KEY = "appforge_theme_key"
     const val DEFAULT_THEME_ID = 1 // Chandan White (white + saffron)
@@ -83,6 +85,24 @@ internal object ThemeCatalog {
      * point to the corresponding system accent roles.
      */
     val themes: List<ThemeSpec> = listOf(
+        // ── Stock YouTube themes: no colour overrides ───────────────────────
+        ThemeSpec(
+            28, "default_white", "Default White", ThemeGroup.NORMAL,
+            ThemeBackground.WHITE, ThemeMode.LIGHT,
+            0xFFFFFFFF.toInt(), 0xFFF2F2F2.toInt(), 0xFF0F0F0F.toInt(),
+            0xFFFF0000.toInt(), 0xFF606060.toInt(),
+            "YouTube's original white theme without AppForge colour overrides",
+            stock = true
+        ),
+        ThemeSpec(
+            29, "default_dark", "Default Dark", ThemeGroup.NORMAL,
+            ThemeBackground.BLACK, ThemeMode.DARK,
+            0xFF0F0F0F.toInt(), 0xFF212121.toInt(), 0xFFFFFFFF.toInt(),
+            0xFFFF0000.toInt(), 0xFFAAAAAA.toInt(),
+            "YouTube's original dark theme without AppForge colour overrides",
+            stock = true
+        ),
+
         // ── Normal themes: white backgrounds ────────────────────────────────
         ThemeSpec(
             1, "chandan_white", "Chandan White", ThemeGroup.NORMAL,
@@ -293,6 +313,7 @@ internal object ThemeCatalog {
     fun defaultThemeId(): Int = DEFAULT_THEME_ID
 
     fun chunksFor(theme: ThemeSpec): List<ThemeArscChunk> {
+        if (theme.stock) return emptyList()
         return when {
             theme.group == ThemeGroup.MATERIAL_YOU &&
                 theme.background == ThemeBackground.WALLPAPER -> listOf(
@@ -314,7 +335,7 @@ internal object ThemeCatalog {
         val accent = ThemeColor.Argb(theme.accent)
         val accentInverse = accent
         return ThemeArscChunk(
-            mcc = theme.mcc,
+            selector = theme.selector,
             uiModeNight = !light,
             sdkVersion = 0,
             overrides = buildOverrides(light, bg, surface, text, accent, accentInverse, ThemeColor.Argb(theme.subtle)),
@@ -339,7 +360,7 @@ internal object ThemeCatalog {
         val surface = ThemeColor.Argb(theme.surface)
         val text = ThemeColor.Argb(theme.text)
         return ThemeArscChunk(
-            mcc = theme.mcc,
+            selector = theme.selector,
             uiModeNight = !light,
             // Material You visibility is enforced in AppForgeTheme (Android
             // 12+). Keeping the chunk unversioned avoids version-qualifier
@@ -397,7 +418,7 @@ internal object ThemeCatalog {
             )
         }
         return ThemeArscChunk(
-            mcc = theme.mcc,
+            selector = theme.selector,
             uiModeNight = !light,
             sdkVersion = 0,
             overrides = overrides,
@@ -524,6 +545,36 @@ internal object ThemeCatalog {
         put("buffering_progress_color", accent)
         put("yt_selected_nav_label_light", accent)
         put("yt_selected_nav_label_dark", accent)
+
+        // YouTube's newer "yt.sys.color.baseline" theme overlay resolves the
+        // raw baseline colour constants directly instead of the public
+        // aliases above. Override them per light/dark mode so subscribe,
+        // comments sort, channel tabs and community buttons remain readable.
+        put("yt_ref_color_constants_baseline_black_black0", if (light) text else bg)
+        put("yt_ref_color_constants_baseline_black_black1", if (light) text else bg)
+        put("yt_ref_color_constants_baseline_black_black2", if (light) text else bg)
+        put("yt_ref_color_constants_baseline_black_black3", if (light) text else bg)
+        put("yt_ref_color_constants_baseline_black_black4", if (light) text else bg)
+        put("yt_ref_color_constants_baseline_white_white1", if (light) bg else text)
+        put("yt_ref_color_constants_baseline_white_white2", if (light) bg else text)
+        put("yt_ref_color_constants_baseline_white_white3", if (light) bg else text)
+        put("yt_ref_color_constants_baseline_white_white4", if (light) bg else text)
+        if (light) {
+            put("yt_ref_color_constants_baseline_grey_grey5", subtle)
+        } else {
+            put("yt_ref_color_constants_baseline_grey_grey2", subtle)
+        }
+        put("yt_ref_color_constants_baseline_blue_darkblue", accent)
+        put("yt_ref_color_constants_baseline_blue_lightblue", accent)
+        put("yt_ref_color_constants_baseline_opaque_darkblue_overlay10", accent)
+        put("yt_ref_color_constants_baseline_opaque_lightblue_overlay10", accent)
+        val softAccent = if (accent is ThemeColor.Argb) {
+            blend(accent, surface, 0.45f)
+        } else {
+            accent
+        }
+        put("yt_ref_color_constants_baseline_blue_paleblue", softAccent)
+        put("yt_ref_color_constants_baseline_blue_navyblue", softAccent)
         return result
     }
 
@@ -599,6 +650,7 @@ internal object ThemeCatalog {
             append("\"accent\":").append(theme.accent).append(',')
             append("\"subtle\":").append(theme.subtle).append(',')
             append("\"dynamicAccent\":").append(theme.dynamicAccent).append(',')
+            append("\"stock\":").append(theme.stock).append(',')
             append("\"description\":").append(theme.description.json())
             append('}')
         }
