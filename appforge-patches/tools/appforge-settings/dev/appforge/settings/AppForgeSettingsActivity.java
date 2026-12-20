@@ -79,7 +79,9 @@ public class AppForgeSettingsActivity extends Activity {
         }
         int[] palette = AppForgeTheme.paletteForSelected(this);
         colorBg = palette[0];
-        colorSurface = palette[1];
+        // Flat YouTube-style settings use the plain theme background, never a
+        // tinted card surface.
+        colorSurface = colorBg;
         colorText = palette[2];
         colorAccent = palette[3];
         colorSubtle = palette[4];
@@ -120,12 +122,12 @@ public class AppForgeSettingsActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(colorSurface);
+        topBar.setBackgroundColor(colorBg);
         topBar.setPadding(dp(10), dp(10), dp(12), dp(10));
 
         TextView back = new TextView(this);
         back.setText("\u2190");
-        back.setTextColor(colorAccent);
+        back.setTextColor(colorText);
         back.setTextSize(24f);
         back.setPadding(dp(6), dp(2), dp(12), dp(2));
         back.setOnClickListener(new View.OnClickListener() {
@@ -144,6 +146,10 @@ public class AppForgeSettingsActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        View topDivider = new View(this);
+        topDivider.setBackgroundColor(AppForgeTheme.withAlpha(colorSubtle, 0x33));
+        root.addView(topDivider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(colorBg);
@@ -153,7 +159,8 @@ public class AppForgeSettingsActivity extends Activity {
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(14), dp(12), dp(14), dp(28));
+        content.setBackgroundColor(colorBg);
+        content.setPadding(0, 0, 0, dp(24));
 
         scroll.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -304,58 +311,49 @@ public class AppForgeSettingsActivity extends Activity {
     }
 
     private void buildHome() {
-        TextView intro = new TextView(this);
-        intro.setText("Runtime controls for patches applied to this build. Choose a category to configure its options.");
-        intro.setTextColor(colorSubtle);
-        intro.setTextSize(13f);
-        intro.setPadding(dp(4), 0, dp(4), dp(8));
-        content.addView(intro);
-
         int categories = 0;
         if (AppForgeSettings.isApplied(AppForgeSettings.KEY_THEMES)
                 && !AppForgeTheme.themes(this).isEmpty()) {
             AppForgeTheme.ThemeInfo current = AppForgeTheme.findTheme(
                     this, AppForgeTheme.selectedThemeId(this));
-            addMenuCard("Themes",
-                    current != null
-                            ? "Current: " + current.name + " \u00b7 Normal and Material You themes"
-                            : "Normal and Material You themes",
+            addMenuCard("\u25D0", "Themes",
+                    current != null ? "Current: " + current.name : "Normal and Material You themes",
                     PAGE_THEMES, true);
             categories++;
         }
         List<Entry> ads = visibleEntries(adsEntries());
         if (!ads.isEmpty()) {
-            addMenuCard("Ads", summary(ads.size(), "ad-blocking option"), PAGE_ADS, true);
+            addMenuCard("\u2298", "Ads", summary(ads.size(), "ad-blocking option"), PAGE_ADS, true);
             categories++;
         }
         List<Entry> playback = visibleEntries(playbackEntries());
         if (!playback.isEmpty()) {
-            addMenuCard("Playback", summary(playback.size(), "playback option"), PAGE_PLAYBACK, true);
+            addMenuCard("\u25B6", "Playback", summary(playback.size(), "playback option"), PAGE_PLAYBACK, true);
             categories++;
         }
         List<Entry> iface = visibleEntries(interfaceEntries());
         if (!iface.isEmpty()) {
-            addMenuCard("Interface", summary(iface.size(), "interface option"), PAGE_INTERFACE, true);
+            addMenuCard("\u25A3", "Interface", summary(iface.size(), "interface option"), PAGE_INTERFACE, true);
             categories++;
         }
         List<Entry> network = visibleEntries(networkEntries());
         if (!network.isEmpty()) {
-            addMenuCard("Network", summary(network.size(), "network option"), PAGE_NETWORK, true);
+            addMenuCard("\u25CE", "Network", summary(network.size(), "network option"), PAGE_NETWORK, true);
             categories++;
         }
         List<Entry> sharing = visibleEntries(sharingEntries());
         if (!sharing.isEmpty()) {
-            addMenuCard("Sharing", "Share sheet behaviour", PAGE_SHARING, true);
+            addMenuCard("\u2197", "Sharing", "Share sheet behaviour", PAGE_SHARING, true);
             categories++;
         }
         List<Entry> shorts = visibleEntries(shortsEntries());
         if (!shorts.isEmpty()) {
-            addMenuCard("Shorts", "Shorts startup behaviour", PAGE_SHORTS, true);
+            addMenuCard("\u25B7", "Shorts", "Shorts startup behaviour", PAGE_SHORTS, true);
             categories++;
         }
         List<Entry> diagnostics = visibleEntries(diagnosticsEntries());
         if (!diagnostics.isEmpty()) {
-            addMenuCard("Diagnostics", summary(diagnostics.size(), "diagnostic option"), PAGE_DIAGNOSTICS, true);
+            addMenuCard("\u24D8", "Diagnostics", summary(diagnostics.size(), "diagnostic option"), PAGE_DIAGNOSTICS, true);
             categories++;
         }
 
@@ -364,41 +362,33 @@ public class AppForgeSettingsActivity extends Activity {
             empty.setText("No patches in this build expose runtime settings.");
             empty.setTextColor(colorSubtle);
             empty.setTextSize(14f);
-            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
+            empty.setPadding(dp(16), dp(16), dp(16), dp(16));
             content.addView(empty);
         }
-
-        TextView footer = new TextView(this);
-        footer.setText("AppForge runtime settings");
-        footer.setTextColor(colorSubtle);
-        footer.setTextSize(11f);
-        footer.setPadding(dp(4), dp(20), dp(4), 0);
-        content.addView(footer);
     }
 
     private void buildThemesHome() {
         AppForgeTheme.ThemeInfo current = AppForgeTheme.findTheme(
                 this, AppForgeTheme.selectedThemeId(this));
         if (current != null) {
-            content.addView(makeCurrentThemeCard(current), marginParams(2));
+            content.addView(makeCurrentThemeCard(current));
+            content.addView(divider());
         }
         if (!AppForgeTheme.isMaterialYouSupported()) {
             TextView warning = new TextView(this);
             warning.setText(
                     "Material You themes are not supported on this Android version " +
                     "(requires Android 12 / API 31 or newer). Normal themes are available below.");
-            warning.setTextColor(colorAccent);
-            warning.setTextSize(12.5f);
-            warning.setBackground(cardDrawable(
-                    AppForgeTheme.blend(colorAccent, colorSurface, 0.14f),
-                    AppForgeTheme.withAlpha(colorAccent, 0x88)));
-            warning.setPadding(dp(12), dp(10), dp(12), dp(10));
-            content.addView(warning, marginParams(8));
+            warning.setTextColor(colorSubtle);
+            warning.setTextSize(13f);
+            warning.setPadding(dp(16), dp(12), dp(16), dp(12));
+            content.addView(warning);
+            content.addView(divider());
         }
-        addMenuCard("Normal Themes",
+        addMenuCard("\u25D1", "Normal Themes",
                 "White, black and grey backgrounds with Indian accent palettes",
                 PAGE_THEMES_NORMAL, true);
-        addMenuCard("Material You Themes",
+        addMenuCard("\u25D2", "Material You Themes",
                 AppForgeTheme.isMaterialYouSupported()
                         ? "Wallpaper based, white, grey and black variants using Android 12+ dynamic colors"
                         : "Unavailable: requires Android 12 / API 31 or newer",
@@ -410,8 +400,8 @@ public class AppForgeSettingsActivity extends Activity {
         int[] palette = AppForgeTheme.paletteFor(this, theme);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorAccent, 0x55)));
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setBackgroundColor(colorBg);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
         TextView title = new TextView(this);
         title.setText("Current theme: " + theme.name);
         title.setTextColor(colorText);
@@ -431,13 +421,10 @@ public class AppForgeSettingsActivity extends Activity {
         if (materialYou && !AppForgeTheme.isMaterialYouSupported()) {
             TextView warning = new TextView(this);
             warning.setText("Material You themes require Android 12 / API 31 or newer.");
-            warning.setTextColor(colorAccent);
+            warning.setTextColor(colorSubtle);
             warning.setTextSize(13f);
-            warning.setBackground(cardDrawable(
-                    AppForgeTheme.blend(colorAccent, colorSurface, 0.14f),
-                    AppForgeTheme.withAlpha(colorAccent, 0x88)));
-            warning.setPadding(dp(12), dp(10), dp(12), dp(10));
-            content.addView(warning, marginParams(6));
+            warning.setPadding(dp(16), dp(16), dp(16), dp(16));
+            content.addView(warning);
             return;
         }
         int selectedId = AppForgeTheme.selectedThemeId(this);
@@ -445,14 +432,16 @@ public class AppForgeSettingsActivity extends Activity {
         boolean any = false;
         for (AppForgeTheme.ThemeInfo theme : themes) {
             if (theme.isMaterialYou() != materialYou) continue;
-            content.addView(buildThemeRow(theme, theme.id == selectedId), marginParams(6));
+            content.addView(buildThemeRow(theme, theme.id == selectedId));
+            content.addView(divider());
             any = true;
         }
         if (!any) {
             TextView empty = new TextView(this);
             empty.setText("No themes available.");
             empty.setTextColor(colorSubtle);
-            content.addView(empty, marginParams(8));
+            empty.setPadding(dp(16), dp(16), dp(16), dp(16));
+            content.addView(empty);
         }
     }
 
@@ -463,13 +452,8 @@ public class AppForgeSettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(10), dp(10), dp(10), dp(10));
-        if (selected) {
-            row.setBackground(cardDrawable(
-                    AppForgeTheme.blend(accent, colorSurface, 0.16f), accent));
-        } else {
-            row.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorSubtle, 0x33)));
-        }
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
         row.setClickable(true);
         row.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -599,12 +583,23 @@ public class AppForgeSettingsActivity extends Activity {
         return paletteRow;
     }
 
-    private void addMenuCard(String titleText, String subtitleText, final int page, boolean enabled) {
+    private View divider() {
+        View line = new View(this);
+        line.setBackgroundColor(AppForgeTheme.withAlpha(colorSubtle, 0x33));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        params.leftMargin = dp(16);
+        line.setLayoutParams(params);
+        return line;
+    }
+
+    private void addMenuCard(String iconText, String titleText, String subtitleText,
+                             final int page, boolean enabled) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorSubtle, 0x33)));
-        row.setPadding(dp(14), dp(14), dp(12), dp(14));
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
         row.setClickable(true);
         row.setAlpha(enabled ? 1f : 0.55f);
         row.setOnClickListener(new View.OnClickListener() {
@@ -622,6 +617,15 @@ public class AppForgeSettingsActivity extends Activity {
             }
         });
 
+        TextView icon = new TextView(this);
+        icon.setText(iconText);
+        icon.setTextColor(colorText);
+        icon.setTextSize(20f);
+        icon.setGravity(Gravity.CENTER);
+        icon.setPadding(0, 0, dp(18), 0);
+        row.addView(icon, new LinearLayout.LayoutParams(
+                dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.setLayoutParams(new LinearLayout.LayoutParams(
@@ -636,18 +640,19 @@ public class AppForgeSettingsActivity extends Activity {
         TextView subtitle = new TextView(this);
         subtitle.setText(subtitleText);
         subtitle.setTextColor(colorSubtle);
-        subtitle.setTextSize(12f);
+        subtitle.setTextSize(12.5f);
         subtitle.setPadding(0, dp(2), 0, 0);
         labels.addView(subtitle);
         row.addView(labels);
 
         TextView arrow = new TextView(this);
         arrow.setText("\u203A");
-        arrow.setTextColor(colorAccent);
+        arrow.setTextColor(colorText);
         arrow.setTextSize(24f);
         arrow.setPadding(dp(10), 0, dp(2), 0);
         row.addView(arrow);
-        content.addView(row, marginParams(6));
+        content.addView(row);
+        content.addView(divider());
     }
 
     private void buildEntryPage(Entry[] entries, boolean showVersionChooser) {
@@ -656,10 +661,8 @@ public class AppForgeSettingsActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(cardDrawable(
-                    colorSurface,
-                    AppForgeTheme.withAlpha(colorSubtle, 0x22)));
-            row.setPadding(dp(14), dp(12), dp(10), dp(12));
+            row.setBackgroundColor(colorBg);
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
 
             LinearLayout labels = new LinearLayout(this);
             labels.setOrientation(LinearLayout.VERTICAL);
@@ -709,7 +712,8 @@ public class AppForgeSettingsActivity extends Activity {
                 }
             });
             row.addView(toggle);
-            content.addView(row, marginParams(6));
+            content.addView(row);
+            content.addView(divider());
         }
         if (showVersionChooser
                 && AppForgeSettings.isApplied(AppForgeSettings.KEY_SPOOF_APP_VERSION)) {
@@ -721,8 +725,8 @@ public class AppForgeSettingsActivity extends Activity {
         TextView label = new TextView(this);
         label.setText("Spoofed version");
         label.setTextColor(colorSubtle);
-        label.setTextSize(12f);
-        label.setPadding(dp(18), dp(14), dp(4), dp(4));
+        label.setTextSize(13f);
+        label.setPadding(dp(16), dp(14), dp(16), dp(6));
         parent.addView(label);
 
         final String[] versions = {"19.01.34", "19.26.42", "19.33.37", "20.40.45"};
@@ -731,8 +735,8 @@ public class AppForgeSettingsActivity extends Activity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(cardDrawable(colorSurface, AppForgeTheme.withAlpha(colorSubtle, 0x33)));
-        box.setPadding(dp(10), dp(6), dp(10), dp(6));
+        box.setBackgroundColor(colorBg);
+        box.setPadding(dp(8), 0, dp(8), dp(4));
 
         final RadioGroup group = new RadioGroup(this);
         for (String version : versions) {
@@ -822,11 +826,7 @@ public class AppForgeSettingsActivity extends Activity {
     }
 
     private Entry[] interfaceEntries() {
-        return new Entry[] {
-                new Entry(AppForgeSettings.KEY_DOWNLOAD_BUTTON,
-                        "Download button",
-                        "Show the download / offline action in the video controls.")
-        };
+        return new Entry[0];
     }
 
     private Entry[] networkEntries() {

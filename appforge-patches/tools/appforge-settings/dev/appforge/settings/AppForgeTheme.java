@@ -6,8 +6,13 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Build;
+import android.graphics.PorterDuff;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.widget.ImageView;
+import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -50,6 +55,13 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<Activity, Integer>());
     private static final Map<Activity, Integer> MAPPED_STYLE =
             Collections.synchronizedMap(new WeakHashMap<Activity, Integer>());
+    private static final Map<View, int[]> PIVOT_PALETTE =
+            Collections.synchronizedMap(new WeakHashMap<View, int[]>());
+    private static final Map<View, ViewTreeObserver.OnPreDrawListener> WINDOW_LISTENERS =
+            Collections.synchronizedMap(
+                    new WeakHashMap<View, ViewTreeObserver.OnPreDrawListener>());
+    private static final Map<View, Integer> PIVOT_LAST_COLOR =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
 
     private AppForgeTheme() {
     }
@@ -280,6 +292,10 @@ public final class AppForgeTheme {
                 Context context = AppForgeSettings.getAppContext();
                 if (context == null) return colorValue;
                 ThemeInfo theme = findTheme(context, selectedThemeId(context));
+                if (theme != null && theme.stock) {
+                    // Stock YouTube themes keep their untouched colours.
+                    return colorValue;
+                }
                 boolean lightTheme;
                 if (theme == null) {
                     lightTheme = true;
@@ -293,13 +309,20 @@ public final class AppForgeTheme {
                 }
                 String mappedName;
                 if (lightTheme) {
-                    // Preserve polarity in light themes: light surfaces stay
-                    // light and dark scrims/icons stay dark.
-                    mappedName = luminance >= 232 ? "yt_white1" : "yt_black1";
+                    if (luminance >= 232) {
+                        mappedName = "yt_white1";
+                    } else if (alpha == 0xFF) {
+                        // Opaque dark neutral drawables are YouTube's filled
+                        // buttons / selected chip backgrounds: accent them.
+                        mappedName = "yt_light_blue";
+                    } else {
+                        // Translucent dark scrims stay neutral dark.
+                        mappedName = "yt_black4";
+                    }
                 } else {
                     // In dark themes both light and dark neutral surfaces should
                     // use the dark background family instead of white cards.
-                    mappedName = "yt_black1";
+                    mappedName = "yt_black2";
                 }
                 int resolved = resolveThemeColor(mappedName, colorValue);
                 if (resolved == colorValue) return colorValue;
@@ -455,33 +478,156 @@ public final class AppForgeTheme {
             applyMappedTheme(activity, updatedStyle != 0 ? updatedStyle : mappedStyle);
         }
         applySystemBars(activity, theme);
+        installPivotBarTint(activity, theme);
         APPLIED.put(activity, id);
+    }
+
+    /**
+     * Tints the selected bottom-navigation tab icon and label with the theme
+     * accent, leaving other tabs on the neutral text colour.
+     */
+    private static void installPivotBarTint(final Activity activity, ThemeInfo theme) {
+        if (activity == null || theme == null) return;
+        try {
+            if (activity.getClass().getName().startsWith("dev.appforge.")) return;
+            int[] palette = paletteFor(activity, theme);
+            final int accent = palette[3];
+            final int text = palette[2];
+            final int bg = palette[0];
+            Window window = activity.getWindow();
+            if (window == null) return;
+            final View decor = window.getDecorView();
+            if (decor == null) return;
+            int[] existing = PIVOT_PALETTE.get(decor);
+            if (existing != null) {
+                existing[0] = accent;
+                existing[1] = text;
+                existing[2] = bg;
+                ensureSystemBars(activity, bg);
+                applyPivotBarTint(activity, accent, text);
+                return;
+            }
+            final int[] colors = new int[] { accent, text, bg };
+            PIVOT_PALETTE.put(decor, colors);
+            ViewTreeObserver.OnPreDrawListener listener =
+                    new ViewTreeObserver.OnPreDrawListener() {
+                        @Override
+                        public boolean onPreDraw() {
+                            ensureSystemBars(activity, colors[2]);
+                            applyPivotBarTint(activity, colors[0], colors[1]);
+                            return true;
+                        }
+                    };
+            WINDOW_LISTENERS.put(decor, listener);
+            decor.getViewTreeObserver().addOnPreDrawListener(listener);
+            decor.post(new Runnable() {
+                @Override
+                public void run() {
+                    ensureSystemBars(activity, colors[2]);
+                    applyPivotBarTint(activity, colors[0], colors[1]);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Keeps status/navigation bar colours and icon polarity fixed to the theme. */
+    private static void ensureSystemBars(Activity activity, int bg) {
+        if (activity == null) return;
+        try {
+            Window window = activity.getWindow();
+            if (window == null) return;
+            if (window.getStatusBarColor() != bg) window.setStatusBarColor(bg);
+            if (window.getNavigationBarColor() != bg) window.setNavigationBarColor(bg);
+            View decor = window.getDecorView();
+            if (decor == null) return;
+            int flags = decor.getSystemUiVisibility();
+            int updated = flags;
+            if (isLightColor(bg)) {
+                updated |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            } else {
+                updated &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (isLightColor(bg)) {
+                    updated |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                } else {
+                    updated &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            if (updated != flags) decor.setSystemUiVisibility(updated);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyPivotBarTint(Activity activity, int accent, int text) {
+        try {
+            Resources resources = activity.getResources();
+            String pkg = activity.getPackageName();
+            int pivotId = resources.getIdentifier("pivot_bar", "id", pkg);
+            if (pivotId == 0) return;
+            View pivot = activity.findViewById(pivotId);
+            if (!(pivot instanceof ViewGroup)) return;
+            int imageId = resources.getIdentifier("image", "id", pkg);
+            int textId = resources.getIdentifier("text", "id", pkg);
+            if (imageId == 0 || textId == 0) return;
+            tintPivotGroup((ViewGroup) pivot, imageId, textId, accent, text);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void tintPivotGroup(ViewGroup group, int imageId, int textId,
+                                       int accent, int text) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!(child instanceof ViewGroup)) continue;
+            ViewGroup childGroup = (ViewGroup) child;
+            View textView = findDirectChildById(childGroup, textId);
+            if (textView instanceof TextView) {
+                View imageView = findDescendantById(childGroup, imageId);
+                if (imageView instanceof ImageView) {
+                    boolean selected = child.isSelected() || child.isActivated();
+                    int color = selected ? accent : text;
+                    Integer previous = PIVOT_LAST_COLOR.get(child);
+                    if (previous == null || previous.intValue() != color) {
+                        try {
+                            ((ImageView) imageView).setColorFilter(
+                                    color, PorterDuff.Mode.SRC_IN);
+                        } catch (Throwable ignored) {
+                        }
+                        ((TextView) textView).setTextColor(color);
+                        PIVOT_LAST_COLOR.put(child, color);
+                    }
+                    continue;
+                }
+            }
+            tintPivotGroup(childGroup, imageId, textId, accent, text);
+        }
+    }
+
+    private static View findDirectChildById(ViewGroup group, int id) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getId() == id) return child;
+        }
+        return null;
+    }
+
+    private static View findDescendantById(ViewGroup group, int id) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getId() == id) return child;
+            if (child instanceof ViewGroup) {
+                View found = findDescendantById((ViewGroup) child, id);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void applySystemBars(Activity activity, ThemeInfo theme) {
         if (activity == null || theme == null) return;
-        try {
-            int bg = paletteFor(activity, theme)[0];
-            Window window = activity.getWindow();
-            if (window == null) return;
-            window.setStatusBarColor(bg);
-            window.setNavigationBarColor(bg);
-            int flags = window.getDecorView().getSystemUiVisibility();
-            if (isLightColor(bg)) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            } else {
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            }
-            if (Build.VERSION.SDK_INT >= 26) {
-                if (isLightColor(bg)) {
-                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                } else {
-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                }
-            }
-            window.getDecorView().setSystemUiVisibility(flags);
-        } catch (Throwable ignored) {
-        }
+        ensureSystemBars(activity, paletteFor(activity, theme)[0]);
     }
 
     private static boolean isLightColor(int color) {
@@ -547,18 +693,32 @@ public final class AppForgeTheme {
         }
     }
 
+    /** Re-applies the active theme resource configuration after config changes. */
+    public static void onConfigurationChanged(Context context) {
+        if (context == null) return;
+        applyToContext(context);
+        try {
+            Context app = context.getApplicationContext();
+            if (app != null && app != context) applyToContext(app);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Called by Application lifecycle callbacks when an Activity resumes. */
     public static boolean handleActivityResumed(Activity activity) {
         if (activity == null) return false;
+        int selected = selectedThemeId(activity);
+        ThemeInfo theme = findTheme(activity, selected);
+        // Re-assert the selector configuration on every resume; system config
+        // updates or screen/theme transitions can drop custom qualifiers.
         try {
+            applyConfig(activity.getResources(), theme);
             Context app = activity.getApplicationContext();
             if (app != null && app != activity) {
-                applyToContext(app);
+                applyConfig(app.getResources(), theme);
             }
         } catch (Throwable ignored) {
         }
-        int selected = selectedThemeId(activity);
-        ThemeInfo theme = findTheme(activity, selected);
         Integer applied = APPLIED.get(activity);
         Integer mappedStyle = MAPPED_STYLE.get(activity);
         // Only YouTube Activities whose theme was remapped can be checked for

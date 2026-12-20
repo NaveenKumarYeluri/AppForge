@@ -5,6 +5,7 @@ import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
@@ -44,7 +45,6 @@ public final class AppForgeSettings {
     public static final String KEY_HIDE_ADS_SHORTS = "hide_ads_shorts";
     public static final String KEY_HIDE_ADS_OVERLAY = "hide_ads_overlay";
     public static final String KEY_BACKGROUND_PLAYBACK = "background_playback";
-    public static final String KEY_DOWNLOAD_BUTTON = "download_button";
     public static final String KEY_FIX_VIDEO_PLAYBACK = "fix_video_playback";
     public static final String KEY_SPOOF_APP_VERSION = "spoof_app_version";
     public static final String KEY_SPOOF_APP_VERSION_TARGET = "spoof_app_version_target";
@@ -65,6 +65,7 @@ public final class AppForgeSettings {
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;
     private static volatile boolean lifecycleRegistered;
+    private static volatile boolean componentCallbacksRegistered;
 
     private AppForgeSettings() {
     }
@@ -84,6 +85,27 @@ public final class AppForgeSettings {
         try {
             AppForgeTheme.applyToContext(app);
         } catch (Throwable ignored) {
+        }
+        if (!componentCallbacksRegistered && app instanceof Application) {
+            componentCallbacksRegistered = true;
+            final Context installedApp = app;
+            try {
+                ((Application) app).registerComponentCallbacks(
+                        new android.content.ComponentCallbacks() {
+                            @Override
+                            public void onConfigurationChanged(Configuration newConfig) {
+                                try {
+                                    AppForgeTheme.onConfigurationChanged(installedApp);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+
+                            @Override
+                            public void onLowMemory() {
+                            }
+                        });
+            } catch (Throwable ignored) {
+            }
         }
         if (!lifecycleRegistered && app instanceof Application) {
             lifecycleRegistered = true;

@@ -221,9 +221,9 @@ class ThemePatch : BytecodePatch() {
         val light = lightField ?: return
         val dark = darkField ?: return
 
-        var target: Pair<com.android.tools.smali.dexlib2.iface.ClassDef,
-            com.android.tools.smali.dexlib2.iface.Method>? = null
-        outer@ for (classDef in allClasses) {
+        val targets = ArrayList<Pair<com.android.tools.smali.dexlib2.iface.ClassDef,
+            com.android.tools.smali.dexlib2.iface.Method>>()
+        for (classDef in allClasses) {
             if (classDef.type.startsWith("Ldev/appforge/")) continue
             for (method in classDef.methods) {
                 if (method.parameterTypes != listOf("Landroid/content/Context;", enumClass)) {
@@ -238,59 +238,57 @@ class ThemePatch : BytecodePatch() {
                         reference.name == "applyStyle" &&
                         reference.parameterTypes == listOf("I", "Z")
                 }
-                if (appliesStyle) {
-                    target = classDef to method
-                    break@outer
-                }
+                if (appliesStyle) targets.add(classDef to method)
             }
         }
-        val (targetClass, targetMethod) = target ?: return
-        val scratch = SettingsRuntime.scratchRegister(targetMethod)
-        val mutable = SettingsRuntime.mutableMethod(context, targetClass, targetMethod)
-        val impl = mutable.implementation ?: return
-        val enumRegister = impl.registerCount - 1
         val isDarkInterface = ImmutableMethodReference(
             THEME_HELPER_CLASS,
             "isDarkInterface",
             emptyList(),
             "I"
         )
+        for ((targetClass, targetMethod) in targets) {
+            val scratch = SettingsRuntime.scratchRegister(targetMethod)
+            val mutable = SettingsRuntime.mutableMethod(context, targetClass, targetMethod)
+            val impl = mutable.implementation ?: continue
+            val enumRegister = impl.registerCount - 1
 
-        // [invoke helper][move-result scratch][if-eqz -> light]
-        // [sget dark][goto done][light: sget light][done: original...]
-        impl.addInstruction(0, BuilderInstruction10x(Opcode.NOP))
-        val lightLabel = impl.newLabelForIndex(0)
-        val doneLabel = impl.newLabelForIndex(1)
-        impl.addInstruction(
-            0,
-            BuilderInstruction35c(
-                Opcode.INVOKE_STATIC,
-                0, 0, 0, 0, 0, 0,
-                isDarkInterface
+            // [invoke helper][move-result scratch][if-eqz -> light]
+            // [sget dark][goto done][light: sget light][done: original...]
+            impl.addInstruction(0, BuilderInstruction10x(Opcode.NOP))
+            val lightLabel = impl.newLabelForIndex(0)
+            val doneLabel = impl.newLabelForIndex(1)
+            impl.addInstruction(
+                0,
+                BuilderInstruction35c(
+                    Opcode.INVOKE_STATIC,
+                    0, 0, 0, 0, 0, 0,
+                    isDarkInterface
+                )
             )
-        )
-        impl.addInstruction(1, BuilderInstruction11x(Opcode.MOVE_RESULT, scratch))
-        impl.addInstruction(
-            2,
-            BuilderInstruction21t(Opcode.IF_EQZ, scratch, lightLabel)
-        )
-        impl.addInstruction(
-            3,
-            BuilderInstruction21c(
-                Opcode.SGET_OBJECT,
-                enumRegister,
-                ImmutableFieldReference(enumClass, dark, enumClass)
+            impl.addInstruction(1, BuilderInstruction11x(Opcode.MOVE_RESULT, scratch))
+            impl.addInstruction(
+                2,
+                BuilderInstruction21t(Opcode.IF_EQZ, scratch, lightLabel)
             )
-        )
-        impl.addInstruction(4, BuilderInstruction10t(Opcode.GOTO, doneLabel))
-        impl.replaceInstruction(
-            5,
-            BuilderInstruction21c(
-                Opcode.SGET_OBJECT,
-                enumRegister,
-                ImmutableFieldReference(enumClass, light, enumClass)
+            impl.addInstruction(
+                3,
+                BuilderInstruction21c(
+                    Opcode.SGET_OBJECT,
+                    enumRegister,
+                    ImmutableFieldReference(enumClass, dark, enumClass)
+                )
             )
-        )
+            impl.addInstruction(4, BuilderInstruction10t(Opcode.GOTO, doneLabel))
+            impl.replaceInstruction(
+                5,
+                BuilderInstruction21c(
+                    Opcode.SGET_OBJECT,
+                    enumRegister,
+                    ImmutableFieldReference(enumClass, light, enumClass)
+                )
+            )
+        }
     }
 
     /**
