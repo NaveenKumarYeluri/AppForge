@@ -1,5 +1,17 @@
 package dev.appforge.patches.youtube.theme
 
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10t
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
@@ -117,6 +129,168 @@ class ThemePatch : BytecodePatch() {
         injectThemeResRemapHook(context)
         injectNightModeHook(context)
         injectHardcodedColorHook(context)
+        injectInterfaceThemeHook(context)
+        injectPivotBarHook(context)
+    }
+
+    /**
+     * YouTube selects its bottom navigation bar style from a light/dark state
+     * that can stay dark while the Shorts player is open, leaving a black
+     * PivotBar in a white theme. Remap the style id at the PivotBar entry point
+     * so the bar follows the active AppForge theme.
+     */
+    private fun injectPivotBarHook(context: BytecodeContext) {
+        val pivotBar = context.findClassByType(
+            "Lcom/google/android/libraries/youtube/rendering/ui/pivotbar/PivotBar;"
+        ) ?: return
+        val method = pivotBar.methods.firstOrNull { candidate ->
+            candidate.returnType == "V" &&
+                candidate.parameterTypes == listOf("I", "Z", "Z") &&
+                candidate.implementation != null
+        } ?: return
+        val mutable = SettingsRuntime.mutableMethod(context, pivotBar, method)
+        val impl = mutable.implementation ?: return
+        if (impl.registerCount < 4) return
+        val styleRegister = impl.registerCount - 3
+        val helper = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "adjustPivotBarStyle",
+            listOf("I"),
+            "I"
+        )
+        mutable.insertInstruction(
+            0,
+            SettingsRuntime.singleRegisterInvoke(styleRegister, helper)
+        )
+        mutable.insertInstruction(
+            1,
+            BuilderInstruction11x(Opcode.MOVE_RESULT, styleRegister)
+        )
+    }
+
+    /**
+     * YouTube's newer Litho components pick the light/dark colour baseline
+     * styles from its internal USER_INTERFACE_THEME_* enum instead of the
+     * Activity style resolved by AppCompat. When the AppForge theme is light
+     * but YouTube's internal enum is still dark (or vice versa), buttons such
+     * as Subscribe and comment sort chips become nearly invisible.
+     *
+     * This hook overrides the enum parameter of the method that applies the
+     * baseline/Cairo styles so its existing style branches run for the active
+     * AppForge light or dark mode. No style tables are copied.
+     */
+    private fun injectInterfaceThemeHook(context: BytecodeContext) {
+        val allClasses = context.classes.toList()
+        var enumType: String? = null
+        var lightField: String? = null
+        var darkField: String? = null
+        for (classDef in allClasses) {
+            if (classDef.superclass != "Ljava/lang/Enum;") continue
+            val clinit = classDef.methods.firstOrNull {
+                it.name == "<clinit>" && it.implementation != null
+            } ?: continue
+            var lastString: String? = null
+            var foundLight: String? = null
+            var foundDark: String? = null
+            for (instruction in clinit.implementation!!.instructions) {
+                if (instruction.opcode == Opcode.CONST_STRING ||
+                    instruction.opcode == Opcode.CONST_STRING_JUMBO
+                ) {
+                    lastString = ((instruction as? ReferenceInstruction)?.reference
+                        as? StringReference)?.string
+                } else if (instruction.opcode == Opcode.SPUT_OBJECT) {
+                    val fieldRef = (instruction as? ReferenceInstruction)?.reference
+                        as? FieldReference
+                    if (fieldRef != null && fieldRef.definingClass == classDef.type) {
+                        when (lastString) {
+                            "USER_INTERFACE_THEME_LIGHT" -> foundLight = fieldRef.name
+                            "USER_INTERFACE_THEME_DARK" -> foundDark = fieldRef.name
+                        }
+                        lastString = null
+                    }
+                }
+            }
+            if (foundLight != null && foundDark != null) {
+                enumType = classDef.type
+                lightField = foundLight
+                darkField = foundDark
+                break
+            }
+        }
+        val enumClass = enumType ?: return
+        val light = lightField ?: return
+        val dark = darkField ?: return
+
+        var target: Pair<com.android.tools.smali.dexlib2.iface.ClassDef,
+            com.android.tools.smali.dexlib2.iface.Method>? = null
+        outer@ for (classDef in allClasses) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            for (method in classDef.methods) {
+                if (method.parameterTypes != listOf("Landroid/content/Context;", enumClass)) {
+                    continue
+                }
+                val impl = method.implementation ?: continue
+                val appliesStyle = impl.instructions.any { instruction ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference
+                        as? MethodReference
+                    reference != null &&
+                        reference.definingClass == "Landroid/content/res/Resources\$Theme;" &&
+                        reference.name == "applyStyle" &&
+                        reference.parameterTypes == listOf("I", "Z")
+                }
+                if (appliesStyle) {
+                    target = classDef to method
+                    break@outer
+                }
+            }
+        }
+        val (targetClass, targetMethod) = target ?: return
+        val scratch = SettingsRuntime.scratchRegister(targetMethod)
+        val mutable = SettingsRuntime.mutableMethod(context, targetClass, targetMethod)
+        val impl = mutable.implementation ?: return
+        val enumRegister = impl.registerCount - 1
+        val isDarkInterface = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "isDarkInterface",
+            emptyList(),
+            "I"
+        )
+
+        // [invoke helper][move-result scratch][if-eqz -> light]
+        // [sget dark][goto done][light: sget light][done: original...]
+        impl.addInstruction(0, BuilderInstruction10x(Opcode.NOP))
+        val lightLabel = impl.newLabelForIndex(0)
+        val doneLabel = impl.newLabelForIndex(1)
+        impl.addInstruction(
+            0,
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                0, 0, 0, 0, 0, 0,
+                isDarkInterface
+            )
+        )
+        impl.addInstruction(1, BuilderInstruction11x(Opcode.MOVE_RESULT, scratch))
+        impl.addInstruction(
+            2,
+            BuilderInstruction21t(Opcode.IF_EQZ, scratch, lightLabel)
+        )
+        impl.addInstruction(
+            3,
+            BuilderInstruction21c(
+                Opcode.SGET_OBJECT,
+                enumRegister,
+                ImmutableFieldReference(enumClass, dark, enumClass)
+            )
+        )
+        impl.addInstruction(4, BuilderInstruction10t(Opcode.GOTO, doneLabel))
+        impl.replaceInstruction(
+            5,
+            BuilderInstruction21c(
+                Opcode.SGET_OBJECT,
+                enumRegister,
+                ImmutableFieldReference(enumClass, light, enumClass)
+            )
+        )
     }
 
     /**
