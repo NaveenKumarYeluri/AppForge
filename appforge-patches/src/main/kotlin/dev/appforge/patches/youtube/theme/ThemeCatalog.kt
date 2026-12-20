@@ -512,19 +512,23 @@ internal object ThemeCatalog {
         put("yt_sys_color_baseline_mobile_dark_default_raised_background", surface)
         put("yt_sys_color_baseline_light_menu_background", surface)
         put("yt_sys_color_baseline_dark_menu_background", surface)
-        put("yt_sys_color_baseline_light_inverted_background", text)
-        put("yt_sys_color_baseline_dark_inverted_background", text)
+        // Selected filter chips and inverted filled controls follow the accent.
+        put("yt_sys_color_baseline_light_inverted_background", accent)
+        put("yt_sys_color_baseline_dark_inverted_background", accent)
         put("yt_separator_light", withAlpha(text, 0x33))
         put("yt_separator_dark", withAlpha(text, 0x33))
         put("yt_status_bar_background_dark", bg)
         put("navigation_bar_background_light", bg)
         put("navigation_bar_background_dark", bg)
 
-        // Hardcoded Litho surfaces that otherwise remain white/grey in dark
-        // themes (feedback/survey cards, category chips, header icons).
-        val chipBg = blend(text, bg, 0.12f)
-        put("yt_chip_background_light", chipBg)
-        put("yt_chip_background_dark", chipBg)
+        // Hardcoded Litho/chip surfaces follow the active palette. Additive
+        // backgrounds (unselected filter chips, Explore/sidebar button) get a
+        // subtle accent tint; selected controls use the accent above.
+        val softAccentBg = blend(accent, bg, 0.12f)
+        put("yt_sys_color_baseline_light_additive_background", softAccentBg)
+        put("yt_sys_color_baseline_dark_additive_background", softAccentBg)
+        put("yt_chip_background_light", softAccentBg)
+        put("yt_chip_background_dark", softAccentBg)
         put("inline_survey_background_color", surface)
         put("reel_player_survey_background", surface)
         put("survey_smiley", accent)
@@ -607,7 +611,7 @@ internal object ThemeCatalog {
                 name.endsWith("_raised_background") -> chunk.surface
                 name.contains("_default_base_background") &&
                     !name.contains("_add_on_") -> chunk.bg
-                name.endsWith("_inverted_background") -> chunk.text
+                name.endsWith("_inverted_background") -> chunk.accent
                 name.endsWith("_text_secondary") -> chunk.subtle
                 else -> null
             }

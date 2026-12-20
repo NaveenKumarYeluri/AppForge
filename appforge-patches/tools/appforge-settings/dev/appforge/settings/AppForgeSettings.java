@@ -325,6 +325,14 @@ public final class AppForgeSettings {
             }
             android.graphics.drawable.Drawable icon = loadYouTubeSettingsIcon(activity);
             if (icon != null) {
+                try {
+                    AppForgeTheme.ThemeInfo theme = AppForgeTheme.findTheme(
+                            activity, AppForgeTheme.selectedThemeId(activity));
+                    int textColor = AppForgeTheme.paletteFor(activity, theme)[2];
+                    icon.mutate();
+                    icon.setColorFilter(textColor, android.graphics.PorterDuff.Mode.SRC_IN);
+                } catch (Throwable ignored) {
+                }
                 item.setIcon(icon);
             } else {
                 item.setIcon(android.R.drawable.ic_menu_manage);

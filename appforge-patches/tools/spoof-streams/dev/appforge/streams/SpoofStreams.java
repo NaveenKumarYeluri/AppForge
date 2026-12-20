@@ -139,6 +139,9 @@ public final class SpoofStreams {
             if (logIndex <= 60) {
                 diag("prepareRequest path=" + path + " urlLen=" + url.length());
             }
+            if (logIndex <= 120 && path != null) {
+                Log.i(TAG, "Request path " + path);
+            }
             if (isBlockedPath(path)) {
                 Log.i(TAG, "Blocking request path " + path);
                 diag("blocked request path=" + path);

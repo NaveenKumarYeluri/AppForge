@@ -6,7 +6,10 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Build;
+import android.os.SystemClock;
 import android.graphics.PorterDuff;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -61,6 +64,14 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(
                     new WeakHashMap<View, ViewTreeObserver.OnPreDrawListener>());
     private static final Map<View, Integer> PIVOT_LAST_COLOR =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, Long> UI_PASS_LAST =
+            Collections.synchronizedMap(new WeakHashMap<View, Long>());
+    private static final Map<View, Integer> UI_LAST_BG =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, Boolean> UI_PENDING =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<View, Integer> UI_SHORTS_ICON =
             Collections.synchronizedMap(new WeakHashMap<View, Integer>());
 
     private AppForgeTheme() {
@@ -503,11 +514,13 @@ public final class AppForgeTheme {
                 existing[0] = accent;
                 existing[1] = text;
                 existing[2] = bg;
+                existing[3] = theme.stock ? 0 : 1;
                 ensureSystemBars(activity, bg);
                 applyPivotBarTint(activity, accent, text);
+                maybeApplyUiTweaks(activity, decor, existing);
                 return;
             }
-            final int[] colors = new int[] { accent, text, bg };
+            final int[] colors = new int[] { accent, text, bg, theme.stock ? 0 : 1 };
             PIVOT_PALETTE.put(decor, colors);
             ViewTreeObserver.OnPreDrawListener listener =
                     new ViewTreeObserver.OnPreDrawListener() {
@@ -515,20 +528,381 @@ public final class AppForgeTheme {
                         public boolean onPreDraw() {
                             ensureSystemBars(activity, colors[2]);
                             applyPivotBarTint(activity, colors[0], colors[1]);
+                            maybeApplyUiTweaks(activity, decor, colors);
                             return true;
                         }
                     };
             WINDOW_LISTENERS.put(decor, listener);
             decor.getViewTreeObserver().addOnPreDrawListener(listener);
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(
+                    new ViewTreeObserver.OnGlobalLayoutListener() {
+                        @Override
+                        public void onGlobalLayout() {
+                            maybeApplyUiTweaks(activity, decor, colors);
+                        }
+                    });
             decor.post(new Runnable() {
                 @Override
                 public void run() {
                     ensureSystemBars(activity, colors[2]);
                     applyPivotBarTint(activity, colors[0], colors[1]);
+                    maybeApplyUiTweaks(activity, decor, colors);
                 }
             });
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Applies small runtime UI fixes without needing per-view resource rewrites:
+     * accent filter/sidebar controls and community Subscribe text, hide the
+     * stock Download action that spins on microG clones, tint the Shorts shelf
+     * logo, and restore the missing "Downloads" title row in YouTube Settings.
+     * Throttled to a couple of passes per second and also triggered by layout.
+     */
+    private static void maybeApplyUiTweaks(Activity activity, View decor, int[] colors) {
+        if (activity == null || decor == null || colors == null) return;
+        try {
+            if (activity.getClass().getName().startsWith("dev.appforge.")) return;
+            try {
+                ThemeInfo activeTheme = findTheme(activity, selectedThemeId(activity));
+                if (activeTheme != null) {
+                    int expectedSelector = activeTheme.stock ? 0 : SELECTOR_BASE + activeTheme.id;
+                    Configuration cfg = activity.getResources().getConfiguration();
+                    if (cfg.mnc != expectedSelector) {
+                        applyConfig(activity.getResources(), activeTheme);
+                        Context app = activity.getApplicationContext();
+                        if (app != null && app != activity) {
+                            applyConfig(app.getResources(), activeTheme);
+                        }
+                        Integer mapped = MAPPED_STYLE.get(activity);
+                        if (mapped != null) applyMappedTheme(activity, mapped.intValue());
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            long now = SystemClock.uptimeMillis();
+            Long last = UI_PASS_LAST.get(decor);
+            if (last != null && now - last.longValue() < 400L) {
+                if (UI_PENDING.put(decor, Boolean.TRUE) == null) {
+                    final Activity pendingActivity = activity;
+                    final View pendingDecor = decor;
+                    final int[] pendingColors = colors;
+                    long delay = Math.max(16L, 400L - (now - last.longValue()));
+                    decor.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            UI_PENDING.remove(pendingDecor);
+                            if (!pendingDecor.isAttachedToWindow()) return;
+                            UI_PASS_LAST.put(pendingDecor,
+                                    Long.valueOf(SystemClock.uptimeMillis()));
+                            try {
+                                applyUiTweaks(pendingActivity, pendingDecor,
+                                        pendingColors[0], pendingColors[1],
+                                        pendingColors[2], pendingColors[3] != 0);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }, delay);
+                }
+                return;
+            }
+            UI_PASS_LAST.put(decor, Long.valueOf(now));
+            applyUiTweaks(activity, decor, colors[0], colors[1], colors[2],
+                    colors[3] != 0);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyUiTweaks(Activity activity, View decor,
+                                      int accent, int text, int background,
+                                      boolean customTheme) {
+        String className = activity.getClass().getName();
+        boolean youtubeSettings = className.endsWith(".settings.SettingsActivity");
+        if (youtubeSettings) {
+            fixYoutubeSettingsRows(activity, decor);
+        }
+        traverseUi(activity, decor, accent, text, background, customTheme, youtubeSettings);
+    }
+
+    private static void traverseUi(Activity activity, View view, int accent, int text,
+                                   int background, boolean customTheme,
+                                   boolean youtubeSettings) {
+        if (view == null) return;
+        CharSequence description = view.getContentDescription();
+        if (description != null) {
+            String cd = description.toString();
+            if (!youtubeSettings && "Download".equalsIgnoreCase(cd)) {
+                if (view.getVisibility() != View.GONE) view.setVisibility(View.GONE);
+                return;
+            }
+            if (customTheme && "Explore Menu".equalsIgnoreCase(cd)) {
+                if (view instanceof ViewGroup) {
+                    tintExploreIcons((ViewGroup) view, accent);
+                }
+            }
+            if (customTheme && "filters".equalsIgnoreCase(cd)
+                    && view instanceof ViewGroup) {
+                styleFilterBar((ViewGroup) view, accent, background);
+            }
+        }
+        if (customTheme && view instanceof TextView) {
+            TextView tv = (TextView) view;
+            CharSequence label = tv.getText();
+            if (label != null && "Subscribe".equalsIgnoreCase(label.toString().trim())) {
+                int current = tv.getCurrentTextColor();
+                if (current != accent && isDarkTextColor(current)) {
+                    tv.setTextColor(accent);
+                }
+            }
+        }
+        if (customTheme && view instanceof ImageView) {
+            maybeTintShortsShelfIcon(activity, (ImageView) view, accent);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                traverseUi(activity, group.getChildAt(i), accent, text, background,
+                        customTheme, youtubeSettings);
+            }
+        }
+    }
+
+    private static void styleFilterBar(ViewGroup bar, int accent, int background) {
+        int softAccent = blendColor(accent, background, 0.12f);
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if (!(child instanceof ViewGroup)) continue;
+            ViewGroup chip = (ViewGroup) child;
+            TextView label = findDirectTextView(chip);
+            if (label != null) {
+                int current = label.getCurrentTextColor();
+                boolean selected = isLightTextColor(current);
+                applyRoundedBackground(chip, selected ? accent : softAccent);
+                int target = selected ? 0xFFFFFFFF : accent;
+                if (current != target) label.setTextColor(target);
+            } else {
+                applyRoundedBackground(chip, softAccent);
+                tintExploreIcons(chip, accent);
+            }
+        }
+    }
+
+    private static int blendColor(int foreground, int background, float amount) {
+        int r = Math.round(((foreground >> 16) & 0xFF) * amount
+                + ((background >> 16) & 0xFF) * (1f - amount));
+        int g = Math.round(((foreground >> 8) & 0xFF) * amount
+                + ((background >> 8) & 0xFF) * (1f - amount));
+        int b = Math.round((foreground & 0xFF) * amount
+                + (background & 0xFF) * (1f - amount));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private static void applyRoundedBackground(View view, int color) {
+        Integer previous = UI_LAST_BG.get(view);
+        if (previous != null && previous.intValue() == color) return;
+        try {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setShape(GradientDrawable.RECTANGLE);
+            drawable.setColor(color);
+            float radius = Math.max(view.getHeight(), 48) / 2f;
+            drawable.setCornerRadius(radius);
+            view.setBackground(drawable);
+            UI_LAST_BG.put(view, Integer.valueOf(color));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isLightTextColor(int color) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int luminance = (r * 299 + g * 587 + b * 114) / 1000;
+        return luminance >= 200;
+    }
+
+    private static boolean isDarkTextColor(int color) {
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        int luminance = (r * 299 + g * 587 + b * 114) / 1000;
+        return luminance < 140;
+    }
+
+    private static void tintExploreIcons(ViewGroup group, int accent) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof ImageView) {
+                ((ImageView) child).setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+            } else if (child instanceof ViewGroup) {
+                tintExploreIcons((ViewGroup) child, accent);
+            }
+        }
+    }
+
+    /**
+     * The Shorts shelf header logo is an unlabeled 108px ImageView on the left
+     * of a 156px header row with a trailing 3-dot ImageView. Its drawable can
+     * render white/invisible under custom themes, so tint it with the accent.
+     */
+    private static void maybeTintShortsShelfIcon(Activity activity, ImageView image,
+                                                 int accent) {
+        if (!(image.getParent() instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) image.getParent();
+        int width = image.getWidth();
+        int height = image.getHeight();
+        if (width < 90 || width > 130 || height < 90 || height > 130) return;
+        if (image.getLeft() > parent.getWidth() / 4) return;
+        if (parent.getWidth() < 800 || parent.getHeight() < 120
+                || parent.getHeight() > 220) return;
+        boolean hasTrailingIcon = false;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View sibling = parent.getChildAt(i);
+            if (sibling != image && sibling instanceof ImageView
+                    && sibling.getLeft() > parent.getWidth() * 3 / 4) {
+                hasTrailingIcon = true;
+                break;
+            }
+        }
+        if (!hasTrailingIcon) return;
+        Integer previous = UI_SHORTS_ICON.get(image);
+        if (previous != null && previous.intValue() == accent) return;
+        try {
+            Resources resources = activity.getResources();
+            String pkg = activity.getPackageName();
+            String[] names = new String[] {
+                    "yt_fill_experimental_shorts_vd_theme_24",
+                    "yt_fill_youtube_shorts_vd_theme_12",
+                    "yt_fill_youtube_shorts_black_24",
+                    "yt_outline_youtube_shorts_black_24"
+            };
+            for (String name : names) {
+                int id = resources.getIdentifier(name, "drawable", pkg);
+                if (id == 0) continue;
+                Drawable icon = resources.getDrawable(id, activity.getTheme());
+                if (icon == null) continue;
+                icon.mutate();
+                icon.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+                image.setScaleType(ImageView.ScaleType.FIT_XY);
+                image.setImageDrawable(icon);
+                image.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+                UI_SHORTS_ICON.put(image, Integer.valueOf(accent));
+                return;
+            }
+        } catch (Throwable ignored) {
+        }
+        image.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+        UI_SHORTS_ICON.put(image, Integer.valueOf(accent));
+    }
+
+    private static void fixYoutubeSettingsRows(Activity activity, View root) {
+        if (!(root instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) root;
+        if (group.getClass().getName().endsWith("RecyclerView")) {
+            patchIconOnlySettingsRows(activity, group);
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            fixYoutubeSettingsRows(activity, group.getChildAt(i));
+        }
+    }
+
+    private static void patchIconOnlySettingsRows(Activity activity, ViewGroup recycler) {
+        TextView template = null;
+        for (int i = 0; i < recycler.getChildCount(); i++) {
+            View row = recycler.getChildAt(i);
+            if (!(row instanceof ViewGroup)) continue;
+            TextView title = findDirectTextView((ViewGroup) row);
+            if (title != null && title.getText() != null
+                    && title.getText().length() > 0) {
+                template = title;
+                break;
+            }
+        }
+        if (template == null) return;
+        int templateColor = template.getCurrentTextColor();
+        String previousTitle = "";
+        for (int i = 0; i < recycler.getChildCount(); i++) {
+            View row = recycler.getChildAt(i);
+            if (!(row instanceof ViewGroup)) continue;
+            ViewGroup rowGroup = (ViewGroup) row;
+            TextView existing = findDirectTextView(rowGroup);
+            String currentText = existing != null && existing.getText() != null
+                    ? existing.getText().toString().trim() : "";
+            boolean afterDataSaving = "Data saving".equalsIgnoreCase(previousTitle);
+            if (row.isClickable() && hasDescendantImageView(rowGroup)) {
+                try {
+                    String label = "Downloads";
+                    try {
+                        int id = activity.getResources().getIdentifier(
+                                "fallback_downloads_top_link_title", "string",
+                                activity.getPackageName());
+                        if (id != 0) label = activity.getString(id);
+                    } catch (Throwable ignored) {
+                    }
+                    if (existing != null) {
+                        boolean wrongColor = existing.getCurrentTextColor() != templateColor;
+                        if (afterDataSaving || currentText.length() == 0 || wrongColor) {
+                            if (!label.contentEquals(currentText)) {
+                                existing.setText(label);
+                                currentText = label;
+                            }
+                        }
+                        if (existing.getCurrentTextColor() != templateColor) {
+                            existing.setTextColor(templateColor);
+                        }
+                        if (existing.getVisibility() != View.VISIBLE) {
+                            existing.setVisibility(View.VISIBLE);
+                        }
+                    } else if (afterDataSaving) {
+                        TextView title = new TextView(activity);
+                        title.setText(label);
+                        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                                template.getTextSize());
+                        if (template.getTypeface() != null) {
+                            title.setTypeface(template.getTypeface());
+                        }
+                        title.setTextColor(templateColor);
+                        title.setGravity(template.getGravity());
+                        title.setIncludeFontPadding(template.getIncludeFontPadding());
+                        try {
+                            title.setLetterSpacing(template.getLetterSpacing());
+                        } catch (Throwable ignored) {
+                        }
+                        ViewGroup.LayoutParams lp = template.getLayoutParams();
+                        if (lp instanceof android.widget.LinearLayout.LayoutParams) {
+                            title.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                                    (android.widget.LinearLayout.LayoutParams) lp));
+                        } else if (lp != null) {
+                            title.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+                                    lp.width, lp.height));
+                        }
+                        rowGroup.addView(title);
+                        currentText = label;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (currentText.length() > 0) previousTitle = currentText;
+        }
+    }
+
+    private static TextView findDirectTextView(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof TextView) return (TextView) child;
+        }
+        return null;
+    }
+
+    private static boolean hasDescendantImageView(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof ImageView) return true;
+            if (child instanceof ViewGroup && hasDescendantImageView((ViewGroup) child)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Keeps status/navigation bar colours and icon polarity fixed to the theme. */
