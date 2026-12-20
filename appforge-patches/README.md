@@ -1,60 +1,43 @@
 # AppForge Patches
 
-App-specific patch bundles for AppForge.
+Patch bundle for AppForge. For current project rules, build/test commands, agent
+guidance and release steps, read the repository-root [`AGENTS.md`](../AGENTS.md)
+and [`README.md`](../README.md) first. Session state is tracked in
+[`docs/handoff.md`](../docs/handoff.md) and open bugs in
+[`docs/known-issues.md`](../docs/known-issues.md).
 
 ## Structure
 
-Each supported app has one bundle implementing `AppPatchBundle` (package name,
-display name, patch list and recommended version). Bundles are registered in
-`PatchCatalog`; the Manager selects one by the package name of the APK being
-patched.
+- `src/main/kotlin/.../youtube/` — YouTube patch catalog and patch classes.
+- `tools/appforge-settings/` — Java runtime helper (settings, theme engine,
+  flat AppForge Settings activity).
+- `tools/spoof-streams/` — Java playback stream fetch/rewrite helper.
+- `tools/clone-diag/` — Java diagnostics helper.
+- Generated `*Dex.kt` files embed compiled helper DEX; rebuild them with
+  `powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1` after
+  editing any helper Java file.
 
-```kotlin
-object MyAppPatches : AppPatchBundle {
-    override val packageName = "com.example.app"
-    override val displayName = "Example App"
+## Current YouTube patches
 
-    override val patchDescriptions = listOf(
-        patchDescription(factory = { options -> MyPatch(options) })
-    )
-}
-```
-
-`patchDescription` reads the patch's `@PatchMetadata`, so names, descriptions,
-compatible versions and per-patch switches stay defined next to the patch code.
+AppForge Settings, Hide Ads, Background Playback, Fix video playback, Spoof app
+version (opt-in), Disable haptic feedback, Disable forced auto captions, Disable
+QUIC protocol, Open links externally, Change share sheet, Disable resuming
+Shorts on startup, Disable layout updates, Clone crash log (opt-in), AppForge
+Themes. The incomplete Download Button patch was removed.
 
 ## Signed runtime bundles
 
-`gradle buildPatchBundle` compiles the catalog into a DEX bundle:
-
-```
-appforge-patch-bundle.jar
-├── classes.dex
-└── patch-bundle.json
-```
-
-`gradle signPatchBundle` (CI) signs the jar bytes with the Manager release key
-and writes `appforge-patch-bundle.sig`. The Manager verifies that signature
-against its own APK certificate before loading the DEX; built-in patches are the
-fallback when no valid bundle is installed.
-
-**Generic/universal patches are intentionally not provided.** Every patch is
-written for a specific app and its supported versions.
-
-## Included app: YouTube
-
-| Patch | Description |
-|---|---|
-| Hide Ads | Granular toggles for in-stream video, feed, Shorts and overlay ads. |
-| Background Playback | Continues audio when minimized or the screen is off. |
-| Download Button | Restores the offline download action. |
-| Custom Theme (AMOLED) | Pure black background. |
+`gradle buildPatchBundle` builds the DEX bundle (`classes.dex` +
+`patch-bundle.json`); CI signs it with the release key and uploads
+`appforge-patch-bundle.jar` + `.sig` to the current release. The Manager verifies
+the signature and loads the bundle; built-in patches are the fallback.
 
 ## Building
 
 ```bash
-gradle test jar publishToMavenLocal
+cd appforge-patches
+gradle test jar --console=plain
 ```
 
-Requires JDK 17 and Gradle 9.9.3. The `appforge-patcher` JAR must be published
-to Maven Local first.
+Requires JDK 17, Gradle 9.9.3, Android SDK 36 for bundle packaging, and the
+sibling `appforge-patcher` project (resolved through the composite build).

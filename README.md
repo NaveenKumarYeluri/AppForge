@@ -133,6 +133,15 @@ Fix video playback (including playback and seeking past 60 seconds).
 Patch compatibility is version-specific. YouTube's code changes every release;
 the dashboard shows the recommended target version and lets you override it.
 
+## Working with AI agents
+
+This repository is set up for portable AI/human sessions. Start with
+[`AGENTS.md`](AGENTS.md), then [`docs/handoff.md`](docs/handoff.md) and
+[`docs/known-issues.md`](docs/known-issues.md). Architecture, theme colour
+mapping, Android testing and bundle release notes live under [`docs/`](docs/);
+repeatable helper-build, local-APK and device-capture scripts live under
+[`scripts/`](scripts/).
+
 ## Credits
 
 - Theme colour-resource semantics and the idea of remapping hardcoded neutral

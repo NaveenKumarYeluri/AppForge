@@ -44,6 +44,14 @@ tasks.test {
     maxHeapSize = "3g"
 }
 
+// Local dev helper: prints the main runtime classpath for scripts/build-local-apk.ps1.
+tasks.register("printRuntimeClasspath") {
+    dependsOn(tasks.named("classes"))
+    doLast {
+        println("RUNTIME_CLASSPATH=" + sourceSets["main"].runtimeClasspath.asPath)
+    }
+}
+
 // ── Signed runtime patch bundle ─────────────────────────────────────────────
 // Produces a DEX bundle plus JSON metadata. The Manager downloads this artifact
 // and verifies its RSA signature before loading any classes.

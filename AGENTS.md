@@ -1,0 +1,128 @@
+# AppForge Agent Guide
+
+Read this file first. It is the short entry point for any AI or human working
+on AppForge. Deeper notes live in `docs/`.
+
+## Project in one paragraph
+
+AppForge patches YouTube APKs into a side-by-side clone. Patches are shipped as
+signed DEX bundles on GitHub releases; the Manager APK is rebuilt only when
+Manager behavior changes. The project targets Android 9 through current Android,
+with a selectable theme engine and an in-app AppForge Settings screen.
+
+## Hard rules
+
+- Never modify or replace stock YouTube. The clone suffix is always `.appforge`.
+- Keep custom microG support (`app.revanced.android.gms`) and ReVanced YouTube
+  20.40.45 / AppForge clones compatible.
+- Default theme is **Chandan White**: white background, saffron accent `#E07B00`.
+- Keep stock **Default White** and **Default Dark** themes free of AppForge
+  colour overrides. Keep Indian names for custom themes.
+- Material You themes are usable only on Android 12+ (API 31+). On older Android
+  show a theme-styled warning and offer only normal themes.
+- Normal-theme backgrounds must stay pure white/black/grey. Accent belongs on
+  buttons, selected controls/icons, switches/radios, selected bottom-nav
+  icon+text, selected filter chips, and accent actions — never on settings
+  backgrounds or the back arrow.
+- AppForge Settings must look like YouTube Settings: flat rows, icon + text, no
+  bordered cards per category, dark back arrow in light themes.
+- Do not copy ReVanced code. Implement independently and give attribution in
+  commits, `README.md`, and code comments where an approach was inspired.
+- Never commit secrets, `signing/`, `temp-store/`, APKs, logs, or local test
+  artifacts.
+
+## Repository map
+
+- `appforge-manager/` — Android Manager app (Kotlin/Compose).
+- `appforge-patcher/` — patching engine (DEX, resources, ZIP, signing).
+- `appforge-resources/` — desktop resource decoder.
+- `appforge-patches/` — patch bundle.
+  - `src/main/kotlin/dev/appforge/patches/youtube/YouTubePatches.kt` — patch
+    catalog and default patch enablement.
+  - `.../theme/ThemeCatalog.kt` — theme catalog and colour-resource overrides.
+  - `.../theme/ThemeArscWriter.kt` — injects per-theme colour chunks into
+    `resources.arsc` keyed by custom MNC selector.
+  - `.../theme/ThemePatch.kt` — bytecode hooks (Activity theme, night mode,
+    baseline styles, PivotBar, drawable colour hook).
+  - `.../spoof/SpoofVideoStreamsPatch.kt` — playback hook wiring.
+  - `.../settings/AppForgeSettingsDex.kt` — generated Base64 helper DEX.
+  - `.../spoof/SpoofStreamsDex.kt` — generated Base64 helper DEX.
+  - `.../diag/CloneDiagDex.kt` — generated Base64 helper DEX.
+  - `tools/appforge-settings/dev/appforge/settings/` — Java runtime helper:
+    `AppForgeSettings.java`, `AppForgeTheme.java`,
+    `AppForgeSettingsActivity.java`.
+  - `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` — playback
+    stream fetch/rewrite helper.
+  - `tools/clone-diag/dev/appforge/diag/CloneDiag.java` — diagnostics helper.
+- `tools/PatchRunner.java` — local-only full APK patch harness.
+- `scripts/` — repeatable helper build, local patching, and Android capture
+  scripts.
+- `docs/` — architecture, theme notes, testing, releasing, known issues, and
+  session handoff.
+
+## Common commands
+
+Run from the repository root unless noted.
+
+```powershell
+# Unit tests + patch jar
+cd appforge-patches
+gradle test jar --console=plain
+
+# Rebuild helper Java -> DEX Kotlin after editing tools/**/*.java
+powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1
+# or only one helper: -Target settings | streams | diag
+
+# Full local test clone (uses local signing key; ~5 min)
+powershell -ExecutionPolicy Bypass -File scripts/build-local-apk.ps1 `
+  -Apk "temp-store\<youtube-21.23.485>.apk" -OutName test-2123-ui9
+
+# Capture Android device evidence into %TEMP%
+powershell -ExecutionPolicy Bypass -File scripts/device-capture.ps1 -Name ui
+
+# Publish a signed patch bundle to the existing release
+gh workflow run patch-bundle.yml -f bundleVersion=1.9.20-patchesN -f releaseTag=v1.9.20
+gh run watch <run-id> --exit-status
+```
+
+Helper DEX outputs are generated under
+`appforge-patches/build/helper-dex/` and replace the `*Dex.kt` files. Never edit
+`*Dex.kt` by hand and never print their full diffs into context.
+
+## Android test checklist
+
+- Device used for Android 9 testing: OPPO CPH1859, SDK 28, package
+  `com.google.android.youtube.appforge`.
+- Run `adb shell svc power stayon true`; wake screen before tap/screenshot.
+- Clear logcat before a run; look for `AppForgeSpoof`, `rc.403`,
+  `net.badstatus`, `I18N_REGION`.
+- Check the installed APK is the build you just made (compare timestamps).
+- Verify on Android 9:
+  1. Playback continues past 1–2 minutes with no `403`/bad-status errors.
+  2. Status bar remains white with dark clock/icons during playback.
+  3. You tab toolbar stays below the status bar after Settings → Back.
+  4. Video title stays dark; watch Subscribe button and selected bottom-nav tab
+     use the accent.
+  5. AppForge Settings is flat/white with dark back arrow; theme picker lists
+     Default White/Dark + Indian themes and Material You warning on Android 9.
+- `uiautomator dump` often fails with `null root node`. Use
+  `adb shell dumpsys activity top` to read the real view hierarchy, and
+  `scripts/ocr.py` for screenshot text.
+
+## Workflow for AI sessions
+
+1. Read `AGENTS.md`, `docs/handoff.md`, and `docs/known-issues.md`.
+2. Focus on one issue per session; avoid carrying huge chat history or pasting
+   long checkpoints.
+3. Prefer small probes (Python/adb) over repeated 5-minute APK builds.
+4. When changing source, rebuild helper DEX if Java helper files changed, run
+   tests, build a local clone when device behavior must be verified, then test.
+5. Update `docs/known-issues.md` and `docs/handoff.md` before finishing.
+6. Commit logical changes and publish a new signed bundle when ready.
+
+## Current state (update `docs/handoff.md` when this changes)
+
+- Latest commit: `ea178aa` (playback `IOS_PRODUCER` + resumed-inset fix).
+- Latest published bundle: `1.9.20-patches5` on release `v1.9.20`.
+- Manager APK remains `1.9.20`.
+- Known open UI issues are tracked in `docs/known-issues.md`.
