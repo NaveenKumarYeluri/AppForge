@@ -180,7 +180,9 @@ public final class AppForgeSettings {
     public static boolean isEnabled(String key, boolean defaultValue) {
         SharedPreferences p = preferences();
         boolean fallback = defaultValue;
-        if (DEFAULTS.containsKey(key)) {
+        if (KEY_CHANGE_SHARE_SHEET.equals(key)) {
+            fallback = false;
+        } else if (DEFAULTS.containsKey(key)) {
             fallback = "true".equalsIgnoreCase(DEFAULTS.get(key));
         }
         if (p == null) return fallback;

@@ -1,6 +1,7 @@
 package dev.appforge.settings;
 
 import android.app.Activity;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -495,7 +496,16 @@ public class AppForgeSettingsActivity extends Activity {
         radio.setChecked(selected);
         radio.setClickable(false);
         radio.setFocusable(false);
-        radio.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+        ColorStateList radioColors = new ColorStateList(
+                new int[][] {
+                        new int[] { android.R.attr.state_checked },
+                        new int[0]
+                },
+                new int[] {
+                        accent,
+                        AppForgeTheme.blend(colorSubtle, colorSurface, 0.45f)
+                });
+        radio.setButtonTintList(radioColors);
         LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         radioParams.rightMargin = dp(2);
@@ -673,7 +683,24 @@ public class AppForgeSettingsActivity extends Activity {
             final Switch toggle = new Switch(this);
             toggle.setChecked(AppForgeSettings.isEnabled(this, entry.key, true));
             if (Build.VERSION.SDK_INT >= 23) {
-                toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(colorAccent));
+                int[][] states = new int[][] {
+                        new int[] { android.R.attr.state_checked },
+                        new int[0]
+                };
+                ColorStateList thumbColors = new ColorStateList(
+                        states,
+                        new int[] {
+                                colorAccent,
+                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.55f)
+                        });
+                ColorStateList trackColors = new ColorStateList(
+                        states,
+                        new int[] {
+                                AppForgeTheme.blend(colorAccent, colorSurface, 0.55f),
+                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.22f)
+                        });
+                toggle.setThumbTintList(thumbColors);
+                toggle.setTrackTintList(trackColors);
             }
             toggle.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                 @Override
@@ -716,7 +743,15 @@ public class AppForgeSettingsActivity extends Activity {
             radio.setTextSize(15f);
             radio.setTag(version);
             if (Build.VERSION.SDK_INT >= 23) {
-                radio.setButtonTintList(android.content.res.ColorStateList.valueOf(colorAccent));
+                radio.setButtonTintList(new ColorStateList(
+                        new int[][] {
+                                new int[] { android.R.attr.state_checked },
+                                new int[0]
+                        },
+                        new int[] {
+                                colorAccent,
+                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.45f)
+                        }));
             }
             if (version.equals(current)) radio.setChecked(true);
             group.addView(radio);

@@ -33,7 +33,7 @@ public final class AppForgeTheme {
     public static final String PREFS_NAME = AppForgeSettings.PREFS_NAME;
     public static final String KEY_THEME_ID = "appforge_theme_id";
     public static final String KEY_THEME_KEY = "appforge_theme_key";
-    private static final int MCC_BASE = 900;
+    private static final int SELECTOR_BASE = 0xF000;
     private static final int DEFAULT_NORMAL_THEME_ID = 1; // Chandan White (white + saffron)
     private static final int DEFAULT_MATERIAL_YOU_THEME_ID = 1; // White + saffron is the default everywhere
 
@@ -67,6 +67,7 @@ public final class AppForgeTheme {
         public final int accent;
         public final int subtle;
         public final boolean dynamicAccent;
+        public final boolean stock;
         public final String description;
 
         ThemeInfo(JSONObject json) {
@@ -82,6 +83,7 @@ public final class AppForgeTheme {
             accent = (int) json.optLong("accent", 0xFFFF8A3D);
             subtle = (int) json.optLong("subtle", 0xFFB0B0B0);
             dynamicAccent = json.optBoolean("dynamicAccent", false);
+            stock = json.optBoolean("stock", false);
             description = json.optString("description", "");
         }
 
@@ -99,6 +101,21 @@ public final class AppForgeTheme {
             if ("light".equals(theme.mode)) return 1; // AppCompatDelegate.MODE_NIGHT_NO
             if ("dark".equals(theme.mode)) return 2;  // AppCompatDelegate.MODE_NIGHT_YES
             return 0; // follow system (wallpaper Material You theme)
+        } catch (Throwable ignored) {
+            return 0;
+        }
+    }
+
+    /** Returns 1 when the active theme should use dark YouTube styles. */
+    public static int isDarkInterface() {
+        try {
+            Context context = AppForgeSettings.getAppContext();
+            if (context == null) return 0;
+            ThemeInfo theme = findTheme(context, selectedThemeId(context));
+            if (theme == null) return 0;
+            if ("dark".equals(theme.mode)) return 1;
+            if ("light".equals(theme.mode)) return 0;
+            return (Resources.getSystem().getConfiguration().uiMode & 0x30) == 0x20 ? 1 : 0;
         } catch (Throwable ignored) {
             return 0;
         }
@@ -263,25 +280,61 @@ public final class AppForgeTheme {
                 Context context = AppForgeSettings.getAppContext();
                 if (context == null) return colorValue;
                 ThemeInfo theme = findTheme(context, selectedThemeId(context));
-                boolean lightSurface;
+                boolean lightTheme;
                 if (theme == null) {
-                    lightSurface = true;
+                    lightTheme = true;
                 } else if ("light".equals(theme.mode)) {
-                    lightSurface = true;
+                    lightTheme = true;
                 } else if ("dark".equals(theme.mode)) {
-                    lightSurface = false;
+                    lightTheme = false;
                 } else {
-                    lightSurface =
+                    lightTheme =
                             (Resources.getSystem().getConfiguration().uiMode & 0x30) != 0x20;
                 }
-                return resolveThemeColor(
-                        lightSurface ? "yt_white1" : "yt_black1",
-                        colorValue
-                );
+                String mappedName;
+                if (lightTheme) {
+                    // Preserve polarity in light themes: light surfaces stay
+                    // light and dark scrims/icons stay dark.
+                    mappedName = luminance >= 232 ? "yt_white1" : "yt_black1";
+                } else {
+                    // In dark themes both light and dark neutral surfaces should
+                    // use the dark background family instead of white cards.
+                    mappedName = "yt_black1";
+                }
+                int resolved = resolveThemeColor(mappedName, colorValue);
+                if (resolved == colorValue) return colorValue;
+                // Keep the original alpha so translucent scrims remain
+                // translucent instead of becoming opaque boxes.
+                return (resolved & 0x00FFFFFF) | (colorValue & 0xFF000000);
             }
         } catch (Throwable ignored) {
         }
         return colorValue;
+    }
+
+    /** Keeps PivotBar (bottom navigation bar) in the active light/dark style. */
+    public static int adjustPivotBarStyle(int styleResId) {
+        try {
+            Context context = AppForgeSettings.getAppContext();
+            if (context == null || styleResId == 0) return styleResId;
+            Resources resources = context.getResources();
+            if (!"style".equals(resources.getResourceTypeName(styleResId))) return styleResId;
+            String name = resources.getResourceEntryName(styleResId);
+            if (name == null || !name.startsWith("PivotBar")) return styleResId;
+            String pkg = resources.getResourcePackageName(styleResId);
+            boolean dark = isDarkInterface() != 0;
+            if (dark) {
+                if (name.contains("Dark")) return styleResId;
+                int mapped = resources.getIdentifier("PivotBar.Dark", "style", pkg);
+                return mapped != 0 ? mapped : styleResId;
+            }
+            if (!name.contains("Dark")) return styleResId;
+            int mapped = resources.getIdentifier("PivotBar.Default", "style", pkg);
+            if (mapped == 0) mapped = resources.getIdentifier("PivotBar", "style", pkg);
+            return mapped != 0 ? mapped : styleResId;
+        } catch (Throwable ignored) {
+            return styleResId;
+        }
     }
 
     private static int resolveThemeColor(String name, int fallback) {
@@ -459,17 +512,30 @@ public final class AppForgeTheme {
         try {
             Configuration current = resources.getConfiguration();
             Configuration config = new Configuration(current);
-            if (theme == null) {
-                config.mcc = 0;
+            if (theme == null || theme.stock) {
+                // Stock themes use wildcard selector (no injected colour chunk).
                 config.mnc = 0;
             } else {
-                config.mcc = MCC_BASE + theme.id;
-                config.mnc = 0;
+                // Use MNC as the selector and keep MCC untouched so YouTube's
+                // region/location detection is not affected.
+                config.mnc = SELECTOR_BASE + theme.id;
                 int nightBits;
                 if ("light".equals(theme.mode)) {
                     nightBits = 0x10; // UI_MODE_NIGHT_NO
                 } else if ("dark".equals(theme.mode)) {
                     nightBits = 0x20; // UI_MODE_NIGHT_YES
+                } else {
+                    nightBits = Resources.getSystem().getConfiguration().uiMode & 0x30;
+                    if (nightBits != 0x10 && nightBits != 0x20) nightBits = 0x10;
+                }
+                config.uiMode = (config.uiMode & ~0x30) | nightBits;
+            }
+            if (theme != null && theme.stock) {
+                int nightBits;
+                if ("light".equals(theme.mode)) {
+                    nightBits = 0x10;
+                } else if ("dark".equals(theme.mode)) {
+                    nightBits = 0x20;
                 } else {
                     nightBits = Resources.getSystem().getConfiguration().uiMode & 0x30;
                     if (nightBits != 0x10 && nightBits != 0x20) nightBits = 0x10;
@@ -524,7 +590,7 @@ public final class AppForgeTheme {
         try {
             Resources resources = activity.getResources();
             Configuration config = resources.getConfiguration();
-            int expectedMcc = MCC_BASE + theme.id;
+            int expectedSelector = (theme.stock ? 0 : SELECTOR_BASE + theme.id);
             int nightBits;
             if ("light".equals(theme.mode)) {
                 nightBits = 0x10;
@@ -534,7 +600,7 @@ public final class AppForgeTheme {
                 nightBits = Resources.getSystem().getConfiguration().uiMode & 0x30;
                 if (nightBits != 0x10 && nightBits != 0x20) nightBits = 0x10;
             }
-            if (config.mcc != expectedMcc || (config.uiMode & 0x30) != nightBits) {
+            if (config.mnc != expectedSelector || (config.uiMode & 0x30) != nightBits) {
                 return false;
             }
             if (theme.isMaterialYou() && "wallpaper".equals(theme.background)) {
