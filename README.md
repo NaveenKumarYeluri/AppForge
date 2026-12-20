@@ -115,7 +115,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | AppForge Settings | Adds the in-app AppForge Settings page to YouTube Settings with runtime toggles for every applied patch below. |
 | Hide Ads | Independent toggles for in-stream video, feed, Shorts and overlay ads. Surfaces that cannot be located are skipped. |
 | Background Playback | Continues audio when minimized / screen off. |
-| Fix video playback | Default-on. Fetches spoofed VisionOS video streams, rewrites SABR/get_watch/initplayback media requests, and disables SABR so playback does not stall around 60 seconds. |
+| Fix video playback | Default-on. Fetches spoofed IOS_PRODUCER video/audio streams (with visionOS fallback), rewrites SABR/get_watch/initplayback media requests, and disables SABR so playback does not stall around 60 seconds. |
 | Spoof app version (opt-in) | Legacy workaround that reports an older client version in the player request. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
 | Clone crash log (opt-in) | Writes clone startup, playback-patch diagnostics, activity lifecycle, crash traces and previous process exit reasons (native crash/ANR/kill) to `Download/AppForge/AppForge-clone-start.txt`, overwriting it each run so it can be shared without ADB. |
 | Themes | Injects colour configurations for the normal and Material You theme catalog into `resources.arsc` plus `assets/appforge_themes.json`, applies the selected theme's light/dark style to YouTube screens, and exposes the theme picker with palette previews in AppForge Settings. Default: white + saffron. |
@@ -142,6 +142,12 @@ the dashboard shows the recommended target version and lets you override it.
   and adds its own Indian-named theme catalog, palette preview and settings UI.
 - Custom microG and YouTube patch compatibility follow the ReVanced ecosystem;
   AppForge never modifies or replaces the stock YouTube app.
+- The `IOS_PRODUCER` fallback client parameters and the observation that its
+  media URLs avoid the ~1 MiB PO-token cap were informed by the public
+  [yt-dlp](https://github.com/yt-dlp/yt-dlp) and
+  [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) client
+  definitions and issue reports. AppForge's request/rewrite implementation is
+  independent.
 
 ### Manager (`appforge-manager`)
 

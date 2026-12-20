@@ -742,6 +742,28 @@ public final class AppForgeTheme {
             return false;
         }
         applySystemBars(activity, theme);
+        // Returning from YouTube's own Settings screen can leave the active
+        // tab's toolbar shifted under the status bar. Re-dispatch window
+        // insets once the resumed window is attached so the top app bar
+        // reapplies its status-bar padding.
+        try {
+            Window window = activity.getWindow();
+            if (window != null) {
+                final View decor = window.getDecorView();
+                if (decor != null) {
+                    decor.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            try {
+                                decor.requestApplyInsets();
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    });
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         return false;
     }
 

@@ -65,6 +65,9 @@ public final class SpoofStreams {
                     "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
     private static final String IOS_USER_AGENT =
             "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)";
+    private static final String IOS_PRODUCER_CLIENT_VERSION = "0.147.945";
+    private static final String IOS_PRODUCER_USER_AGENT =
+            "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
     private static final String TV_USER_AGENT =
             "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
     private static final String GEN_204 = "https://www.google.com/gen_204";
@@ -768,6 +771,21 @@ public final class SpoofStreams {
     private static byte[] fetch(String videoId, Map<String, String> headers) {
         Log.i(TAG, "Starting spoofed stream fetch for " + videoId);
         diag("fetch start id=" + videoId);
+        // IOS_PRODUCER returns direct H.264/AAC URLs without a PO token and
+        // currently serves full-length media. visionOS is kept as the primary
+        // fallback, followed by the remaining clients.
+        byte[] viaProducer = fetchPlayerClient(
+                videoId, headers, "ios_producer", 92, IOS_PRODUCER_CLIENT_VERSION,
+                "Apple", "iPhone16,2", "iPhone", "18.3.2.22D82", null,
+                IOS_PRODUCER_USER_AGENT, false);
+        Log.i(TAG, "IOS_PRODUCER result for " + videoId + ": "
+                + (viaProducer == null ? "null" : viaProducer.length + " bytes"));
+        diag("client ios_producer bytes=" + (viaProducer == null ? -1 : viaProducer.length));
+        if (viaProducer != null && hasMediaUrls(viaProducer)) {
+            Log.i(TAG, "Fetched IOS_PRODUCER streams for " + videoId
+                    + " (" + viaProducer.length + " bytes)");
+            return viaProducer;
+        }
         byte[] viaVision = fetchPlayerClient(
                 videoId, headers, "visionos", 101, VISIONOS_CLIENT_VERSION,
                 "Apple", "RealityDevice17,1", "visionOS", "26.5.23O471", null,
@@ -830,6 +848,31 @@ public final class SpoofStreams {
         }
         Log.w(TAG, "All spoofed clients failed for " + videoId);
         diag("fetch failed: all clients empty/error id=" + videoId);
+        return null;
+    }
+
+    private static boolean hasMediaUrls(byte[] response) {
+        if (response == null || response.length < 32) return false;
+        return indexOfAscii(response, "googlevideo.com") >= 0;
+    }
+
+    private static int indexOfAscii(byte[] data, String text) {
+        int limit = data.length - text.length();
+        for (int i = 0; i <= limit; i++) {
+            int j = 0;
+            while (j < text.length() && data[i + j] == (byte) text.charAt(j)) j++;
+            if (j == text.length()) return i;
+        }
+        return -1;
+    }
+
+    private static String headerValue(Map<String, String> headers, String name) {
+        if (headers == null || name == null) return null;
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase(name)) {
+                return entry.getValue();
+            }
+        }
         return null;
     }
 
@@ -1013,12 +1056,20 @@ public final class SpoofStreams {
             client.put("deviceModel", deviceModel);
             client.put("clientName", clientKind.equals("vr") ? "ANDROID_VR"
                     : clientKind.equals("ios") ? "IOS"
+                    : clientKind.equals("ios_producer") ? "IOS_PRODUCER"
                     : clientKind.equals("visionos") ? "VISIONOS" : "TVHTML5");
             client.put("clientVersion", clientVersion);
             client.put("osName", osName);
             client.put("osVersion", osVersion);
+            if (userAgent != null && !userAgent.isEmpty()) {
+                client.put("userAgent", userAgent);
+            }
             if (androidSdkVersion != null) {
                 client.put("androidSdkVersion", androidSdkVersion);
+            }
+            String visitorData = headerValue(headers, "X-Goog-Visitor-Id");
+            if (visitorData != null && !visitorData.isEmpty()) {
+                client.put("visitorData", visitorData);
             }
             client.put("hl", language);
             client.put("gl", country);
@@ -1113,6 +1164,11 @@ public final class SpoofStreams {
             header.append("Connection: close\r\n");
             for (Map.Entry<String, String> entry : headers.entrySet()) {
                 if (!includeAuth && entry.getKey().equalsIgnoreCase("Authorization")) continue;
+                // The app sends an API-format header for its own protobuf
+                // requests. Forwarding it to the spoofed player request can
+                // make YouTube return stream URLs that get capped at ~1 MiB
+                // with HTTP 403 unless a PO token is attached.
+                if (entry.getKey().equalsIgnoreCase("X-GOOG-API-FORMAT-VERSION")) continue;
                 header.append(entry.getKey()).append(": ")
                         .append(entry.getValue()).append("\r\n");
             }
