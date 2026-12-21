@@ -11,18 +11,29 @@ import kotlin.test.assertEquals
 class HideAdsOptionsTest {
 
     @Test
-    fun `only enabled options contribute fingerprints`() {
-        // The shared ad-slot handler is always included once Hide Ads is active.
-        assertEquals(1, HideAdsPatch(setOf(AD_OPTION_VIDEO)).fingerprints.size)
-        assertEquals(
-            2,
-            HideAdsPatch(setOf(AD_OPTION_VIDEO, AD_OPTION_SHORTS)).fingerprints.size
-        )
+    fun `only video option contributes video fingerprints`() {
+        // In-stream ads use two checks: the ad-break scheduler and the
+        // player-bytes ad layout builder.
+        assertEquals(2, HideAdsPatch(setOf(AD_OPTION_VIDEO)).fingerprints.size)
+        // The Elements/Litho filter is located by bytecode shape at runtime;
+        // other surfaces use their own hooks instead of declared fingerprints.
+        assertEquals(0, HideAdsPatch(setOf(AD_OPTION_FEED)).fingerprints.size)
+        assertEquals(0, HideAdsPatch(setOf(AD_OPTION_SHORTS)).fingerprints.size)
     }
 
     @Test
     fun `default options cover every ad surface`() {
-        assertEquals(4, HideAdsPatch().fingerprints.size)
+        assertEquals(2, HideAdsPatch().fingerprints.size)
+        assertEquals(
+            setOf(
+                AD_OPTION_VIDEO,
+                AD_OPTION_FEED,
+                AD_OPTION_SHORTS,
+                AD_OPTION_OVERLAY,
+                AD_OPTION_PROMOTION
+            ),
+            HideAdsPatch.DEFAULT_OPTIONS
+        )
     }
 
     @Test
@@ -30,7 +41,7 @@ class HideAdsOptionsTest {
         val hideAds = YouTubePatches.patchDescriptions.first { it.name == "Hide Ads" }
 
         assertEquals(
-            listOf("video", "feed", "shorts", "overlay"),
+            listOf("video", "feed", "shorts", "overlay", "promotion"),
             hideAds.options.map { it.id }
         )
     }

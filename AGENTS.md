@@ -50,7 +50,8 @@ with a selectable theme engine and an in-app AppForge Settings screen.
   - `.../diag/CloneDiagDex.kt` — generated Base64 helper DEX.
   - `tools/appforge-settings/dev/appforge/settings/` — Java runtime helper:
     `AppForgeSettings.java`, `AppForgeTheme.java`,
-    `AppForgeSettingsActivity.java`.
+    `AppForgeSettingsActivity.java`, `AppForgeAds.java` (ad component filter
+    and dialog/Shorts runtime hooks).
   - `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` — playback
     stream fetch/rewrite helper.
   - `tools/clone-diag/dev/appforge/diag/CloneDiag.java` — diagnostics helper.

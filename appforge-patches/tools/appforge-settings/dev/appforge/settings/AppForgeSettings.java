@@ -44,6 +44,7 @@ public final class AppForgeSettings {
     public static final String KEY_HIDE_ADS_FEED = "hide_ads_feed";
     public static final String KEY_HIDE_ADS_SHORTS = "hide_ads_shorts";
     public static final String KEY_HIDE_ADS_OVERLAY = "hide_ads_overlay";
+    public static final String KEY_HIDE_ADS_PROMOTION = "hide_ads_promotion";
     public static final String KEY_BACKGROUND_PLAYBACK = "background_playback";
     public static final String KEY_FIX_VIDEO_PLAYBACK = "fix_video_playback";
     public static final String KEY_SPOOF_APP_VERSION = "spoof_app_version";

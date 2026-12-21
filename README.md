@@ -113,7 +113,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Patch | Notes |
 |---|---|
 | AppForge Settings | Adds the in-app AppForge Settings page to YouTube Settings with runtime toggles for every applied patch below. |
-| Hide Ads | Independent toggles for in-stream video, feed, Shorts and overlay ads. Surfaces that cannot be located are skipped. |
+| Hide Ads | Full ad blocker with independent toggles: in-stream video ads (ad scheduler + ad media prefetch), general feed/search & sponsored ads (Elements/Litho component filter including shopping/merchandise shelves and promos), Shorts ads (ad-free client OS name with `/guide` restored), fullscreen/interstitial & overlay ads, and paid promotion labels. Inspect `AppForgeAds` logcat lines to verify filtering. |
 | Background Playback | Continues audio when minimized / screen off. |
 | Fix video playback | Default-on. Fetches spoofed IOS_PRODUCER video/audio streams (with visionOS fallback), rewrites SABR/get_watch/initplayback media requests, and disables SABR so playback does not stall around 60 seconds. |
 | Spoof app version (opt-in) | Legacy workaround that reports an older client version in the player request. Defaults to 20.40.45 for 21.x; choose exactly one target version. |
@@ -149,6 +149,14 @@ repeatable helper-build, local-APK and device-capture scripts live under
   project's YouTube theme patches. AppForge's implementation is independent: it
   injects per-theme ARSC colour configurations, performs runtime style remapping,
   and adds its own Indian-named theme catalog, palette preview and settings UI.
+- The full ad-blocker design was inspired by the [ReVanced](https://github.com/ReVanced/revanced-patches)
+  project's Hide ads patch: filtering Elements/Litho components by identifier,
+  path and proto buffer, spoofing the client OS name for Shorts ads while
+  restoring it for the `/guide` endpoint, dismissing fullscreen interstitial
+  dialogs and disabling in-stream ad scheduling. AppForge's implementation is
+  independent: `HideAdsPatch.kt` locates each target by its own bytecode shape
+  and probes, and `AppForgeAds.java` performs its own matching and runtime
+  handling without copied patch code.
 - Custom microG and YouTube patch compatibility follow the ReVanced ecosystem;
   AppForge never modifies or replaces the stock YouTube app.
 - The `IOS_PRODUCER` fallback client parameters and the observation that its

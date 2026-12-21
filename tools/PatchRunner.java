@@ -50,7 +50,7 @@ public class PatchRunner {
             null, filter, suffix);
 
         List<Patch> patches = new ArrayList<>();
-        patches.add(new HideAdsPatch(new HashSet<String>(Arrays.asList("video", "feed", "shorts", "overlay"))));
+        patches.add(new HideAdsPatch(new HashSet<String>(Arrays.asList("video", "feed", "shorts", "overlay", "promotion"))));
         patches.add(new BackgroundPlayPatch());
         patches.add(new DiagnosticLoggingPatch());
         patches.add(new SpoofVideoStreamsPatch());

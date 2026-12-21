@@ -1,27 +1,43 @@
 # Session Handoff
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
 ## Current release state
 
-- Latest commit on `main`: `7f0eaef` — `fix(ui): accent filter/shelf controls and repair Settings rows`
-- Latest published signed patch bundle: **`1.9.20-patches6`** on release `v1.9.20`
+- Latest commit on `main`: full ad blocker (ReVanced-inspired) — see `git log -1`
+- Latest published signed patch bundle: **`1.9.20-patches7`** on release `v1.9.20`
+  (or next bundle after this commit; verify release assets)
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches6`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches7`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
 
-Using local test build `test-2123-ui13` (same source as `7f0eaef`):
-- Home filter chips: selected chip accent fill + white text; unselected chips
-  soft accent fill + accent text; Explore/sidebar pill soft accent + accent icon.
-- Shorts shelf header logo visible and accent-tinted (4347 accent pixels in icon).
-- Original YouTube Settings: Downloads row shows "Downloads" and normal row
-  titles remain unchanged; AppForge Settings toolbar gear is theme text colour.
-- Watch page Download action is hidden (action-bar slot blank; no spinner path).
-- Earlier verified (ui8/ui10): playback with IOS_PRODUCER past 2 minutes with 0
-  `rc.403`/`net.badstatus` errors, dark status icons during playback, You-tab
-  inset fix, dark video title, accent watch Subscribe, flat AppForge Settings.
+Using local test build `test-2123-ads3` (full ad blocker build):
+- AppForge Settings -> Ads lists 5 toggles: In-stream video ads, General feed &
+  sponsored ads, Shorts ads, Fullscreen & overlay ads, Paid promotion labels.
+- `AppForgeAds` Elements component hook is active on real Home feed components
+  (logged ids like `video_lockup_with_attachment.eml-fe|...`,
+  `shelf_header.eml-fe|...`); filter patterns match ReVanced-style ad
+  identifiers/paths/buffer markers.
+- Shorts client OS spoof active; `/guide` ClientInfo restore verified by bottom
+  navigation still showing 4 tabs (Home, Shorts, Subscriptions, You) with no
+  extra Notifications tab.
+- Watch page and Shorts player open without crash/`VerifyError`; playback spoof
+  still rewrites videoplayback and no `rc.403`/`net.badstatus` observed.
+- No live ad sample was shown in the test feed window, so filter matching was
+  verified via hook/component logs; check `AppForgeAds: Filtered ...` logs when
+  an ad appears and add any new pattern to `AppForgeAds.java`.
+- Prior UI test build `test-2123-ui13` (same source as `7f0eaef`) verified:
+  - Home filter chips: selected chip accent fill + white text; unselected chips
+    soft accent fill + accent text; Explore/sidebar pill soft accent + accent icon.
+  - Shorts shelf header logo visible and accent-tinted (4347 accent pixels in icon).
+  - Original YouTube Settings: Downloads row shows "Downloads" and normal row
+    titles remain unchanged; AppForge Settings toolbar gear is theme text colour.
+  - Watch page Download action is hidden (action-bar slot blank; no spinner path).
+  - Earlier verified (ui8/ui10): playback with IOS_PRODUCER past 2 minutes with 0
+    `rc.403`/`net.badstatus` errors, dark status icons during playback, You-tab
+    inset fix, dark video title, accent watch Subscribe, flat AppForge Settings.
 
 ## Current local environment notes
 
@@ -36,7 +52,17 @@ Using local test build `test-2123-ui13` (same source as `7f0eaef`):
 
 ## Next steps
 
-1. Deep-dive the two remaining open issues in `docs/known-issues.md`:
+1. Test the full ad blocker on real ad surfaces and verify on 21.47.483 when
+   available:
+   - Feed/search promoted cards, shopping/merchandise shelves, Shorts ads,
+     video preroll/midroll, fullscreen interstitials and Shorts paid-promotion
+     labels.
+   - Watch `adb logcat -d | Select-String 'AppForgeAds'`; add any leaked
+     component identifier/path to `AppForgeAds.java`, rebuild helper DEX
+     (`-Target settings`) and rebuild local APK.
+   - Verify Shorts stays ad-free and the bottom nav remains 4 tabs (no
+     Notifications tab).
+2. Continue the two remaining open theme/UI issues in `docs/known-issues.md`:
    - Community post header "Subscribe" is Litho-rendered text (no TextView);
      stale-theme-cache was ruled out. Find its RichText/component paint color or
      drawable hook and map to accent.
@@ -46,14 +72,15 @@ Using local test build `test-2123-ui13` (same source as `7f0eaef`):
      without mutating a ComponentHost child.
    - Do not leave runtime experiments uncommitted; keep Chandan White default
      and Disable layout updates ON on the local test device between sessions.
-2. After Java helper edits run:
+3. After Java helper edits run:
    `powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1`.
-3. Run `gradle test jar` in `appforge-patches`, build local APK with
+4. Run `gradle test jar` in `appforge-patches`, build local APK with
    `scripts/build-local-apk.ps1`, install and verify on Android 9.
-4. Commit, push, publish next bundle (`1.9.20-patches6`) with
-   `gh workflow run patch-bundle.yml -f bundleVersion=1.9.20-patches6 -f releaseTag=v1.9.20`.
-5. Update this file and `docs/known-issues.md`.
-6. Keep `%TEMP%` clean of obsolete screenshots/test build dirs.
+5. Commit, push, publish next bundle with
+   `gh workflow run patch-bundle.yml -f bundleVersion=1.9.20-patches7 -f releaseTag=v1.9.20`
+   (increment suffix for later releases).
+6. Update this file and `docs/known-issues.md`.
+7. Keep `%TEMP%` clean of obsolete screenshots/test build dirs.
 
 ## Pending decisions / context
 

@@ -102,6 +102,32 @@ Use this template when adding an issue:
   unselected chip/Explore soft accent fill + accent text/icon. Verified Android 9
   (selected All pill accent, unselected chips soft accent, Explore icon accent).
 
+### Full ad blocker (ReVanced-inspired)
+
+- Status: **Implemented** in the full ad-blocker commit; local test clone
+  `test-2123-ads3`, Android 9.
+- Surfaces: in-stream video ads (ad-break scheduler + player-bytes ad layout),
+  general feed/search & sponsored ads (Elements/Litho component filter),
+  Shorts ads (client OS-name spoof + `/guide` ClientInfo restore), fullscreen
+  interstitial/overlay dialogs & interstitials container, and paid promotion
+  labels (Litho + Shorts TextView).
+- Verified Android 9:
+  - AppForge Settings -> Ads shows all 5 toggles (video, general feed, Shorts,
+    fullscreen/overlay, paid promotion).
+  - The Elements filter hook is called for real feed components
+    (`video_lockup_with_attachment.eml-fe|...`, `shelf_header.eml-fe|...`);
+    filter patterns from ReVanced's AdsFilter are applied by
+    `AppForgeAds.isFiltered`.
+  - Shorts OS spoof is active while `/guide` restoration keeps the bottom nav
+    at 4 tabs (no extra Notifications tab).
+  - Watch page and Shorts player open without crashes or `VerifyError`; no
+    `rc.403`/`net.badstatus` during playback check.
+- Note: no live third-party ad sample appeared in the test feed during the
+  build verification window, so matching was verified through hook invocation
+  and component logs rather than a captured ad card. If a specific ad surface
+  leaks through on 21.23/21.47, add its identifier/path to
+  `AppForgeAds.AD_IDENTIFIERS`/`AD_PATHS` after checking logcat.
+
 ### Location resets to US
 - Status: External/stock YouTube + microG `SetClientSettingCommand: Failed to
   update client setting: I18N_REGION` occurs even with Default White stock theme
@@ -110,6 +136,11 @@ Use this template when adding an issue:
 
 ## Fixed / Regression history
 
+- Full ad blocker (ReVanced-inspired): 5 ad surfaces (video, general feed/search,
+  Shorts, fullscreen/overlay, paid promotion); Elements/Litho filter hook +
+  `AppForgeAds` runtime helper; Shorts OS spoof with guide restore; fullscreen
+  dialog dismissal; paid-promotion label hiding. Verified hook invocation and
+  nav restoration on Android 9 local build `test-2123-ads3`.
 - `7f0eaef` / `1.9.20-patches6`: runtime UI pass for Home filter chips and
   Explore/sidebar accent, Shorts shelf logo accent, YouTube Settings Downloads
   title restore, hide broken watch Download action, tint AppForge Settings

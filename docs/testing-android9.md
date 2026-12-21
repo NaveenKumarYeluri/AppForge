@@ -92,10 +92,33 @@ not a stale build.
   (1008,156) opens bottom sheet (Description/Clear Screen/Captions/Quality/Report/Send feedback).
 - Shorts shelf 3-dot on Home is a different menu (currently spinning).
 
+### Ads (full ad blocker)
+
+- AppForge Settings -> Ads should list 5 entries when all Hide Ads options
+  were enabled at patch time: In-stream video ads, General feed & sponsored ads,
+  Shorts ads, Fullscreen & overlay ads, Paid promotion labels.
+- Launch a video and watch start/mid-roll; confirm no ad playback and no
+  `rc.403`/`net.badstatus`. The in-stream guard covers the ad-break scheduler
+  and player-bytes ad layout builder.
+- Refresh/scroll Home and Search feeds; watch logcat for
+  `AppForgeAds: Filtered general-ad` / `Filtered paid-promotion` /
+  `Filtered creator-store-shelf` lines. Component hook activity can be checked
+  with `adb logcat -d | Select-String 'AppForgeAds'`.
+- Open Shorts and swipe a few videos; ensure the bottom navigation bar still
+  has only 4 tabs (Home, Shorts, Subscriptions, You) and no extra
+  **Notifications** tab. The Shorts spoof changes the request OS name to
+  Android Automotive, while the `/guide` hook restores it so the extra nav tab
+  does not appear.
+- Fullscreen/interstitial ads should close immediately; look for
+  `AppForgeAds: Fullscreen ad dialog detected` / `Dismissed fullscreen ad
+  dialog`. Shorts paid-promotion labels should be hidden.
+- If an ad still appears, capture its component identifier/path from
+  `AppForgeAds` logs or `dumpsys activity top` before adding a pattern.
+
 ## Logcat filters
 
 ```powershell
-adb logcat -d | Select-String -Pattern 'AppForgeSpoof|rc\.403|net\.badstatus|I18N_REGION'
+adb logcat -d | Select-String -Pattern 'AppForgeSpoof|AppForgeAds|rc\.403|net\.badstatus|I18N_REGION'
 ```
 
 Location reset investigation evidence: `SetClientSettingCommand: Failed to update

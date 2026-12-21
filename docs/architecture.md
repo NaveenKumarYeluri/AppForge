@@ -33,7 +33,7 @@ Three Java helpers under `appforge-patches/tools/` are compiled with `javac` +
 
 | Java source | Generated Kotlin | Purpose |
 |---|---|---|
-| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry |
+| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry, ad filter and runtime ad hooks |
 | `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` | `youtube/spoof/SpoofStreamsDex.kt` | Stream fetch/rewrite/injection |
 | `tools/clone-diag/dev/appforge/diag/CloneDiag.java` | `youtube/diag/CloneDiagDex.kt` | Diagnostics log file |
 
@@ -103,6 +103,55 @@ YouTube/microG playback failures:
 
 If `SpoofStreams.java` changes, rebuild `SpoofStreamsDex.kt` with
 `scripts/build-helper-dex.ps1 -Target streams`.
+
+## Ad blocking system
+
+`HideAdsPatch.kt` exposes five runtime-toggleable surfaces (also listed as
+patch options and AppForge Settings → Ads entries). `AppForgeAds.java` is
+injected into the settings helper DEX and contains the runtime side.
+
+- **In-stream video ads** (`hide_ads_video`): `SettingsGuards.guardVoid` on the
+  player ad-break scheduler (method containing `markFillRequested` and
+  `requestEnterSlot`) and the player-bytes ad layout builder (method containing
+  `Bootstrapped layout construction resulted in non PlayerBytesLayout. PlayerAds
+  count:`). Returning early stops ad scheduling and ad media prefetch while the
+  main video continues.
+- **General feed & sponsored ads** (`hide_ads_feed`): hooks YouTube's
+  Elements/Litho component converter (located by the diagnostic strings
+  `Element missing type` and `Element missing correct type extension`) and the
+  proto-buffer setter (method shape `(I, ByteBuffer)V` with the parser opcode
+  pattern). The converter's conversion context fields are discovered from its
+  `toString()` labels (`pathBuilder` StringBuilder, `identifierProperty` String);
+  the empty component builder is discovered from the `EmptyComponent` marker
+  class. Before each object return the hook calls
+  `AppForgeAds.isFiltered(pathBuilder, identifier, context)`; matched
+  components are replaced with an empty component. Identifier/path patterns
+  cover ReVanced-derived ad shelf/carousel/shopping/premium promo components;
+  buffer checks handle creator-store shelves.
+- **Shorts ads** (`hide_ads_shorts`): hooks the client OS-name selection so the
+  `Android Automotive` branch is taken when enabled, which stops Shorts ad
+  serving. Because that OS name would add a Notifications button to the bottom
+  navigation bar, a second hook in the `/guide` request body helper
+  (`Lairx->b()` on 21.23.485) calls `AppForgeAds.fixGuideClientInfo(builder)` to
+  restore the nested `InnertubeContext$ClientInfo` OS name to `Android`.
+- **Fullscreen & overlay ads** (`hide_ads_overlay`): hooks the Elements
+  show-dialog command (method taking `[B` + dialog config and calling
+  `Window.setWindowAnimations`) to detect `_interstitial` payloads and dismiss
+  the `Dialog` before it stays visible, plus hides the legacy
+  `overlay_controller_param` interstitials container.
+- **Paid promotion labels** (`hide_ads_promotion`): filters Litho
+  `paid_content_overlay` / `reel_player_disclosure` / `shorts_disclosure`
+  components and hides the Shorts paid-promotion `TextView` returned by the
+  label binder (found by return type/parameters rather than resource IDs).
+
+All targets are located by bytecode shape/strings rather than hardcoded
+obfuscated class/method names or resource IDs, except component identifier
+strings which are part of YouTube's Elements protocol. The approach is inspired
+by ReVanced's Hide ads patch (credit in `README.md`); implementation is
+independent AppForge code.
+
+If `AppForgeAds.java` changes, rebuild `AppForgeSettingsDex.kt` with
+`scripts/build-helper-dex.ps1 -Target settings`.
 
 ## Diagnostics
 

@@ -4,44 +4,59 @@ import com.android.tools.smali.dexlib2.Opcode
 import dev.appforge.patcher.fingerprint.MethodFingerprint
 
 /**
- * Fingerprints for the individual ad surfaces the Hide Ads patch can neutralise.
+ * Fingerprints for the ad surfaces the Hide Ads patch can modify.
  *
- * Each surface is separate so the user can choose what to block. Anchors are
- * string constants plus a method shape; when a surface cannot be located on a
- * given YouTube version only that option is skipped.
+ * Strings used here are YouTube's own diagnostic/analytics markers rather than
+ * patch fingerprints copied from another project. The general ad filter,
+ * fullscreen dialog, Shorts OS-name and guide-endpoint hooks are located from
+ * the component pipeline / request builder shape in [HideAdsPatch] so they can
+ * tolerate obfuscation changes between YouTube releases.
  */
 object HideAdsFingerprints {
 
-    /** In-stream video ads / ad-slot fulfillment handler. */
-    val videoAdFingerprint = MethodFingerprint.build {
+    /** Ad-break scheduler: builds the player's in-stream ad slot schedule. */
+    val videoAdTriggerFingerprint = MethodFingerprint.build {
         name("videoAdTrigger")
         returnType("V")
         parameters("Ljava/util/List;")
         strings("markFillRequested", "requestEnterSlot")
         opcodes(Opcode.CONST_STRING)
+        alternatives(
+            listOf(
+                MethodFingerprint.build {
+                    name("videoAdTrigger#fill")
+                    returnType("V")
+                    strings("markFillRequested", "requestEnterSlot")
+                }
+            )
+        )
     }
 
-    /** Void method that binds a promoted/sponsored feed card. */
-    val feedAdFingerprint = MethodFingerprint.build {
-        name("feedAdBinder")
+    /**
+     * Player-bytes ad layout builder. Returning from this method early stops
+     * the ad layout from being constructed (and avoids downloading the ad
+     * media) while the player continues with the main video.
+     */
+    val playerBytesAdLayoutFingerprint = MethodFingerprint.build {
+        name("playerBytesAdLayout")
         returnType("V")
-        stringsAny("promoted_sparkles_text_ad", "ad_element", "sponsored")
-        opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
-    }
-
-    /** Void method that triggers an ad inside Shorts. */
-    val shortsAdFingerprint = MethodFingerprint.build {
-        name("shortsAdTrigger")
-        returnType("V")
-        stringsAny("shorts_ad", "shorts_ad_break")
-        opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
-    }
-
-    /** Void method that shows a banner/overlay ad above the player. */
-    val overlayAdFingerprint = MethodFingerprint.build {
-        name("overlayAdTrigger")
-        returnType("V")
-        stringsAny("banner_ad", "ad_banner", "ad_overlay")
-        opcodes(Opcode.CONST_STRING, Opcode.INVOKE_VIRTUAL)
+        strings("Bootstrapped layout construction resulted in non PlayerBytesLayout. PlayerAds count: ")
+        customFilter { method, _ ->
+            method.parameterTypes.size == 1 &&
+                method.parameterTypes[0].startsWith("L")
+        }
+        alternatives(
+            listOf(
+                MethodFingerprint.build {
+                    name("playerBytesAdLayout#short")
+                    returnType("V")
+                    strings("Bootstrapped layout construction resulted in non PlayerBytesLayout.")
+                    customFilter { method, _ ->
+                        method.parameterTypes.size == 1 &&
+                            method.parameterTypes[0].startsWith("L")
+                    }
+                }
+            )
+        )
     }
 }

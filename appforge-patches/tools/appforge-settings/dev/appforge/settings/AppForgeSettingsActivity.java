@@ -794,14 +794,17 @@ public class AppForgeSettingsActivity extends Activity {
                         "In-stream video ads",
                         "Block ads played before or during a video."),
                 new Entry(AppForgeSettings.KEY_HIDE_ADS_FEED,
-                        "Feed & sponsored cards",
-                        "Hide promoted posts in the home and search feeds."),
+                        "General feed & sponsored ads",
+                        "Hide promoted cards, shopping shelves, premium promos and other ads in feeds and search."),
                 new Entry(AppForgeSettings.KEY_HIDE_ADS_SHORTS,
                         "Shorts ads",
-                        "Block ads inserted between Shorts."),
+                        "Disable ads served between Shorts."),
                 new Entry(AppForgeSettings.KEY_HIDE_ADS_OVERLAY,
-                        "Banner & overlay ads",
-                        "Hide banners shown over the player.")
+                        "Fullscreen & overlay ads",
+                        "Close interstitial ads and hide ad overlay containers."),
+                new Entry(AppForgeSettings.KEY_HIDE_ADS_PROMOTION,
+                        "Paid promotion labels",
+                        "Hide paid promotion and sponsored disclosure labels.")
         };
     }
 
