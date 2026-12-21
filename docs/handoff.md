@@ -4,30 +4,33 @@ Last updated: 2026-12-21
 
 ## Current release state
 
-- Latest commit on `main`: `e02c78a` — `feat(ads): implement full ReVanced-inspired ad blocker`
-- Latest published signed patch bundle: **`1.9.20-patches7`** on release `v1.9.20`
+- Latest commit on `main`: `fefc86c` — `feat(ads): add missing ReVanced-style ad blocker options`
+- Latest published signed patch bundle: **`1.9.20-patches8`** on release `v1.9.20`
   (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`)
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches7`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches8`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
 
-Using local test build `test-2123-ads3` (full ad blocker build):
-- AppForge Settings -> Ads lists 5 toggles: In-stream video ads, General feed &
-  sponsored ads, Shorts ads, Fullscreen & overlay ads, Paid promotion labels.
-- `AppForgeAds` Elements component hook is active on real Home feed components
-  (logged ids like `video_lockup_with_attachment.eml-fe|...`,
-  `shelf_header.eml-fe|...`); filter patterns match ReVanced-style ad
-  identifiers/paths/buffer markers.
-- Shorts client OS spoof active; `/guide` ClientInfo restore verified by bottom
-  navigation still showing 4 tabs (Home, Shorts, Subscriptions, You) with no
-  extra Notifications tab.
-- Watch page and Shorts player open without crash/`VerifyError`; playback spoof
-  still rewrites videoplayback and no `rc.403`/`net.badstatus` observed.
-- No live ad sample was shown in the test feed window, so filter matching was
-  verified via hook/component logs; check `AppForgeAds: Filtered ...` logs when
-  an ad appears and add any new pattern to `AppForgeAds.java`.
+Using local test build `test-2123-ads4` (includes all ReVanced-style Ads
+options from `fefc86c`):
+- AppForge Settings -> Ads lists all 13 toggles: In-stream video ads, Hide
+  creator store shelf, Hide end screen store banner, Hide fullscreen ads, Hide
+  general ads, Hide merchandise banners, Hide paid promotion label, Hide player
+  popup ads, Hide self sponsored cards, Hide shopping links, Hide view products
+  banner, Hide YouTube Premium promotions, Shorts ads.
+- Patcher applied both `Hide Ads Resources` and `Hide Ads`; local DEX probe
+  verified all new hooks (ad attribution, end screen store banner, player popup
+  ads, YouTube Premium offer) return true against 21.23.485.
+- Elements/Litho filter hook active on real feed components; Shorts client OS
+  spoof + `/guide` ClientInfo restore verified by bottom navigation showing 4
+  tabs (Home, Shorts, Subscriptions, You) with no Notifications tab.
+- Watch page, comments/engagement panel and Shorts open without crash or
+  `VerifyError`; playback spoof still rewrites videoplayback.
+- No live ad sample was shown in the test feed window; check
+  `AppForgeAds: Filtered ...` logs when an ad appears and add any new pattern to
+  `AppForgeAds.java` if a surface leaks through.
 - Prior UI test build `test-2123-ui13` (same source as `7f0eaef`) verified:
   - Home filter chips: selected chip accent fill + white text; unselected chips
     soft accent fill + accent text; Explore/sidebar pill soft accent + accent icon.

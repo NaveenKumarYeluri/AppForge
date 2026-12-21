@@ -104,8 +104,9 @@ Use this template when adding an issue:
 
 ### Full ad blocker (ReVanced-inspired)
 
-- Status: **Implemented** — expanded in follow-up commit with all ReVanced Ads
-  page toggles; local test clone `test-2123-ads4`, Android 9.
+- Status: **Implemented** in `e02c78a` / `1.9.20-patches7`, expanded in
+  `fefc86c` / `1.9.20-patches8` with all ReVanced Ads page toggles; local test
+  clone `test-2123-ads4`, Android 9.
 - Surfaces/options: In-stream video ads, Hide creator store shelf, Hide end
   screen store banner, Hide fullscreen ads, Hide general ads, Hide merchandise
   banners, Hide paid promotion label, Hide player popup ads, Hide self
@@ -141,12 +142,15 @@ Use this template when adding an issue:
 
 ## Fixed / Regression history
 
-- `e02c78a` / `1.9.20-patches7`: full ReVanced-inspired ad blocker with 5 ad
-  surfaces (video, general feed/search, Shorts, fullscreen/overlay, paid
-  promotion); Elements/Litho filter hook + `AppForgeAds` runtime helper; Shorts
-  OS spoof with guide restore; fullscreen dialog dismissal; paid-promotion
-  label hiding. Verified hook invocation and nav restoration on Android 9 local
-  build `test-2123-ads3`.
+- `e02c78a` / `1.9.20-patches7` and `fefc86c` / `1.9.20-patches8`: full
+  ReVanced-inspired ad blocker with 13 granular ad options (video, creator
+  store shelf, end screen store banner, fullscreen, general, merchandise,
+  paid promotion label, player popup ads, self sponsored cards, shopping links,
+  view products banner, YouTube Premium promotions, Shorts). Includes
+  Elements/Litho filter hook + `AppForgeAds` runtime helper, resource-ID lookup
+  for ad attribution, end-screen/engagement-panel/premium-offer hooks, Shorts
+  OS spoof with guide restore, and fullscreen dialog dismissal. Verified hook
+  invocation and nav restoration on Android 9 local build `test-2123-ads4`.
 - `7f0eaef` / `1.9.20-patches6`: runtime UI pass for Home filter chips and
   Explore/sidebar accent, Shorts shelf logo accent, YouTube Settings Downloads
   title restore, hide broken watch Download action, tint AppForge Settings
