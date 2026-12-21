@@ -113,7 +113,7 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Patch | Notes |
 |---|---|
 | AppForge Settings | Adds the in-app AppForge Settings page to YouTube Settings with runtime toggles for every applied patch below. |
-| Hide Ads | Full ad blocker with independent toggles: in-stream video ads (ad scheduler + ad media prefetch), general feed/search & sponsored ads (Elements/Litho component filter including shopping/merchandise shelves and promos), Shorts ads (ad-free client OS name with `/guide` restored), fullscreen/interstitial & overlay ads, and paid promotion labels. Inspect `AppForgeAds` logcat lines to verify filtering. |
+| Hide Ads | Full ad blocker with independent toggles mirroring ReVanced's Ads page plus AppForge extras: In-stream video ads, Hide creator store shelf, Hide end screen store banner, Hide fullscreen ads, Hide general ads, Hide merchandise banners, Hide paid promotion label, Hide player popup ads, Hide self sponsored cards, Hide shopping links, Hide view products banner, Hide YouTube Premium promotions, and Shorts ads. Uses an Elements/Litho component filter, runtime hooks and `AppForgeAds` logcat diagnostics. |
 | Background Playback | Continues audio when minimized / screen off. |
 | Fix video playback | Default-on. Fetches spoofed IOS_PRODUCER video/audio streams (with visionOS fallback), rewrites SABR/get_watch/initplayback media requests, and disables SABR so playback does not stall around 60 seconds. |
 | Spoof app version (opt-in) | Legacy workaround that reports an older client version in the player request. Defaults to 20.40.45 for 21.x; choose exactly one target version. |

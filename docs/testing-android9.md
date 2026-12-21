@@ -94,24 +94,31 @@ not a stale build.
 
 ### Ads (full ad blocker)
 
-- AppForge Settings -> Ads should list 5 entries when all Hide Ads options
-  were enabled at patch time: In-stream video ads, General feed & sponsored ads,
-  Shorts ads, Fullscreen & overlay ads, Paid promotion labels.
+- AppForge Settings -> Ads should list 13 entries when all Hide Ads options
+  were enabled at patch time: In-stream video ads, Hide creator store shelf,
+  Hide end screen store banner, Hide fullscreen ads, Hide general ads, Hide
+  merchandise banners, Hide paid promotion label, Hide player popup ads, Hide
+  self sponsored cards, Hide shopping links, Hide view products banner, Hide
+  YouTube Premium promotions, Shorts ads.
 - Launch a video and watch start/mid-roll; confirm no ad playback and no
-  `rc.403`/`net.badstatus`. The in-stream guard covers the ad-break scheduler
-  and player-bytes ad layout builder.
+  `rc.403`/`net.badstatus`.
+- Open watch end screen and confirm no `gstatic.com/shopping` store banner;
+  open a video with a product overlay and confirm the View Products banner is
+  hidden.
 - Refresh/scroll Home and Search feeds; watch logcat for
-  `AppForgeAds: Filtered general-ad` / `Filtered paid-promotion` /
-  `Filtered creator-store-shelf` lines. Component hook activity can be checked
-  with `adb logcat -d | Select-String 'AppForgeAds'`.
+  `AppForgeAds: Filtered general-ad` / `Filtered merchandise-banners` /
+  `Filtered self-sponsored` / `Filtered shopping-links` / `Filtered
+  view-products` / `Filtered premium-promotion` / `Filtered creator-store-shelf`
+  lines and `Hid ad attribution view`.
 - Open Shorts and swipe a few videos; ensure the bottom navigation bar still
   has only 4 tabs (Home, Shorts, Subscriptions, You) and no extra
   **Notifications** tab. The Shorts spoof changes the request OS name to
-  Android Automotive, while the `/guide` hook restores it so the extra nav tab
-  does not appear.
+  Android Automotive, while the `/guide` hook restores it.
 - Fullscreen/interstitial ads should close immediately; look for
   `AppForgeAds: Fullscreen ad dialog detected` / `Dismissed fullscreen ad
-  dialog`. Shorts paid-promotion labels should be hidden.
+  dialog`. Popup panels (`PAproduct`/`jumpahead`) should not open; look for
+  `Blocked player popup ad panel`. Shorts paid-promotion labels should be
+  hidden.
 - If an ad still appears, capture its component identifier/path from
   `AppForgeAds` logs or `dumpsys activity top` before adding a pattern.
 

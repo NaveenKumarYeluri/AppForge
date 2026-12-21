@@ -104,29 +104,34 @@ Use this template when adding an issue:
 
 ### Full ad blocker (ReVanced-inspired)
 
-- Status: **Implemented** in `e02c78a` / `1.9.20-patches7`; local test clone
-  `test-2123-ads3`, Android 9.
-- Surfaces: in-stream video ads (ad-break scheduler + player-bytes ad layout),
-  general feed/search & sponsored ads (Elements/Litho component filter),
-  Shorts ads (client OS-name spoof + `/guide` ClientInfo restore), fullscreen
-  interstitial/overlay dialogs & interstitials container, and paid promotion
-  labels (Litho + Shorts TextView).
-- Verified Android 9:
-  - AppForge Settings -> Ads shows all 5 toggles (video, general feed, Shorts,
-    fullscreen/overlay, paid promotion).
-  - The Elements filter hook is called for real feed components
-    (`video_lockup_with_attachment.eml-fe|...`, `shelf_header.eml-fe|...`);
-    filter patterns from ReVanced's AdsFilter are applied by
-    `AppForgeAds.isFiltered`.
-  - Shorts OS spoof is active while `/guide` restoration keeps the bottom nav
-    at 4 tabs (no extra Notifications tab).
-  - Watch page and Shorts player open without crashes or `VerifyError`; no
-    `rc.403`/`net.badstatus` during playback check.
-- Note: no live third-party ad sample appeared in the test feed during the
-  build verification window, so matching was verified through hook invocation
-  and component logs rather than a captured ad card. If a specific ad surface
-  leaks through on 21.23/21.47, add its identifier/path to
-  `AppForgeAds.AD_IDENTIFIERS`/`AD_PATHS` after checking logcat.
+- Status: **Implemented** — expanded in follow-up commit with all ReVanced Ads
+  page toggles; local test clone `test-2123-ads4`, Android 9.
+- Surfaces/options: In-stream video ads, Hide creator store shelf, Hide end
+  screen store banner, Hide fullscreen ads, Hide general ads, Hide merchandise
+  banners, Hide paid promotion label, Hide player popup ads, Hide self
+  sponsored cards, Hide shopping links, Hide view products banner, Hide YouTube
+  Premium promotions, Shorts ads.
+- Implementation notes:
+  - General/premium/etc filters share the Elements/Litho hook; each ReVanced
+    option uses its own runtime setting key and pattern group. General ads also
+    hooks `id/ad_attribution` resolved from `resources.arsc` at patch time.
+  - End screen store banner hook replaces the end-screen presenter's last
+    `List.add` with `hideEndScreenStoreBanner`.
+  - Player popup ads hook intercepts `Lahob` panel construction in the
+    EngagementPanel controller and returns null for `PAproduct`/`jumpahead`;
+    dead-register selection uses a backward liveness pass over the method.
+  - YouTube Premium promotion hook measures `CompactYpcOfferModuleView.onMeasure`
+    at zero size and filters `statement_banner` promo buffers.
+- Verified Android 9 (local build `test-2123-ads4`):
+  - All 13 Ads toggles show in AppForge Settings → Ads.
+  - Elements filter hook active on real feed components; ad attribution hook
+    and other hooks applied by patcher (`Hide Ads Resources` + `Hide Ads`).
+  - Shorts OS spoof + `/guide` restore keeps bottom nav at 4 tabs (no extra
+    Notifications tab); Watch page and comments/engagement panel open without
+    crash/`VerifyError`.
+- Note: no live third-party ad sample appeared in the test feed window; if a
+  specific ad surface leaks through on 21.23/21.47, add its identifier/path to
+  `AppForgeAds.java` (and rebuild helper DEX / bundle).
 
 ### Location resets to US
 - Status: External/stock YouTube + microG `SetClientSettingCommand: Failed to

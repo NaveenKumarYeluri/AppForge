@@ -45,6 +45,14 @@ public final class AppForgeSettings {
     public static final String KEY_HIDE_ADS_SHORTS = "hide_ads_shorts";
     public static final String KEY_HIDE_ADS_OVERLAY = "hide_ads_overlay";
     public static final String KEY_HIDE_ADS_PROMOTION = "hide_ads_promotion";
+    public static final String KEY_HIDE_ADS_CREATOR_STORE_SHELF = "hide_ads_creator_store_shelf";
+    public static final String KEY_HIDE_ADS_END_SCREEN_STORE_BANNER = "hide_ads_end_screen_store_banner";
+    public static final String KEY_HIDE_ADS_MERCHANDISE_BANNERS = "hide_ads_merchandise_banners";
+    public static final String KEY_HIDE_ADS_PLAYER_POPUP_ADS = "hide_ads_player_popup_ads";
+    public static final String KEY_HIDE_ADS_SELF_SPONSOR_CARDS = "hide_ads_self_sponsor_cards";
+    public static final String KEY_HIDE_ADS_SHOPPING_LINKS = "hide_ads_shopping_links";
+    public static final String KEY_HIDE_ADS_VIEW_PRODUCTS_BANNER = "hide_ads_view_products_banner";
+    public static final String KEY_HIDE_ADS_YOUTUBE_PREMIUM_PROMOTIONS = "hide_ads_youtube_premium_promotions";
     public static final String KEY_BACKGROUND_PLAYBACK = "background_playback";
     public static final String KEY_FIX_VIDEO_PLAYBACK = "fix_video_playback";
     public static final String KEY_SPOOF_APP_VERSION = "spoof_app_version";

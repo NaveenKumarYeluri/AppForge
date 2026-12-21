@@ -10,6 +10,7 @@ import android.widget.TextView;
 
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -22,55 +23,97 @@ import java.util.concurrent.atomic.AtomicInteger;
  * return an empty component when a match is found.
  *
  * Implementation is independent AppForge code. The overall approach of
- * filtering Elements components and spoofing the client OS name for Shorts
- * ads is inspired by ReVanced's Hide ads patch (see README Credits).
+ * filtering Elements components, spoofing the client OS name for Shorts ads
+ * and handling player popup/store-banner/offer hooks is inspired by ReVanced's
+ * Hide ads patch (see README Credits).
  */
 public final class AppForgeAds {
     private static final String TAG = "AppForgeAds";
     private static final AtomicInteger FILTER_LOGS = new AtomicInteger();
     private static final ThreadLocal<byte[]> PROTO_BUFFER = new ThreadLocal<byte[]>();
     private static final ThreadLocal<Boolean> FULLSCREEN_AD = new ThreadLocal<Boolean>();
-    private static final byte[] EMPTY_BYTES = new byte[0];
 
-    // General feed/search ads and promotional components, keyed by component
-    // identifier. Patterns are matched as substrings, matching the component
-    // path format used by YouTube.
-    private static final String[] AD_IDENTIFIERS = new String[] {
-            "alert_banner_promo.",
-            "brand_video",
-            "carousel_",
-            "inline_injection_entrypoint_layout",
-            "video_display_",
-            "_button_group_layout",
-            "_button_layout",
-            "_buttoned_layout",
-            "_image_layout",
-            "product_carousel",
-            "shopping_carousel",
-            "statement_banner",
-            "cta_shelf_card",
-            "shopping_description_shelf",
-            "product_item",
-            "products_in_video",
-            "shopping_overlay",
-            "web_link_panel",
-            "web_result_panel"
+    private static final String[] GENERAL_AD_IDENTIFIERS = new String[] {
+            "carousel_ad"
     };
 
-    private static final String[] AD_PATHS = new String[] {
-            "carousel_ad",
+    private static final String[] GENERAL_AD_PATHS = new String[] {
+            "watch_metadata_app_promo",
+            "shopping_timely_shelf.",
+            "_ad_with",
+            "_buttoned_layout",
+            "ads_video_with_context",
+            "banner_text_icon",
+            "brand_video_shelf",
+            "brand_video_singleton",
+            "carousel_footered_layout",
             "carousel_headered_layout",
+            "compact_landscape_image_layout",
+            "composite_concurrent_carousel_layout",
+            "full_width_portrait_image_layout",
+            "full_width_square_image_carousel_layout",
+            "full_width_square_image_layout",
             "hero_promo_image",
-            "legal_disclosure",
-            "lumiere_promo_carousel",
+            "image_button_group_layout",
+            "landscape_image_carousel_layout",
+            "landscape_image_wide_button_layout",
             "primetime_promo",
             "product_details",
+            "square_image_layout",
             "text_image_button_layout",
-            "video_display_carousel_button",
-            "watch_metadata_app_promo"
+            "text_image_no_button_layout",
+            "video_display_button_group_layout",
+            "video_display_carousel_button_group_layout",
+            "video_display_carousel_buttoned_short_dr_layout",
+            "video_display_full_buttoned_short_dr_layout",
+            "video_display_full_layout"
     };
 
-    private static final String[] PAID_PROMOTION_IDENTIFIERS = new String[] {
+    // Components that have broad-looking paths but are normal UI and must stay.
+    private static final String[] GENERAL_AD_EXCEPTIONS = new String[] {
+            "|comment.",
+            "library_recent_shelf",
+            "home_video_with_context",
+            "related_video_with_context",
+            "comment_thread"
+    };
+
+    private static final String[] CREATOR_SHELF_PATHS = new String[] {
+            "horizontal_shelf_inline.e",
+            "horizontal_tile_shelf.e",
+            "horizontal_video_shelf.e",
+            "horizontal_shelf.e"
+    };
+
+    private static final String[] MERCHANDISE_PATTERNS = new String[] {
+            "product_carousel",
+            "shopping_carousel.e"
+    };
+
+    private static final String[] SELF_SPONSOR_PATTERNS = new String[] {
+            "cta_shelf_card"
+    };
+
+    private static final String[] SHOPPING_LINK_PATTERNS = new String[] {
+            "shopping_description_shelf.e"
+    };
+
+    private static final String[] VIEW_PRODUCTS_PATTERNS = new String[] {
+            "products_in_video",
+            "shopping_overlay.e",
+            "product_item"
+    };
+
+    private static final String[] PREMIUM_PROMOTION_PATTERNS = new String[] {
+            "statement_banner"
+    };
+
+    private static final String[] PREMIUM_PROMOTION_BUFFER = new String[] {
+            "img/promos/growth/",
+            "SPunlimited"
+    };
+
+    private static final String[] PAID_PROMOTION_PATTERNS = new String[] {
             "paid_content_overlay",
             "reel_player_disclosure",
             "shorts_disclosure"
@@ -104,27 +147,60 @@ public final class AppForgeAds {
             String path = pathBuilder == null ? "" : pathBuilder.toString();
             String id = identifier == null ? "" : identifier;
             if (path.isEmpty() && id.isEmpty()) return false;
+            byte[] buffer = null;
 
-            boolean promoEnabled = AppForgeSettings.isEnabled(
-                    AppForgeSettings.KEY_HIDE_ADS_PROMOTION, true);
-            if (promoEnabled
-                    && (containsAny(id, PAID_PROMOTION_IDENTIFIERS)
-                    || containsAny(path, PAID_PROMOTION_IDENTIFIERS))) {
+            if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_PROMOTION, true)
+                    && matches(id, path, PAID_PROMOTION_PATTERNS)) {
                 logFilter("paid-promotion", id, path);
                 return true;
             }
 
-            if (!AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_FEED, true)) {
-                return false;
-            }
-            if (containsAny(id, AD_IDENTIFIERS) || containsAny(path, AD_PATHS)) {
+            if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_FEED, true)
+                    && matches(id, path, GENERAL_AD_IDENTIFIERS, GENERAL_AD_PATHS)
+                    && !containsAny(path, GENERAL_AD_EXCEPTIONS)) {
                 logFilter("general-ad", id, path);
                 return true;
             }
-            if (path.indexOf("horizontal_shelf.") >= 0) {
-                byte[] buffer = PROTO_BUFFER.get();
-                if (buffer != null && containsAscii(buffer, "shopping_item_card_list.")) {
+
+            if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_CREATOR_STORE_SHELF, true)
+                    && containsAny(path, CREATOR_SHELF_PATHS)) {
+                buffer = PROTO_BUFFER.get();
+                if (containsAscii(buffer, "shopping_item_card_list")) {
                     logFilter("creator-store-shelf", id, path);
+                    return true;
+                }
+            }
+
+            if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_MERCHANDISE_BANNERS, true)
+                    && matches(id, path, MERCHANDISE_PATTERNS)) {
+                logFilter("merchandise-banners", id, path);
+                return true;
+            }
+
+            if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_SELF_SPONSOR_CARDS, true)
+                    && matches(id, path, SELF_SPONSOR_PATTERNS)) {
+                logFilter("self-sponsored", id, path);
+                return true;
+            }
+
+            if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_SHOPPING_LINKS, true)
+                    && matches(id, path, SHOPPING_LINK_PATTERNS)) {
+                logFilter("shopping-links", id, path);
+                return true;
+            }
+
+            if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_VIEW_PRODUCTS_BANNER, true)
+                    && matches(id, path, VIEW_PRODUCTS_PATTERNS)) {
+                logFilter("view-products", id, path);
+                return true;
+            }
+
+            if (AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_HIDE_ADS_YOUTUBE_PREMIUM_PROMOTIONS, true)
+                    && matches(id, path, PREMIUM_PROMOTION_PATTERNS)) {
+                buffer = PROTO_BUFFER.get();
+                if (containsAnyAscii(buffer, PREMIUM_PROMOTION_BUFFER)) {
+                    logFilter("premium-promotion", id, path);
                     return true;
                 }
             }
@@ -248,6 +324,69 @@ public final class AppForgeAds {
         }
     }
 
+    /** Injection point for the ad attribution view in general ad layouts. */
+    public static void hideAdAttributionView(View view) {
+        if (view == null) return;
+        try {
+            if (!AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_FEED, true)) {
+                return;
+            }
+            hideView(view);
+            Log.i(TAG, "Hid ad attribution view");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Injection point replacing end-screen List.add(Object). Drops shopping
+     * store banner items before the end screen adapter sees them.
+     */
+    @SuppressWarnings("unchecked")
+    public static void hideEndScreenStoreBanner(Object list, Object item) {
+        try {
+            if (item != null
+                    && AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_HIDE_ADS_END_SCREEN_STORE_BANNER, true)
+                    && item.toString().contains("gstatic.com/shopping")) {
+                Log.i(TAG, "Hid end screen store banner");
+                return;
+            }
+            if (list instanceof java.util.List) {
+                ((java.util.List) list).add(item);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Injection point for player popup/engagement ad panels. */
+    public static boolean isPlayerPopupAd(String panelId) {
+        if (panelId == null) return false;
+        try {
+            if (!AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_HIDE_ADS_PLAYER_POPUP_ADS, true)) {
+                return false;
+            }
+            String lower = panelId.toLowerCase(Locale.ROOT);
+            boolean hide = lower.contains("paproduct") || lower.contains("jumpahead");
+            if (hide) {
+                Log.i(TAG, "Blocked player popup ad panel=" + preview(panelId));
+            }
+            return hide;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Injection point for the CompactYpcOfferModuleView measure hook. */
+    public static boolean isYouTubePremiumPromotionHidden() {
+        try {
+            return AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_HIDE_ADS_YOUTUBE_PREMIUM_PROMOTIONS, true);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** Injection point for the Shorts paid-promotion label. */
     public static void hidePaidPromotionLabel(TextView view) {
         if (view == null) return;
@@ -295,10 +434,30 @@ public final class AppForgeAds {
         return fields.toArray(new Field[0]);
     }
 
+    private static boolean matches(String id, String path, String[] patterns) {
+        return containsAny(id, patterns) || containsAny(path, patterns);
+    }
+
+    private static boolean matches(
+            String id,
+            String path,
+            String[] identifiers,
+            String[] paths
+    ) {
+        return containsAny(id, identifiers) || containsAny(path, paths);
+    }
+
     private static boolean containsAny(String value, String[] patterns) {
         if (value == null || value.isEmpty()) return false;
         for (String pattern : patterns) {
             if (value.indexOf(pattern) >= 0) return true;
+        }
+        return false;
+    }
+
+    private static boolean containsAnyAscii(byte[] bytes, String[] needles) {
+        for (String needle : needles) {
+            if (containsAscii(bytes, needle)) return true;
         }
         return false;
     }

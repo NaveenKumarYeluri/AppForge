@@ -106,49 +106,74 @@ If `SpoofStreams.java` changes, rebuild `SpoofStreamsDex.kt` with
 
 ## Ad blocking system
 
-`HideAdsPatch.kt` exposes five runtime-toggleable surfaces (also listed as
-patch options and AppForge Settings → Ads entries). `AppForgeAds.java` is
-injected into the settings helper DEX and contains the runtime side.
+`HideAdsPatch.kt` exposes ReVanced-style independent ad toggles (also listed
+as patch options and AppForge Settings → Ads entries), plus AppForge's
+in-stream video and Shorts toggles. `AppForgeAds.java` is injected into the
+settings helper DEX and contains the runtime side. `HideAdsResourcePatch.kt`
+resolves `id/ad_attribution` from `resources.arsc` at patch time so the
+ad-attribution hook does not hardcode a resource id.
 
 - **In-stream video ads** (`hide_ads_video`): `SettingsGuards.guardVoid` on the
   player ad-break scheduler (method containing `markFillRequested` and
   `requestEnterSlot`) and the player-bytes ad layout builder (method containing
   `Bootstrapped layout construction resulted in non PlayerBytesLayout. PlayerAds
-  count:`). Returning early stops ad scheduling and ad media prefetch while the
-  main video continues.
-- **General feed & sponsored ads** (`hide_ads_feed`): hooks YouTube's
-  Elements/Litho component converter (located by the diagnostic strings
-  `Element missing type` and `Element missing correct type extension`) and the
-  proto-buffer setter (method shape `(I, ByteBuffer)V` with the parser opcode
-  pattern). The converter's conversion context fields are discovered from its
-  `toString()` labels (`pathBuilder` StringBuilder, `identifierProperty` String);
-  the empty component builder is discovered from the `EmptyComponent` marker
-  class. Before each object return the hook calls
-  `AppForgeAds.isFiltered(pathBuilder, identifier, context)`; matched
-  components are replaced with an empty component. Identifier/path patterns
-  cover ReVanced-derived ad shelf/carousel/shopping/premium promo components;
-  buffer checks handle creator-store shelves.
+  count:`).
+- **Hide creator store shelf** (`hide_ads_creator_store_shelf`): horizontal
+  shelf Elements components whose proto buffer contains
+  `shopping_item_card_list`.
+- **Hide end screen store banner** (`hide_ads_end_screen_store_banner`): the
+  end-screen presenter method that clears `fullscreen_engagement_ad_container`
+  and adds items has its last `List.add(Object)` call replaced with
+  `AppForgeAds.hideEndScreenStoreBanner(list, item)`, dropping items whose
+  `toString()` contains `gstatic.com/shopping`.
+- **Hide fullscreen ads** (`hide_ads_overlay`): hooks the Elements show-dialog
+  command (method taking `[B` + dialog config and calling
+  `Window.setWindowAnimations`) to detect `_interstitial` payloads and dismiss
+  the `Dialog`, plus hides the legacy `overlay_controller_param` interstitials
+  container.
+- **Hide general ads** (`hide_ads_feed`): Elements/Litho filter patterns from
+  ReVanced's AdsFilter (carousel/ad/byline layouts with normal comment/related
+  exceptions), plus an `id/ad_attribution` layout hook that hides attribution
+  views before `findViewById` callers bind them.
+- **Hide merchandise banners** (`hide_ads_merchandise_banners`): Litho
+  `product_carousel` / `shopping_carousel.e` components.
+- **Hide paid promotion label** (`hide_ads_promotion`): Litho
+  `paid_content_overlay` / `reel_player_disclosure` / `shorts_disclosure`
+  components and the Shorts paid-promotion `TextView` binder.
+- **Hide player popup ads** (`hide_ads_player_popup_ads`): hooks the
+  EngagementPanel show entry point at `Lahob` panel construction; returns null
+  when the panel id contains `PAproduct` or `jumpahead`. A small liveness pass
+  picks a dead local register for the check in that large method.
+- **Hide self sponsored cards** (`hide_ads_self_sponsor_cards`): Litho
+  `cta_shelf_card`.
+- **Hide shopping links** (`hide_ads_shopping_links`): Litho
+  `shopping_description_shelf.e`.
+- **Hide view products banner** (`hide_ads_view_products_banner`): Litho
+  `products_in_video` / `shopping_overlay.e` / `product_item`.
+- **Hide YouTube Premium promotions** (`hide_ads_youtube_premium_promotions`):
+  filters `statement_banner` components only when the proto buffer contains
+  `img/promos/growth/` or `SPunlimited`, and hooks
+  `CompactYpcOfferModuleView.onMeasure` to measure the offer card at zero size.
 - **Shorts ads** (`hide_ads_shorts`): hooks the client OS-name selection so the
   `Android Automotive` branch is taken when enabled, which stops Shorts ad
   serving. Because that OS name would add a Notifications button to the bottom
-  navigation bar, a second hook in the `/guide` request body helper
-  (`Lairx->b()` on 21.23.485) calls `AppForgeAds.fixGuideClientInfo(builder)` to
-  restore the nested `InnertubeContext$ClientInfo` OS name to `Android`.
-- **Fullscreen & overlay ads** (`hide_ads_overlay`): hooks the Elements
-  show-dialog command (method taking `[B` + dialog config and calling
-  `Window.setWindowAnimations`) to detect `_interstitial` payloads and dismiss
-  the `Dialog` before it stays visible, plus hides the legacy
-  `overlay_controller_param` interstitials container.
-- **Paid promotion labels** (`hide_ads_promotion`): filters Litho
-  `paid_content_overlay` / `reel_player_disclosure` / `shorts_disclosure`
-  components and hides the Shorts paid-promotion `TextView` returned by the
-  label binder (found by return type/parameters rather than resource IDs).
+  navigation bar, a second hook in the `/guide` request body helper calls
+  `AppForgeAds.fixGuideClientInfo(builder)` to restore the nested
+  `InnertubeContext$ClientInfo` OS name to `Android`.
+
+The Elements filter hooks YouTube's component converter (located by the
+diagnostic strings `Element missing type` and `Element missing correct type
+extension`) and the proto-buffer setter. Conversion-context fields are
+discovered from its `toString()` labels; the empty component builder is
+discovered from the `EmptyComponent` marker class. Before each object return
+`AppForgeAds.isFiltered(pathBuilder, identifier, context)` decides whether to
+replace the component with an empty one.
 
 All targets are located by bytecode shape/strings rather than hardcoded
-obfuscated class/method names or resource IDs, except component identifier
-strings which are part of YouTube's Elements protocol. The approach is inspired
-by ReVanced's Hide ads patch (credit in `README.md`); implementation is
-independent AppForge code.
+obfuscated class/method names, except component identifier strings which are
+part of YouTube's Elements protocol. The approach is inspired by ReVanced's
+Hide ads patch (credit in `README.md`); implementation is independent AppForge
+code.
 
 If `AppForgeAds.java` changes, rebuild `AppForgeSettingsDex.kt` with
 `scripts/build-helper-dex.ps1 -Target settings`.

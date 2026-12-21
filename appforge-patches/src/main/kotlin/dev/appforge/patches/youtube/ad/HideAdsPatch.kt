@@ -3,6 +3,8 @@ package dev.appforge.patches.youtube.ad
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.BuilderInstruction
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction10x
+import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22c
@@ -10,18 +12,22 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction22x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc
 import com.android.tools.smali.dexlib2.iface.ClassDef
-import com.android.tools.smali.dexlib2.iface.Field
 import com.android.tools.smali.dexlib2.iface.Method
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ThreeRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import dev.appforge.patcher.bytecode.BytecodeContext
+import java.util.BitSet
 import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchException
@@ -36,24 +42,31 @@ import dev.appforge.patches.youtube.settings.SettingsRuntime
  * # Hide Ads (full ad blocker)
  *
  * Blocks YouTube's ad surfaces independently so the user can choose what to
- * hide:
+ * hide. The options mirror ReVanced's Ads settings page and also include
+ * AppForge's in-stream video and Shorts ad controls:
  *
  * - **video** — in-stream video ad scheduling and player-bytes ad layout
- * - **feed** — general feed/search ads, shopping/merchandise shelves, promos
- *   (Elements/Litho component filter)
- * - **shorts** — Shorts ads (client OS-name spoof, with `/guide` restored)
+ * - **creator_store_shelf** — creator store shelf under the player
+ * - **end_screen_store_banner** — shopping/store banners in end screens
  * - **overlay** — fullscreen/interstitial dialogs and legacy ad containers
+ * - **feed** — general promoted/ad components (Elements/Litho filter)
+ * - **merchandise** — merchandise/shopping carousel banners
  * - **promotion** — paid-promotion labels/disclosures
+ * - **player_popup** — popup ad engagement panels over the player
+ * - **self_sponsor** — self-promotion call-to-action shelf cards
+ * - **shopping_links** — shopping links in descriptions
+ * - **view_products** — View Products banner/product overlay
+ * - **youtube_premium** — YouTube Premium promotions/offer cards
+ * - **shorts** — Shorts ads (client OS-name spoof, with `/guide` restored)
  *
- * The general ad filter hooks YouTube's Elements component converter and
- * returns an empty component for matched ad components. The approach is
- * inspired by ReVanced's Hide ads patch; the implementation below locates the
- * converter, request builder and dialog paths by their own bytecode shapes so
- * it does not depend on copied patch code.
+ * The component filters hook YouTube's Elements converter and return an empty
+ * component for matched surfaces. The approach is inspired by ReVanced's Hide
+ * ads patch; the implementation locates each target by its own bytecode shape
+ * so it does not copy patch code.
  */
 @PatchMetadata(
     name = "Hide Ads",
-    description = "Full ad blocker: in-stream video ads, feed/search ads, Shorts ads, fullscreen/overlay ads and paid promotion labels.",
+    description = "Full ad blocker with independent controls for video, creator store shelf, end screen store banner, fullscreen ads, general ads, merchandise banners, paid promotion label, player popup ads, self sponsored cards, shopping links, view products banner, YouTube Premium promotions and Shorts ads.",
     compatiblePackages = [
         CompatiblePackage(
             packageName = YouTubePatches.PACKAGE_NAME,
@@ -61,7 +74,7 @@ import dev.appforge.patches.youtube.settings.SettingsRuntime
         )
     ],
     enabled = true,
-    dependencies = [AppForgeSettingsPatch::class],
+    dependencies = [AppForgeSettingsPatch::class, HideAdsResourcePatch::class],
     options = [
         PatchOption(
             id = AD_OPTION_VIDEO,
@@ -69,24 +82,64 @@ import dev.appforge.patches.youtube.settings.SettingsRuntime
             description = "Ads played before or during a video, including ad media prefetch."
         ),
         PatchOption(
+            id = AD_OPTION_CREATOR_STORE_SHELF,
+            label = "Hide creator store shelf",
+            description = "Creator store shelf shown below the video player."
+        ),
+        PatchOption(
+            id = AD_OPTION_END_SCREEN_STORE_BANNER,
+            label = "Hide end screen store banner",
+            description = "Shopping/store banners shown in video end screens."
+        ),
+        PatchOption(
+            id = AD_OPTION_OVERLAY,
+            label = "Hide fullscreen ads",
+            description = "Interstitial/fullscreen ad dialogs and legacy ad containers."
+        ),
+        PatchOption(
             id = AD_OPTION_FEED,
-            label = "General feed & sponsored ads",
-            description = "Promoted cards, shopping shelves, premium promos and other ads in feeds and search."
+            label = "Hide general ads",
+            description = "Promoted cards, carousels and general ad components in feeds and search."
+        ),
+        PatchOption(
+            id = AD_OPTION_MERCHANDISE,
+            label = "Hide merchandise banners",
+            description = "Merchandise and shopping carousel banners."
+        ),
+        PatchOption(
+            id = AD_OPTION_PROMOTION,
+            label = "Hide paid promotion label",
+            description = "Paid promotion and sponsored disclosure labels."
+        ),
+        PatchOption(
+            id = AD_OPTION_PLAYER_POPUP,
+            label = "Hide player popup ads",
+            description = "Popup ad panels opened over the video player."
+        ),
+        PatchOption(
+            id = AD_OPTION_SELF_SPONSOR,
+            label = "Hide self sponsored cards",
+            description = "Self-promotion call-to-action shelf cards."
+        ),
+        PatchOption(
+            id = AD_OPTION_SHOPPING_LINKS,
+            label = "Hide shopping links",
+            description = "Shopping links in the video description."
+        ),
+        PatchOption(
+            id = AD_OPTION_VIEW_PRODUCTS,
+            label = "Hide view products banner",
+            description = "View Products banner and product overlay in the player."
+        ),
+        PatchOption(
+            id = AD_OPTION_YOUTUBE_PREMIUM,
+            label = "Hide YouTube Premium promotions",
+            description = "YouTube Premium promo statements, banners and offer cards."
         ),
         PatchOption(
             id = AD_OPTION_SHORTS,
             label = "Shorts ads",
             description = "Ads served between Shorts."
-        ),
-        PatchOption(
-            id = AD_OPTION_OVERLAY,
-            label = "Fullscreen & overlay ads",
-            description = "Interstitial/fullscreen ad dialogs and legacy ad containers."
-        ),
-        PatchOption(
-            id = AD_OPTION_PROMOTION,
-            label = "Paid promotion labels",
-            description = "Paid promotion and sponsored disclosure labels."
         )
     ]
 )
@@ -137,13 +190,41 @@ class HideAdsPatch(
             }
         }
 
-        if (AD_OPTION_FEED in enabledOptions || AD_OPTION_PROMOTION in enabledOptions) {
+        val filterOptions = listOf(
+            AD_OPTION_FEED to SETTING_FEED,
+            AD_OPTION_PROMOTION to SETTING_PROMOTION,
+            AD_OPTION_CREATOR_STORE_SHELF to SETTING_CREATOR_STORE_SHELF,
+            AD_OPTION_MERCHANDISE to SETTING_MERCHANDISE,
+            AD_OPTION_SELF_SPONSOR to SETTING_SELF_SPONSOR,
+            AD_OPTION_SHOPPING_LINKS to SETTING_SHOPPING_LINKS,
+            AD_OPTION_VIEW_PRODUCTS to SETTING_VIEW_PRODUCTS,
+            AD_OPTION_YOUTUBE_PREMIUM to SETTING_YOUTUBE_PREMIUM
+        ).filter { it.first in enabledOptions }
+        var elementFilterHooked = false
+        if (filterOptions.isNotEmpty()) {
             try {
                 installElementFilter(context)
-                if (AD_OPTION_FEED in enabledOptions) appliedKeys += SETTING_FEED
-                if (AD_OPTION_PROMOTION in enabledOptions) appliedKeys += SETTING_PROMOTION
+                elementFilterHooked = true
+                for ((_, key) in filterOptions) {
+                    appliedKeys += key
+                }
             } catch (error: Throwable) {
-                failures += "general ads filter: ${error.message ?: error.javaClass.simpleName}"
+                failures += "component filter: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+
+        if (AD_OPTION_FEED in enabledOptions) {
+            try {
+                val attributionId = AdResourceIds.adAttributionId
+                if (attributionId != null && hookAdAttributionView(context, attributionId)) {
+                    appliedKeys += SETTING_FEED
+                } else if (!elementFilterHooked) {
+                    failures += "general ads: no ad attribution layout found"
+                }
+            } catch (error: Throwable) {
+                if (!elementFilterHooked) {
+                    failures += "general ads attribution: ${error.message ?: error.javaClass.simpleName}"
+                }
             }
         }
 
@@ -167,10 +248,10 @@ class HideAdsPatch(
                 if (overlayHooks > 0) {
                     appliedKeys += SETTING_OVERLAY
                 } else {
-                    failures += "overlay: no fullscreen/interstitial hook found"
+                    failures += "fullscreen ads: no dialog/interstitial hook found"
                 }
             } catch (error: Throwable) {
-                failures += "overlay: ${error.message ?: error.javaClass.simpleName}"
+                failures += "fullscreen ads: ${error.message ?: error.javaClass.simpleName}"
             }
         }
 
@@ -178,11 +259,51 @@ class HideAdsPatch(
             try {
                 if (hookShortsPaidPromotionLabel(context)) {
                     appliedKeys += SETTING_PROMOTION
-                } else {
-                    failures += "promotion: Shorts paid-promotion label hook not found"
+                } else if (!elementFilterHooked) {
+                    failures += "paid promotion: label hook not found"
                 }
             } catch (error: Throwable) {
-                failures += "promotion: ${error.message ?: error.javaClass.simpleName}"
+                if (!elementFilterHooked) {
+                    failures += "paid promotion: ${error.message ?: error.javaClass.simpleName}"
+                }
+            }
+        }
+
+        if (AD_OPTION_END_SCREEN_STORE_BANNER in enabledOptions) {
+            try {
+                if (hookEndScreenStoreBanner(context)) {
+                    appliedKeys += SETTING_END_SCREEN_STORE_BANNER
+                } else {
+                    failures += "end screen store banner: target not found"
+                }
+            } catch (error: Throwable) {
+                failures += "end screen store banner: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+
+        if (AD_OPTION_PLAYER_POPUP in enabledOptions) {
+            try {
+                if (hookPlayerPopupAds(context)) {
+                    appliedKeys += SETTING_PLAYER_POPUP_ADS
+                } else {
+                    failures += "player popup ads: target not found"
+                }
+            } catch (error: Throwable) {
+                failures += "player popup ads: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+
+        if (AD_OPTION_YOUTUBE_PREMIUM in enabledOptions) {
+            try {
+                if (hookYouTubePremiumOffer(context)) {
+                    appliedKeys += SETTING_YOUTUBE_PREMIUM
+                } else if (!elementFilterHooked) {
+                    failures += "YouTube Premium promotions: target not found"
+                }
+            } catch (error: Throwable) {
+                if (!elementFilterHooked) {
+                    failures += "YouTube Premium promotions: ${error.message ?: error.javaClass.simpleName}"
+                }
             }
         }
 
@@ -904,8 +1025,437 @@ class HideAdsPatch(
     }
 
     // ---------------------------------------------------------------------
+    // General ads: ad-attribution layout hiding
+    // ---------------------------------------------------------------------
+
+    private fun hookAdAttributionView(context: BytecodeContext, resourceId: Int): Boolean {
+        var hooked = 0
+        val helperRef = ImmutableMethodReference(
+            AD_HELPER_CLASS,
+            "hideAdAttributionView",
+            listOf("Landroid/view/View;"),
+            "V"
+        )
+        for (classDef in context.classes.toList()) {
+            for (method in classDef.methods.toList()) {
+                val implementation = method.implementation ?: continue
+                val instructions = implementation.instructions.toList()
+                val insertions = mutableListOf<Pair<Int, Int>>()
+                for (index in 0 until instructions.size - 1) {
+                    val literal =
+                        (instructions[index] as? NarrowLiteralInstruction)?.narrowLiteral
+                            ?: continue
+                    if (literal != resourceId) continue
+                    val next = instructions[index + 1]
+                    if (next.opcode != Opcode.INVOKE_VIRTUAL) continue
+                    val reference = instructionMethod(next) ?: continue
+                    if (reference.name != "findViewById" ||
+                        reference.parameterTypes.map { it.toString() } != listOf("I") ||
+                        reference.returnType != "Landroid/view/View;"
+                    ) {
+                        continue
+                    }
+                    val registers = invokeRegisters(next)
+                    if (registers.isEmpty()) continue
+                    insertions += (index + 1) to registers[0]
+                }
+                if (insertions.isEmpty()) continue
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                for ((insertIndex, receiverRegister) in insertions.sortedByDescending { it.first }) {
+                    mutable.insertInstruction(
+                        insertIndex,
+                        invokeStaticSingle(receiverRegister, helperRef)
+                    )
+                    hooked++
+                }
+            }
+        }
+        return hooked > 0
+    }
+
+    // ---------------------------------------------------------------------
+    // End screen store banner
+    // ---------------------------------------------------------------------
+
+    private fun hookEndScreenStoreBanner(context: BytecodeContext): Boolean {
+        for (classDef in context.classes) {
+            for (method in classDef.methods) {
+                if (method.returnType != "V" ||
+                    method.parameterTypes.isNotEmpty() ||
+                    method.implementation == null
+                ) {
+                    continue
+                }
+                if ((method.accessFlags and AccessFlags.PUBLIC.value) == 0 ||
+                    (method.accessFlags and AccessFlags.FINAL.value) == 0
+                ) {
+                    continue
+                }
+                val instructions = method.implementation!!.instructions.toList()
+                var hasFindView = false
+                var hasRemoveAll = false
+                var addCount = 0
+                for (instruction in instructions) {
+                    val reference = instructionMethod(instruction) ?: continue
+                    if (reference.name == "findViewById") hasFindView = true
+                    if (reference.name == "removeAllViews") hasRemoveAll = true
+                    if (reference.name == "add" &&
+                        reference.parameterTypes.map { it.toString() } ==
+                        listOf("Ljava/lang/Object;") &&
+                        reference.returnType == "Z"
+                    ) {
+                        addCount++
+                    }
+                }
+                if (!hasFindView || !hasRemoveAll || addCount < 2) continue
+
+                val addIndex = instructions.indices.reversed().firstOrNull { index ->
+                    val instruction = instructions[index]
+                    if (instruction.opcode != Opcode.INVOKE_VIRTUAL) return@firstOrNull false
+                    val reference = instructionMethod(instruction) ?: return@firstOrNull false
+                    reference.name == "add" &&
+                        reference.parameterTypes.map { it.toString() } ==
+                        listOf("Ljava/lang/Object;") &&
+                        reference.returnType == "Z"
+                } ?: return false
+                val registers = invokeRegisters(instructions[addIndex])
+                if (registers.size < 2) return false
+                val helperRef = ImmutableMethodReference(
+                    AD_HELPER_CLASS,
+                    "hideEndScreenStoreBanner",
+                    listOf("Ljava/lang/Object;", "Ljava/lang/Object;"),
+                    "V"
+                )
+                val replacement: BuilderInstruction = if (registers[0] <= 15 && registers[1] <= 15) {
+                    BuilderInstruction35c(
+                        Opcode.INVOKE_STATIC,
+                        2,
+                        registers[0],
+                        registers[1],
+                        0, 0, 0,
+                        helperRef
+                    )
+                } else if (registers[1] == registers[0] + 1) {
+                    BuilderInstruction3rc(
+                        Opcode.INVOKE_STATIC_RANGE,
+                        registers[0],
+                        2,
+                        helperRef
+                    )
+                } else {
+                    return false
+                }
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                mutable.replaceInstruction(addIndex, replacement)
+                return true
+            }
+        }
+        return false
+    }
+
+    // ---------------------------------------------------------------------
+    // Player popup ad panels
+    // ---------------------------------------------------------------------
+
+    private fun hookPlayerPopupAds(context: BytecodeContext): Boolean {
+        val marker =
+            "EngagementPanelController: cannot show EngagementPanel before EngagementPanelController.init() has been called."
+        for (classDef in context.classes) {
+            for (method in classDef.methods) {
+                if (method.implementation == null) continue
+                if (!method.returnType.startsWith("L")) continue
+                if (marker !in methodStrings(method)) continue
+                val implementation = method.implementation!!
+                val localCount = localRegisterCount(method)
+                if (localCount < 1) return false
+                val instructions = implementation.instructions.toList()
+                val calls = mutableListOf<Pair<Int, Int>>()
+                for ((index, instruction) in instructions.withIndex()) {
+                    if (instruction.opcode != Opcode.INVOKE_DIRECT &&
+                        instruction.opcode != Opcode.INVOKE_DIRECT_RANGE
+                    ) {
+                        continue
+                    }
+                    val reference = instructionMethod(instruction) ?: continue
+                    if (reference.name != "<init>") continue
+                    val parameters = reference.parameterTypes.map { it.toString() }
+                    if (parameters.size != 3 ||
+                        !parameters[0].startsWith("L") ||
+                        parameters[1] != "Ljava/lang/String;" ||
+                        !parameters[2].startsWith("L")
+                    ) {
+                        continue
+                    }
+                    val registers = invokeRegisters(instruction)
+                    if (registers.size < 4) continue
+                    // [constructed object, panel map, panel id, panel controller]
+                    calls += index to registers[2]
+                }
+                if (calls.isEmpty()) continue
+
+                val liveIn = computeLiveIn(
+                    instructions,
+                    implementation.registerCount
+                ) ?: return false
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                val helperRef = ImmutableMethodReference(
+                    AD_HELPER_CLASS,
+                    "isPlayerPopupAd",
+                    listOf("Ljava/lang/String;"),
+                    "Z"
+                )
+                var hooked = 0
+                for ((callIndex, panelIdRegister) in calls.sortedByDescending { it.first }) {
+                    val live = liveIn.getOrNull(callIndex) ?: continue
+                    var scratch = -1
+                    for (register in 0 until localCount) {
+                        if (register != panelIdRegister && !live.get(register)) {
+                            scratch = register
+                            break
+                        }
+                    }
+                    if (scratch < 0) continue
+                    val impl = mutable.implementation ?: break
+                    val keepLabel = impl.newLabelForIndex(callIndex)
+                    val injected = listOf(
+                        invokeStaticSingle(panelIdRegister, helperRef),
+                        BuilderInstruction11x(Opcode.MOVE_RESULT, scratch),
+                        BuilderInstruction21t(Opcode.IF_EQZ, scratch, keepLabel),
+                        BuilderInstruction11n(Opcode.CONST_4, scratch, 0),
+                        BuilderInstruction11x(Opcode.RETURN_OBJECT, scratch)
+                    )
+                    injected.forEachIndexed { offset, instruction ->
+                        mutable.insertInstruction(callIndex + offset, instruction)
+                    }
+                    hooked++
+                }
+                return hooked > 0
+            }
+        }
+        return false
+    }
+
+    // ---------------------------------------------------------------------
+    // YouTube Premium promotion offer module
+    // ---------------------------------------------------------------------
+
+    private fun hookYouTubePremiumOffer(context: BytecodeContext): Boolean {
+        val classDef = context.classes.firstOrNull {
+            it.type.endsWith("/CompactYpcOfferModuleView;")
+        } ?: return false
+        val method = classDef.methods.firstOrNull { candidate ->
+            candidate.name == "onMeasure" &&
+                candidate.returnType == "V" &&
+                candidate.parameterTypes.map { it.toString() } == listOf("I", "I") &&
+                candidate.implementation != null
+        } ?: return false
+        val localCount = localRegisterCount(method)
+        val thisReg = thisRegister(method)
+        if (localCount < 3 || thisReg < 0 || thisReg > 15) return false
+        val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+        val impl = mutable.implementation ?: return false
+        val normalLabel = impl.newLabelForIndex(0)
+        val helperRef = ImmutableMethodReference(
+            AD_HELPER_CLASS,
+            "isYouTubePremiumPromotionHidden",
+            emptyList(),
+            "Z"
+        )
+        val setMeasuredDimensionRef = ImmutableMethodReference(
+            classDef.type,
+            "setMeasuredDimension",
+            listOf("I", "I"),
+            "V"
+        )
+        val injected = listOf(
+            BuilderInstruction35c(
+                Opcode.INVOKE_STATIC,
+                0, 0, 0, 0, 0, 0,
+                helperRef
+            ),
+            BuilderInstruction11x(Opcode.MOVE_RESULT, 0),
+            BuilderInstruction21t(Opcode.IF_EQZ, 0, normalLabel),
+            BuilderInstruction11n(Opcode.CONST_4, 1, 0),
+            BuilderInstruction11n(Opcode.CONST_4, 2, 0),
+            BuilderInstruction35c(
+                Opcode.INVOKE_VIRTUAL,
+                3,
+                thisReg,
+                1,
+                2,
+                0, 0,
+                setMeasuredDimensionRef
+            ),
+            BuilderInstruction10x(Opcode.RETURN_VOID)
+        )
+        injected.forEachIndexed { offset, instruction ->
+            mutable.insertInstruction(offset, instruction)
+        }
+        return true
+    }
+
+    // ---------------------------------------------------------------------
     // Bytecode helpers
     // ---------------------------------------------------------------------
+
+    private fun localRegisterCount(method: Method): Int {
+        val implementation = method.implementation ?: return 0
+        val parameterWords = method.parameterTypes.sumOf {
+            if (it == "J" || it == "D") 2 else 1
+        } + if ((method.accessFlags and AccessFlags.STATIC.value) == 0) 1 else 0
+        return implementation.registerCount - parameterWords
+    }
+
+    private fun instructionRegisters(instruction: Instruction): Set<Int> {
+        val result = linkedSetOf<Int>()
+        when {
+            instruction is FiveRegisterInstruction -> {
+                val all = listOf(
+                    instruction.registerC,
+                    instruction.registerD,
+                    instruction.registerE,
+                    instruction.registerF,
+                    instruction.registerG
+                )
+                for (index in 0 until instruction.registerCount.coerceAtMost(5)) {
+                    result += all[index]
+                }
+            }
+            instruction is RegisterRangeInstruction -> {
+                val start = instruction.startRegister
+                for (register in start until start + instruction.registerCount) {
+                    result += register
+                }
+            }
+            instruction is TwoRegisterInstruction -> {
+                result += instruction.registerA
+                result += instruction.registerB
+                if (instruction is ThreeRegisterInstruction) result += instruction.registerC
+            }
+            instruction is OneRegisterInstruction -> result += instruction.registerA
+        }
+        return result
+    }
+
+    /**
+     * Backward dataflow liveness over the method's instructions. Returns
+     * live-in register bitsets by instruction index, or null when a branch
+     * target/switch cannot be resolved safely.
+     */
+    private fun computeLiveIn(
+        instructions: List<Instruction>,
+        registerCount: Int
+    ): List<BitSet>? {
+        val count = instructions.size
+        if (count == 0 || registerCount <= 0) return null
+        val addresses = IntArray(count)
+        var address = 0
+        for (index in 0 until count) {
+            addresses[index] = address
+            address += instructions[index].opcode.format.size / 2
+        }
+        val addressToIndex = HashMap<Int, Int>()
+        for (index in 0 until count) addressToIndex[addresses[index]] = index
+
+        val successors = Array(count) { mutableListOf<Int>() }
+        for (index in 0 until count) {
+            val instruction = instructions[index]
+            val opcode = instruction.opcode
+            val opcodeName = opcode.name
+            when {
+                opcodeName.startsWith("return") || opcode == Opcode.THROW -> Unit
+                opcode == Opcode.GOTO ||
+                    opcode == Opcode.GOTO_16 ||
+                    opcode == Opcode.GOTO_32 -> {
+                    val target = branchTarget(instruction, addresses[index], addressToIndex)
+                        ?: return null
+                    successors[index] += target
+                }
+                opcodeName.startsWith("if-") -> {
+                    val target = branchTarget(instruction, addresses[index], addressToIndex)
+                        ?: return null
+                    successors[index] += target
+                    if (index + 1 < count) successors[index] += index + 1
+                }
+                opcode == Opcode.PACKED_SWITCH || opcode == Opcode.SPARSE_SWITCH -> return null
+                else -> if (index + 1 < count) successors[index] += index + 1
+            }
+        }
+
+        val uses = Array(count) { BitSet(registerCount) }
+        val defs = Array(count) { BitSet(registerCount) }
+        for (index in 0 until count) {
+            val (useSet, defSet) = instructionUseDef(instructions[index], registerCount)
+            uses[index] = useSet
+            defs[index] = defSet
+        }
+
+        val liveIn = Array(count) { BitSet(registerCount) }
+        val liveOut = Array(count) { BitSet(registerCount) }
+        var changed = true
+        while (changed) {
+            changed = false
+            for (index in count - 1 downTo 0) {
+                val out = BitSet(registerCount)
+                for (successor in successors[index]) {
+                    out.or(liveIn[successor])
+                }
+                val input = out.clone() as BitSet
+                input.andNot(defs[index])
+                input.or(uses[index])
+                if (out != liveOut[index] || input != liveIn[index]) {
+                    liveOut[index] = out
+                    liveIn[index] = input
+                    changed = true
+                }
+            }
+        }
+        return liveIn.toList()
+    }
+
+    private fun branchTarget(
+        instruction: Instruction,
+        instructionAddress: Int,
+        addressToIndex: Map<Int, Int>
+    ): Int? {
+        val offset = (instruction as? OffsetInstruction)?.codeOffset ?: return null
+        return addressToIndex[instructionAddress + offset]
+    }
+
+    private fun instructionUseDef(
+        instruction: Instruction,
+        registerCount: Int
+    ): Pair<BitSet, BitSet> {
+        val uses = BitSet(registerCount)
+        val defs = BitSet(registerCount)
+        for (register in instructionRegisters(instruction)) {
+            if (register in 0 until registerCount) uses.set(register)
+        }
+        val opcode = instruction.opcode
+        val name = opcode.name
+        val noDef = name.startsWith("return") ||
+            name.startsWith("if-") ||
+            name == "throw" ||
+            name.startsWith("monitor") ||
+            name == "check-cast" ||
+            name.startsWith("iput") ||
+            name.startsWith("sput") ||
+            name.startsWith("aput") ||
+            name == "fill-array-data" ||
+            name.startsWith("invoke") ||
+            name.startsWith("filled-new-array") ||
+            name == "nop" ||
+            name.startsWith("goto") ||
+            name == "packed-switch" ||
+            name == "sparse-switch"
+        val one = instruction as? OneRegisterInstruction ?: return uses to defs
+        if (noDef) return uses to defs
+        val destination = one.registerA
+        if (destination !in 0 until registerCount) return uses to defs
+        defs.set(destination)
+        if (!name.endsWith("/2addr")) uses.clear(destination)
+        return uses to defs
+    }
 
     private fun parameterRegisters(method: Method): List<Int> {
         val implementation = method.implementation ?: return emptyList()
@@ -981,16 +1531,21 @@ class HideAdsPatch(
     }
 
     private fun invokeRegisters(instruction: Instruction): List<Int> {
-        val five = instruction as? FiveRegisterInstruction ?: return emptyList()
-        val count = five.registerCount
-        val registers = listOf(
-            five.registerC,
-            five.registerD,
-            five.registerE,
-            five.registerF,
-            five.registerG
-        )
-        return if (count in 0..5) registers.take(count) else emptyList()
+        val five = instruction as? FiveRegisterInstruction
+        if (five != null) {
+            val count = five.registerCount
+            val registers = listOf(
+                five.registerC,
+                five.registerD,
+                five.registerE,
+                five.registerF,
+                five.registerG
+            )
+            return if (count in 0..5) registers.take(count) else emptyList()
+        }
+        val range = instruction as? RegisterRangeInstruction ?: return emptyList()
+        val start = range.startRegister
+        return (start until start + range.registerCount).toList()
     }
 
     private fun instructionWriteRegister(instruction: Instruction): Int? {
@@ -1039,16 +1594,32 @@ class HideAdsPatch(
     companion object {
         val DEFAULT_OPTIONS = setOf(
             AD_OPTION_VIDEO,
-            AD_OPTION_FEED,
-            AD_OPTION_SHORTS,
+            AD_OPTION_CREATOR_STORE_SHELF,
+            AD_OPTION_END_SCREEN_STORE_BANNER,
             AD_OPTION_OVERLAY,
-            AD_OPTION_PROMOTION
+            AD_OPTION_FEED,
+            AD_OPTION_MERCHANDISE,
+            AD_OPTION_PROMOTION,
+            AD_OPTION_PLAYER_POPUP,
+            AD_OPTION_SELF_SPONSOR,
+            AD_OPTION_SHOPPING_LINKS,
+            AD_OPTION_VIEW_PRODUCTS,
+            AD_OPTION_YOUTUBE_PREMIUM,
+            AD_OPTION_SHORTS
         )
         const val SETTING_VIDEO = "hide_ads_video"
         const val SETTING_FEED = "hide_ads_feed"
         const val SETTING_SHORTS = "hide_ads_shorts"
         const val SETTING_OVERLAY = "hide_ads_overlay"
         const val SETTING_PROMOTION = "hide_ads_promotion"
+        const val SETTING_CREATOR_STORE_SHELF = "hide_ads_creator_store_shelf"
+        const val SETTING_END_SCREEN_STORE_BANNER = "hide_ads_end_screen_store_banner"
+        const val SETTING_MERCHANDISE = "hide_ads_merchandise_banners"
+        const val SETTING_PLAYER_POPUP_ADS = "hide_ads_player_popup_ads"
+        const val SETTING_SELF_SPONSOR = "hide_ads_self_sponsor_cards"
+        const val SETTING_SHOPPING_LINKS = "hide_ads_shopping_links"
+        const val SETTING_VIEW_PRODUCTS = "hide_ads_view_products_banner"
+        const val SETTING_YOUTUBE_PREMIUM = "hide_ads_youtube_premium_promotions"
         private const val AD_HELPER_CLASS = "Ldev/appforge/settings/AppForgeAds;"
     }
 }
@@ -1059,3 +1630,11 @@ const val AD_OPTION_FEED = "feed"
 const val AD_OPTION_SHORTS = "shorts"
 const val AD_OPTION_OVERLAY = "overlay"
 const val AD_OPTION_PROMOTION = "promotion"
+const val AD_OPTION_CREATOR_STORE_SHELF = "creator_store_shelf"
+const val AD_OPTION_END_SCREEN_STORE_BANNER = "end_screen_store_banner"
+const val AD_OPTION_MERCHANDISE = "merchandise"
+const val AD_OPTION_PLAYER_POPUP = "player_popup"
+const val AD_OPTION_SELF_SPONSOR = "self_sponsor"
+const val AD_OPTION_SHOPPING_LINKS = "shopping_links"
+const val AD_OPTION_VIEW_PRODUCTS = "view_products"
+const val AD_OPTION_YOUTUBE_PREMIUM = "youtube_premium"

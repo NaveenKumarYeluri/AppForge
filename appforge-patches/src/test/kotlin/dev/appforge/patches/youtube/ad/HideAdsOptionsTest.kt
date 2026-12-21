@@ -27,10 +27,18 @@ class HideAdsOptionsTest {
         assertEquals(
             setOf(
                 AD_OPTION_VIDEO,
-                AD_OPTION_FEED,
-                AD_OPTION_SHORTS,
+                AD_OPTION_CREATOR_STORE_SHELF,
+                AD_OPTION_END_SCREEN_STORE_BANNER,
                 AD_OPTION_OVERLAY,
-                AD_OPTION_PROMOTION
+                AD_OPTION_FEED,
+                AD_OPTION_MERCHANDISE,
+                AD_OPTION_PROMOTION,
+                AD_OPTION_PLAYER_POPUP,
+                AD_OPTION_SELF_SPONSOR,
+                AD_OPTION_SHOPPING_LINKS,
+                AD_OPTION_VIEW_PRODUCTS,
+                AD_OPTION_YOUTUBE_PREMIUM,
+                AD_OPTION_SHORTS
             ),
             HideAdsPatch.DEFAULT_OPTIONS
         )
@@ -41,7 +49,21 @@ class HideAdsOptionsTest {
         val hideAds = YouTubePatches.patchDescriptions.first { it.name == "Hide Ads" }
 
         assertEquals(
-            listOf("video", "feed", "shorts", "overlay", "promotion"),
+            listOf(
+                "video",
+                "creator_store_shelf",
+                "end_screen_store_banner",
+                "overlay",
+                "feed",
+                "merchandise",
+                "promotion",
+                "player_popup",
+                "self_sponsor",
+                "shopping_links",
+                "view_products",
+                "youtube_premium",
+                "shorts"
+            ),
             hideAds.options.map { it.id }
         )
     }
