@@ -4,9 +4,9 @@ Last updated: 2026-12-21
 
 ## Current release state
 
-- Latest commit on `main`: full ad blocker (ReVanced-inspired) — see `git log -1`
+- Latest commit on `main`: `e02c78a` — `feat(ads): implement full ReVanced-inspired ad blocker`
 - Latest published signed patch bundle: **`1.9.20-patches7`** on release `v1.9.20`
-  (or next bundle after this commit; verify release assets)
+  (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`)
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
   (`bundleVersion=1.9.20-patches7`, `releaseTag=v1.9.20`).

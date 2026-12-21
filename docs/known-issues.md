@@ -104,7 +104,7 @@ Use this template when adding an issue:
 
 ### Full ad blocker (ReVanced-inspired)
 
-- Status: **Implemented** in the full ad-blocker commit; local test clone
+- Status: **Implemented** in `e02c78a` / `1.9.20-patches7`; local test clone
   `test-2123-ads3`, Android 9.
 - Surfaces: in-stream video ads (ad-break scheduler + player-bytes ad layout),
   general feed/search & sponsored ads (Elements/Litho component filter),
@@ -136,11 +136,12 @@ Use this template when adding an issue:
 
 ## Fixed / Regression history
 
-- Full ad blocker (ReVanced-inspired): 5 ad surfaces (video, general feed/search,
-  Shorts, fullscreen/overlay, paid promotion); Elements/Litho filter hook +
-  `AppForgeAds` runtime helper; Shorts OS spoof with guide restore; fullscreen
-  dialog dismissal; paid-promotion label hiding. Verified hook invocation and
-  nav restoration on Android 9 local build `test-2123-ads3`.
+- `e02c78a` / `1.9.20-patches7`: full ReVanced-inspired ad blocker with 5 ad
+  surfaces (video, general feed/search, Shorts, fullscreen/overlay, paid
+  promotion); Elements/Litho filter hook + `AppForgeAds` runtime helper; Shorts
+  OS spoof with guide restore; fullscreen dialog dismissal; paid-promotion
+  label hiding. Verified hook invocation and nav restoration on Android 9 local
+  build `test-2123-ads3`.
 - `7f0eaef` / `1.9.20-patches6`: runtime UI pass for Home filter chips and
   Explore/sidebar accent, Shorts shelf logo accent, YouTube Settings Downloads
   title restore, hide broken watch Download action, tint AppForge Settings
