@@ -65,8 +65,17 @@ Use this template when adding an issue:
   showed microG Cast/framework errors (`com.google.android.gms.cast.framework`
   / service 161) delayed after opening. Shorts player's own top-right 3-dot menu
   works fine.
-- Next: inspect MenuSheetDialogFragment/menu component loading path or decide
-  whether to hide/disable this broken shelf header control on microG clones.
+- Deeper checks (2026-12-21): reproduced identically under stock **Default
+  White** theme (white sheet + stock blue spinner), so not custom-theme related;
+  reproduced with **Disable layout updates OFF**, so not that patch. Base APK
+  21.23.485 classes are obfuscated (`Larjh;` = MenuBottomSheetDialogFragment,
+  `Larjp;` = BaseBottomSheetDialogFragment); sheet uses `Larkk` content view.
+- Attempted runtime workaround hiding the dead trailing ImageView in the Shorts
+  header failed: mutating a ComponentHost child caused remount to reset/hide the
+  left Shorts logo too; reverted (Shelf logo fix from patches6 remains).
+- Next: trace MenuBottomSheetDialogFragment/menu command resolution (or Cast/
+  microG interaction) or hide the control without touching ComponentHost
+  children (e.g. safer wrapper/overlay approach).
 - Status: Open
 
 ### Community post Subscribe link/button is black text on white (not accent)
@@ -78,8 +87,12 @@ Use this template when adding an issue:
 - Evidence: Home feed is rendered by Litho `ComponentHost` nodes; there is no
   TextView for the Subscribe link (runtime TextView pass cannot reach it). Feed
   text colors also resolve via cached theme attrs rather than direct resources.
-- Next: find the Litho text/span/color role used for the community post header
-  Subscribe link (or hook its component drawable color) and map to accent.
+- Deeper check (2026-12-21): forcing a fresh mapped theme rebuild after config
+  update did NOT change the black `#0F0F0F` Subscribe text, so this is not just
+  stale theme-attribute caching. Likely a hardcoded/static style color or
+  clickable RichText span inside the Litho header component.
+- Next: locate the Litho post-header/RichText paint color or drawable hook for
+  this Subscribe span and map it to accent without affecting body feed text.
 - Status: Open
 
 ### Home filter chips and Explore/sidebar button do not use accent

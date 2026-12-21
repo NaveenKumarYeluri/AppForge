@@ -36,12 +36,16 @@ Using local test build `test-2123-ui13` (same source as `7f0eaef`):
 
 ## Next steps
 
-1. Fix the two remaining open issues in `docs/known-issues.md`:
+1. Deep-dive the two remaining open issues in `docs/known-issues.md`:
    - Community post header "Subscribe" is Litho-rendered text (no TextView);
-     find its component/color role and map to accent.
-   - Shorts shelf header 3-dot menu opens `MenuSheetDialogFragment` with a
-     spinner forever; inspect menu loading/Cast interaction on microG or decide
-     to hide the broken control.
+     stale-theme-cache was ruled out. Find its RichText/component paint color or
+     drawable hook and map to accent.
+   - Shorts shelf header 3-dot menu opens `MenuBottomSheetDialogFragment` with a
+     spinner forever (also with Default White and layout-updates off). Trace
+     menu command/Cast loading or find a safe way to hide the dead control
+     without mutating a ComponentHost child.
+   - Do not leave runtime experiments uncommitted; keep Chandan White default
+     and Disable layout updates ON on the local test device between sessions.
 2. After Java helper edits run:
    `powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1`.
 3. Run `gradle test jar` in `appforge-patches`, build local APK with
