@@ -134,6 +134,48 @@ Use this template when adding an issue:
   specific ad surface leaks through on 21.23/21.47, add its identifier/path to
   `AppForgeAds.java` (and rebuild helper DEX / bundle).
 
+### Shorts (ReVanced-style options)
+
+- Status: **Implemented** in `a435e78` / `1.9.20-patches9`; local test clone
+  `test-2123-shorts10`, Android 9.
+- Settings: AppForge Settings → Shorts now mirrors ReVanced's Shorts page:
+  - Shorts player submenu with 32 component toggles (Like, Dislike, Comments,
+    Share, Remix, Sound, Join, Subscribe, paused overlay buttons, Save music,
+    Use this sound, Use this template, Upcoming, Effect, Green screen, Hashtag,
+    live preview, New posts, Shop, tagged products, search suggestions, Buy
+    Super Thanks, stickers, AI button, Auto-dubbed label, location label,
+    channel bar, info panel, video link label, video title, sound metadata
+    label, navigation bar).
+  - Autoplay Shorts, Autoplay Shorts background play, Disable resuming Shorts
+    player, Disable Shorts background play, Hide Shorts in channel page / Home
+    feed / search results / Subscriptions feed / video description / watch
+    history, and Open Shorts with (Shorts player / Regular player / Regular
+    player fullscreen).
+- Implementation:
+  - `ShortsPatch.kt` hooks loop behaviour (`Lapzt.bq`), Shorts background-play
+    gate (`Laoaq.q`), Shorts launcher (`Ljzr.f`), fullscreen decision
+    (`Lqbt.f`), PivotBar selection (`PivotBar.n`) and search results fragment
+    (`Lntt.O`); DEX probe verified all hook targets on 21.23.485.
+  - `AppForgeShorts.java` handles runtime state and 32 component patterns;
+    per-element raw proto bytes are passed from the converter hook to
+    `AppForgeAds.isFiltered(..., [B)` (no stale thread-local buffer).
+  - New Shorts toggles default OFF so stock Shorts UI stays intact until
+    enabled; Autoplay Shorts defaults OFF, Autoplay Shorts background play ON,
+    player type defaults to Shorts player.
+- Verified Android 9:
+  - All Shorts settings pages render; 32 player toggles and Open Shorts with
+    page present.
+  - Enabling Like/Subscribe/Share hides those controls; logs show
+    `AppForgeShorts: Filtered shorts-subscribe-button` / `shorts-like-button` /
+    `shorts-share-button` with component paths.
+  - Hide navigation bar hides the bottom navigation in Shorts and restores it
+    outside Shorts; log shows `AppForgeShorts: Nav tab=SHORTS`.
+  - No startup/Shorts `VerifyError`/crash; 4-tab nav remains intact outside
+    Shorts.
+- Note: full `Open Shorts with` launch/fullscreen and every feed-hiding surface
+  should still be checked on 21.47.483 when available; if a component leaks,
+  add its path/buffer marker to `AppForgeShorts.java`.
+
 ### Location resets to US
 - Status: External/stock YouTube + microG `SetClientSettingCommand: Failed to
   update client setting: I18N_REGION` occurs even with Default White stock theme
@@ -142,6 +184,12 @@ Use this template when adding an issue:
 
 ## Fixed / Regression history
 
+- `a435e78` / `1.9.20-patches9`: ReVanced-style Shorts options (autoplay,
+  background playback, feed hiding, 32 Shorts player components, Open Shorts
+  with and hide navigation bar). Includes `ShortsPatch.kt`, `AppForgeShorts.java`,
+  per-element proto buffer passing in the shared Elements converter hook, and
+  AppForge Settings Shorts subpages. Verified on Android 9 local build
+  `test-2123-shorts10`.
 - `e02c78a` / `1.9.20-patches7` and `fefc86c` / `1.9.20-patches8`: full
   ReVanced-inspired ad blocker with 13 granular ad options (video, creator
   store shelf, end screen store banner, fullscreen, general, merchandise,

@@ -1,17 +1,40 @@
 # Session Handoff
 
-Last updated: 2026-12-21
+Last updated: 2026-12-23
 
 ## Current release state
 
-- Latest commit on `main`: `fefc86c` — `feat(ads): add missing ReVanced-style ad blocker options`
-- Latest published signed patch bundle: **`1.9.20-patches8`** on release `v1.9.20`
+- Latest commit on `main`: `a435e78` — `feat(shorts): port ReVanced Shorts settings options`
+- Latest published signed patch bundle: **`1.9.20-patches9`** on release `v1.9.20`
   (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`)
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches8`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches9`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-shorts10` (includes the Shorts options from
+`a435e78`):
+- AppForge Settings → Shorts lists the Shorts player submenu (32 toggles),
+  Autoplay Shorts, Autoplay Shorts background play, Disable resuming Shorts
+  player, Disable Shorts background play, Hide Shorts in channel page / Home
+  feed / search results / Subscriptions feed / video description / watch
+  history, and Open Shorts with (Shorts player / Regular player / Regular
+  player fullscreen).
+- Patcher applied the `Shorts` patch; DEX probe verified all hook targets:
+  loop behaviour (`Lapzt.bq`), Shorts background play (`Laoaq.q`), Shorts
+  launcher (`Ljzr.f`), fullscreen decision (`Lqbt.f`), PivotBar selection
+  (`PivotBar.n`), search results fragment (`Lntt.O`), and converter 4-arg
+  `isFiltered`.
+- Enabling Like/Subscribe/Share hide those Shorts controls (logs:
+  `AppForgeShorts: Filtered shorts-like-button` / `shorts-subscribe-button` /
+  `shorts-share-button` with component paths).
+- Hide navigation bar hides the bottom nav in Shorts and restores it on other
+  tabs (`AppForgeShorts: Nav tab=SHORTS`).
+- No `VerifyError`/crash on launch or Shorts playback; other tabs stay at 4
+  bottom-nav tabs.
+- Full feed-context hiding and Open Shorts with regular/fullscreen modes remain
+  to be exercised on 21.47.483 when available.
 
 Using local test build `test-2123-ads4` (includes all ReVanced-style Ads
 options from `fefc86c`):
