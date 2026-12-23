@@ -44,6 +44,8 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_SHARING = 8;
     private static final int PAGE_SHORTS = 9;
     private static final int PAGE_DIAGNOSTICS = 10;
+    private static final int PAGE_SHORTS_PLAYER = 11;
+    private static final int PAGE_SHORTS_OPEN_WITH = 12;
 
     private int colorBg;
     private int colorSurface;
@@ -263,6 +265,7 @@ public class AppForgeSettingsActivity extends Activity {
 
     private static int parentPage(int page) {
         if (page == PAGE_THEMES_NORMAL || page == PAGE_THEMES_MATERIAL_YOU) return PAGE_THEMES;
+        if (page == PAGE_SHORTS_PLAYER || page == PAGE_SHORTS_OPEN_WITH) return PAGE_SHORTS;
         return PAGE_HOME;
     }
 
@@ -288,7 +291,11 @@ public class AppForgeSettingsActivity extends Activity {
         } else if (currentPage == PAGE_SHARING) {
             buildEntryPage(sharingEntries(), false);
         } else if (currentPage == PAGE_SHORTS) {
-            buildEntryPage(shortsEntries(), false);
+            buildShortsPage();
+        } else if (currentPage == PAGE_SHORTS_PLAYER) {
+            buildEntryPage(shortsPlayerEntries(), false);
+        } else if (currentPage == PAGE_SHORTS_OPEN_WITH) {
+            buildOpenShortsWithPage();
         } else if (currentPage == PAGE_DIAGNOSTICS) {
             buildEntryPage(diagnosticsEntries(), false);
         }
@@ -305,6 +312,8 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_NETWORK: return "Network";
             case PAGE_SHARING: return "Sharing";
             case PAGE_SHORTS: return "Shorts";
+            case PAGE_SHORTS_PLAYER: return "Shorts player";
+            case PAGE_SHORTS_OPEN_WITH: return "Open Shorts with";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -347,8 +356,11 @@ public class AppForgeSettingsActivity extends Activity {
             categories++;
         }
         List<Entry> shorts = visibleEntries(shortsEntries());
-        if (!shorts.isEmpty()) {
-            addMenuCard("\u25B7", "Shorts", "Shorts startup behaviour", PAGE_SHORTS, true);
+        if (!shorts.isEmpty()
+                || AppForgeSettings.isApplied(AppForgeSettings.KEY_SHORTS_PLAYER_TYPE)) {
+            addMenuCard("\u25B7", "Shorts",
+                    "Autoplay, background, feeds and Shorts player components",
+                    PAGE_SHORTS, true);
             categories++;
         }
         List<Entry> diagnostics = visibleEntries(diagnosticsEntries());
@@ -658,67 +670,179 @@ public class AppForgeSettingsActivity extends Activity {
     private void buildEntryPage(Entry[] entries, boolean showVersionChooser) {
         List<Entry> visible = visibleEntries(entries);
         for (final Entry entry : visible) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackgroundColor(colorBg);
-            row.setPadding(dp(16), dp(12), dp(16), dp(12));
-
-            LinearLayout labels = new LinearLayout(this);
-            labels.setOrientation(LinearLayout.VERTICAL);
-            labels.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView titleView = new TextView(this);
-            titleView.setText(entry.title);
-            titleView.setTextColor(colorText);
-            titleView.setTextSize(16f);
-            labels.addView(titleView);
-
-            TextView descView = new TextView(this);
-            descView.setText(entry.description);
-            descView.setTextColor(colorSubtle);
-            descView.setTextSize(12f);
-            descView.setPadding(0, dp(2), dp(8), 0);
-            labels.addView(descView);
-            row.addView(labels);
-
-            final Switch toggle = new Switch(this);
-            toggle.setChecked(AppForgeSettings.isEnabled(this, entry.key, true));
-            if (Build.VERSION.SDK_INT >= 23) {
-                int[][] states = new int[][] {
-                        new int[] { android.R.attr.state_checked },
-                        new int[0]
-                };
-                ColorStateList thumbColors = new ColorStateList(
-                        states,
-                        new int[] {
-                                colorAccent,
-                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.55f)
-                        });
-                ColorStateList trackColors = new ColorStateList(
-                        states,
-                        new int[] {
-                                AppForgeTheme.blend(colorAccent, colorSurface, 0.55f),
-                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.22f)
-                        });
-                toggle.setThumbTintList(thumbColors);
-                toggle.setTrackTintList(trackColors);
-            }
-            toggle.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-                @Override
-                public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                    AppForgeSettings.setEnabled(AppForgeSettingsActivity.this, entry.key, isChecked);
-                }
-            });
-            row.addView(toggle);
-            content.addView(row);
-            content.addView(divider());
+            addToggleRow(entry);
         }
         if (showVersionChooser
                 && AppForgeSettings.isApplied(AppForgeSettings.KEY_SPOOF_APP_VERSION)) {
             addVersionChooser(content);
         }
+    }
+
+    private void addToggleRow(final Entry entry) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(entry.title);
+        titleView.setTextColor(colorText);
+        titleView.setTextSize(16f);
+        labels.addView(titleView);
+
+        TextView descView = new TextView(this);
+        descView.setText(entry.description);
+        descView.setTextColor(colorSubtle);
+        descView.setTextSize(12f);
+        descView.setPadding(0, dp(2), dp(8), 0);
+        labels.addView(descView);
+        row.addView(labels);
+
+        final Switch toggle = new Switch(this);
+        toggle.setChecked(AppForgeSettings.isEnabled(this, entry.key, true));
+        if (Build.VERSION.SDK_INT >= 23) {
+            int[][] states = new int[][] {
+                    new int[] { android.R.attr.state_checked },
+                    new int[0]
+            };
+            ColorStateList thumbColors = new ColorStateList(
+                    states,
+                    new int[] {
+                            colorAccent,
+                            AppForgeTheme.blend(colorSubtle, colorSurface, 0.55f)
+                    });
+            ColorStateList trackColors = new ColorStateList(
+                    states,
+                    new int[] {
+                            AppForgeTheme.blend(colorAccent, colorSurface, 0.55f),
+                            AppForgeTheme.blend(colorSubtle, colorSurface, 0.22f)
+                    });
+            toggle.setThumbTintList(thumbColors);
+            toggle.setTrackTintList(trackColors);
+        }
+        toggle.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                AppForgeSettings.setEnabled(AppForgeSettingsActivity.this, entry.key, isChecked);
+            }
+        });
+        row.addView(toggle);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private void buildShortsPage() {
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_SHORTS_PLAYER_TYPE)) {
+            addMenuCard("\u25B7", "Shorts player",
+                    "Hide or show Shorts player components",
+                    PAGE_SHORTS_PLAYER, true);
+        }
+        for (final Entry entry : visibleEntries(shortsEntries())) {
+            addToggleRow(entry);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_SHORTS_PLAYER_TYPE)) {
+            addMenuCard("\u25B6", "Open Shorts with",
+                    shortsPlayerTypeLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_SHORTS_PLAYER_TYPE,
+                            AppForgeSettings.SHORTS_PLAYER_TYPE_SHORTS)),
+                    PAGE_SHORTS_OPEN_WITH, true);
+        }
+    }
+
+    private void buildOpenShortsWithPage() {
+        final String[] values = new String[] {
+                AppForgeSettings.SHORTS_PLAYER_TYPE_SHORTS,
+                AppForgeSettings.SHORTS_PLAYER_TYPE_REGULAR,
+                AppForgeSettings.SHORTS_PLAYER_TYPE_REGULAR_FULLSCREEN
+        };
+        final String[] labels = new String[] {
+                "Shorts player",
+                "Regular player",
+                "Regular player fullscreen"
+        };
+        final String[] descriptions = new String[] {
+                "Open Shorts in YouTube's Shorts player.",
+                "Open Shorts in the normal watch player.",
+                "Open Shorts in the normal player and start fullscreen."
+        };
+        String selected = AppForgeSettings.getString(
+                AppForgeSettings.KEY_SHORTS_PLAYER_TYPE,
+                AppForgeSettings.SHORTS_PLAYER_TYPE_SHORTS);
+        for (int index = 0; index < values.length; index++) {
+            final String value = values[index];
+            final boolean isSelected = value.equals(selected);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackgroundColor(colorBg);
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+            row.setClickable(true);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    AppForgeSettings.setString(
+                            AppForgeSettingsActivity.this,
+                            AppForgeSettings.KEY_SHORTS_PLAYER_TYPE,
+                            value);
+                    renderPage();
+                }
+            });
+
+            RadioButton radio = new RadioButton(this);
+            radio.setChecked(isSelected);
+            radio.setClickable(false);
+            radio.setFocusable(false);
+            if (Build.VERSION.SDK_INT >= 23) {
+                radio.setButtonTintList(new ColorStateList(
+                        new int[][] {
+                                new int[] { android.R.attr.state_checked },
+                                new int[0]
+                        },
+                        new int[] {
+                                colorAccent,
+                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.45f)
+                        }));
+            }
+            LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            radioParams.rightMargin = dp(2);
+            row.addView(radio, radioParams);
+
+            LinearLayout labelsBox = new LinearLayout(this);
+            labelsBox.setOrientation(LinearLayout.VERTICAL);
+            labelsBox.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView titleView = new TextView(this);
+            titleView.setText(labels[index]);
+            titleView.setTextColor(colorText);
+            titleView.setTextSize(16f);
+            labelsBox.addView(titleView);
+            TextView descView = new TextView(this);
+            descView.setText(descriptions[index]);
+            descView.setTextColor(colorSubtle);
+            descView.setTextSize(12f);
+            descView.setPadding(0, dp(2), 0, 0);
+            labelsBox.addView(descView);
+            row.addView(labelsBox);
+            content.addView(row);
+            content.addView(divider());
+        }
+    }
+
+    private static String shortsPlayerTypeLabel(String value) {
+        if (AppForgeSettings.SHORTS_PLAYER_TYPE_REGULAR.equals(value)) {
+            return "Regular player";
+        }
+        if (AppForgeSettings.SHORTS_PLAYER_TYPE_REGULAR_FULLSCREEN.equals(value)) {
+            return "Regular player fullscreen";
+        }
+        return "Shorts player";
     }
 
     private void addVersionChooser(LinearLayout parent) {
@@ -880,9 +1004,137 @@ public class AppForgeSettingsActivity extends Activity {
 
     private Entry[] shortsEntries() {
         return new Entry[] {
+                new Entry(AppForgeSettings.KEY_SHORTS_AUTOPLAY,
+                        "Autoplay Shorts",
+                        "Autoplay the next Short instead of repeating the current Short."),
+                new Entry(AppForgeSettings.KEY_SHORTS_AUTOPLAY_BACKGROUND,
+                        "Autoplay Shorts background play",
+                        "Autoplay Shorts while playing in Picture-in-Picture."),
                 new Entry(AppForgeSettings.KEY_DISABLE_RESUMING_SHORTS_ON_STARTUP,
-                        "Disable resuming Shorts on startup",
-                        "Open the normal home feed instead of resuming the Shorts player on launch.")
+                        "Disable resuming Shorts player",
+                        "Shorts player will not resume on app startup."),
+                new Entry(AppForgeSettings.KEY_DISABLE_SHORTS_BACKGROUND_PLAYBACK,
+                        "Disable Shorts background play",
+                        "Stop Shorts playback when the app is in the background."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_CHANNEL,
+                        "Hide Shorts in channel page",
+                        "Hide the Shorts tab and shelves on channel pages."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_HOME,
+                        "Hide Shorts in Home feed",
+                        "Hide Shorts shelves and Shorts videos in Home and related videos."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SEARCH,
+                        "Hide Shorts in search results",
+                        "Hide Shorts shelves in search results."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SUBSCRIPTIONS,
+                        "Hide Shorts in Subscriptions feed",
+                        "Hide Shorts in the Subscriptions feed."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_VIDEO_DESCRIPTION,
+                        "Hide Shorts in video description",
+                        "Hide Shorts shelves in video descriptions."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_HISTORY,
+                        "Hide Shorts in watch history",
+                        "Hide Shorts entries in watch history.")
+        };
+    }
+
+    private Entry[] shortsPlayerEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_LIKE_BUTTON,
+                        "Hide Like button",
+                        "Hide the Like button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_DISLIKE_BUTTON,
+                        "Hide Dislike button",
+                        "Hide the Dislike button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_COMMENTS_BUTTON,
+                        "Hide Comments button",
+                        "Hide the Comments button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SHARE_BUTTON,
+                        "Hide Share button",
+                        "Hide the Share button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_REMIX_BUTTON,
+                        "Hide Remix button",
+                        "Hide the Remix button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SOUND_BUTTON,
+                        "Hide Sound button",
+                        "Hide the Sound button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_JOIN_BUTTON,
+                        "Hide Join button",
+                        "Hide the channel Join button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SUBSCRIBE_BUTTON,
+                        "Hide Subscribe button",
+                        "Hide the channel Subscribe button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_PAUSED_OVERLAY_BUTTONS,
+                        "Hide paused overlay buttons",
+                        "Hide the overlay buttons shown while a Short is paused."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SAVE_SOUND_BUTTON,
+                        "Hide 'Save music' button",
+                        "Hide the Save music button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_USE_SOUND_BUTTON,
+                        "Hide 'Use this sound' button",
+                        "Hide the Use this sound button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_USE_TEMPLATE_BUTTON,
+                        "Hide 'Use this template' button",
+                        "Hide the Use this template button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_UPCOMING_BUTTON,
+                        "Hide Upcoming button",
+                        "Hide the Upcoming button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_EFFECT_BUTTON,
+                        "Hide Effect button",
+                        "Hide the Effect button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_GREEN_SCREEN_BUTTON,
+                        "Hide 'Green screen' button",
+                        "Hide the Green screen button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_HASHTAG_BUTTON,
+                        "Hide Hashtag button",
+                        "Hide the Hashtag button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_LIVE_PREVIEW,
+                        "Hide live preview",
+                        "Hide the live preview in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_NEW_POSTS_BUTTON,
+                        "Hide 'New posts' button",
+                        "Hide the New posts button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SHOP_BUTTON,
+                        "Hide Shop button",
+                        "Hide the Shop button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_TAGGED_PRODUCTS,
+                        "Hide tagged products",
+                        "Hide tagged products in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SEARCH_SUGGESTIONS,
+                        "Hide search suggestions",
+                        "Hide search suggestions in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SUPER_THANKS_BUTTON,
+                        "Hide 'Buy Super Thanks' button",
+                        "Hide the Buy Super Thanks button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_STICKERS,
+                        "Hide stickers",
+                        "Hide stickers shown in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_AI_BUTTON,
+                        "Hide AI button",
+                        "Hide the AI button in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_AUTO_DUBBED_LABEL,
+                        "Hide 'Auto-dubbed' label",
+                        "Hide the Auto-dubbed label in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_LOCATION_LABEL,
+                        "Hide location label",
+                        "Hide the location label in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_CHANNEL_BAR,
+                        "Hide channel bar",
+                        "Hide the channel bar in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_INFO_PANEL,
+                        "Hide info panel",
+                        "Hide the info panel in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_VIDEO_LINK_LABEL,
+                        "Hide video link label",
+                        "Hide the full video link label in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_VIDEO_TITLE,
+                        "Hide video title",
+                        "Hide the video title in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_SOUND_METADATA_LABEL,
+                        "Hide sound metadata label",
+                        "Hide the sound metadata label in the Shorts player."),
+                new Entry(AppForgeSettings.KEY_HIDE_SHORTS_NAVIGATION_BAR,
+                        "Hide navigation bar",
+                        "Hide the bottom navigation bar while watching Shorts.")
         };
     }
 

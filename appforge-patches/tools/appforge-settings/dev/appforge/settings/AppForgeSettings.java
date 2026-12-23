@@ -23,6 +23,7 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -66,11 +67,105 @@ public final class AppForgeSettings {
     public static final String KEY_OPEN_LINKS_EXTERNALLY = "open_links_externally";
     public static final String KEY_CHANGE_SHARE_SHEET = "change_share_sheet";
     public static final String KEY_DISABLE_RESUMING_SHORTS_ON_STARTUP = "disable_resuming_shorts_on_startup";
+    public static final String KEY_SHORTS_AUTOPLAY = "shorts_autoplay";
+    public static final String KEY_SHORTS_AUTOPLAY_BACKGROUND = "shorts_autoplay_background";
+    public static final String KEY_DISABLE_SHORTS_BACKGROUND_PLAYBACK = "disable_shorts_background_playback";
+    public static final String KEY_SHORTS_PLAYER_TYPE = "shorts_player_type";
+    public static final String KEY_HIDE_SHORTS_CHANNEL = "hide_shorts_channel";
+    public static final String KEY_HIDE_SHORTS_HOME = "hide_shorts_home";
+    public static final String KEY_HIDE_SHORTS_SEARCH = "hide_shorts_search";
+    public static final String KEY_HIDE_SHORTS_SUBSCRIPTIONS = "hide_shorts_subscriptions";
+    public static final String KEY_HIDE_SHORTS_VIDEO_DESCRIPTION = "hide_shorts_video_description";
+    public static final String KEY_HIDE_SHORTS_HISTORY = "hide_shorts_history";
+    public static final String KEY_HIDE_SHORTS_LIKE_BUTTON = "hide_shorts_like_button";
+    public static final String KEY_HIDE_SHORTS_DISLIKE_BUTTON = "hide_shorts_dislike_button";
+    public static final String KEY_HIDE_SHORTS_COMMENTS_BUTTON = "hide_shorts_comments_button";
+    public static final String KEY_HIDE_SHORTS_SHARE_BUTTON = "hide_shorts_share_button";
+    public static final String KEY_HIDE_SHORTS_REMIX_BUTTON = "hide_shorts_remix_button";
+    public static final String KEY_HIDE_SHORTS_SOUND_BUTTON = "hide_shorts_sound_button";
+    public static final String KEY_HIDE_SHORTS_JOIN_BUTTON = "hide_shorts_join_button";
+    public static final String KEY_HIDE_SHORTS_SUBSCRIBE_BUTTON = "hide_shorts_subscribe_button";
+    public static final String KEY_HIDE_SHORTS_PAUSED_OVERLAY_BUTTONS = "hide_shorts_paused_overlay_buttons";
+    public static final String KEY_HIDE_SHORTS_SAVE_SOUND_BUTTON = "hide_shorts_save_sound_button";
+    public static final String KEY_HIDE_SHORTS_USE_SOUND_BUTTON = "hide_shorts_use_sound_button";
+    public static final String KEY_HIDE_SHORTS_USE_TEMPLATE_BUTTON = "hide_shorts_use_template_button";
+    public static final String KEY_HIDE_SHORTS_UPCOMING_BUTTON = "hide_shorts_upcoming_button";
+    public static final String KEY_HIDE_SHORTS_EFFECT_BUTTON = "hide_shorts_effect_button";
+    public static final String KEY_HIDE_SHORTS_GREEN_SCREEN_BUTTON = "hide_shorts_green_screen_button";
+    public static final String KEY_HIDE_SHORTS_HASHTAG_BUTTON = "hide_shorts_hashtag_button";
+    public static final String KEY_HIDE_SHORTS_LIVE_PREVIEW = "hide_shorts_live_preview";
+    public static final String KEY_HIDE_SHORTS_NEW_POSTS_BUTTON = "hide_shorts_new_posts_button";
+    public static final String KEY_HIDE_SHORTS_SHOP_BUTTON = "hide_shorts_shop_button";
+    public static final String KEY_HIDE_SHORTS_TAGGED_PRODUCTS = "hide_shorts_tagged_products";
+    public static final String KEY_HIDE_SHORTS_SEARCH_SUGGESTIONS = "hide_shorts_search_suggestions";
+    public static final String KEY_HIDE_SHORTS_SUPER_THANKS_BUTTON = "hide_shorts_super_thanks_button";
+    public static final String KEY_HIDE_SHORTS_STICKERS = "hide_shorts_stickers";
+    public static final String KEY_HIDE_SHORTS_AI_BUTTON = "hide_shorts_ai_button";
+    public static final String KEY_HIDE_SHORTS_AUTO_DUBBED_LABEL = "hide_shorts_auto_dubbed_label";
+    public static final String KEY_HIDE_SHORTS_LOCATION_LABEL = "hide_shorts_location_label";
+    public static final String KEY_HIDE_SHORTS_CHANNEL_BAR = "hide_shorts_channel_bar";
+    public static final String KEY_HIDE_SHORTS_INFO_PANEL = "hide_shorts_info_panel";
+    public static final String KEY_HIDE_SHORTS_VIDEO_LINK_LABEL = "hide_shorts_video_link_label";
+    public static final String KEY_HIDE_SHORTS_VIDEO_TITLE = "hide_shorts_video_title";
+    public static final String KEY_HIDE_SHORTS_SOUND_METADATA_LABEL = "hide_shorts_sound_metadata_label";
+    public static final String KEY_HIDE_SHORTS_NAVIGATION_BAR = "hide_shorts_navigation_bar";
+    public static final String SHORTS_PLAYER_TYPE_SHORTS = "SHORTS_PLAYER";
+    public static final String SHORTS_PLAYER_TYPE_REGULAR = "REGULAR_PLAYER";
+    public static final String SHORTS_PLAYER_TYPE_REGULAR_FULLSCREEN = "REGULAR_PLAYER_FULLSCREEN";
     public static final String KEY_DISABLE_LAYOUT_UPDATES = "disable_layout_updates";
 
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
     private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
+    private static volatile WeakReference<Activity> currentActivity;
+
+    static {
+        DEFAULTS.put(KEY_SHORTS_AUTOPLAY, "false");
+        DEFAULTS.put(KEY_SHORTS_AUTOPLAY_BACKGROUND, "true");
+        DEFAULTS.put(KEY_DISABLE_SHORTS_BACKGROUND_PLAYBACK, "false");
+        DEFAULTS.put(KEY_SHORTS_PLAYER_TYPE, SHORTS_PLAYER_TYPE_SHORTS);
+        String[] offByDefault = new String[] {
+                KEY_HIDE_SHORTS_CHANNEL,
+                KEY_HIDE_SHORTS_HOME,
+                KEY_HIDE_SHORTS_SEARCH,
+                KEY_HIDE_SHORTS_SUBSCRIPTIONS,
+                KEY_HIDE_SHORTS_VIDEO_DESCRIPTION,
+                KEY_HIDE_SHORTS_HISTORY,
+                KEY_HIDE_SHORTS_LIKE_BUTTON,
+                KEY_HIDE_SHORTS_DISLIKE_BUTTON,
+                KEY_HIDE_SHORTS_COMMENTS_BUTTON,
+                KEY_HIDE_SHORTS_SHARE_BUTTON,
+                KEY_HIDE_SHORTS_REMIX_BUTTON,
+                KEY_HIDE_SHORTS_SOUND_BUTTON,
+                KEY_HIDE_SHORTS_JOIN_BUTTON,
+                KEY_HIDE_SHORTS_SUBSCRIBE_BUTTON,
+                KEY_HIDE_SHORTS_PAUSED_OVERLAY_BUTTONS,
+                KEY_HIDE_SHORTS_SAVE_SOUND_BUTTON,
+                KEY_HIDE_SHORTS_USE_SOUND_BUTTON,
+                KEY_HIDE_SHORTS_USE_TEMPLATE_BUTTON,
+                KEY_HIDE_SHORTS_UPCOMING_BUTTON,
+                KEY_HIDE_SHORTS_EFFECT_BUTTON,
+                KEY_HIDE_SHORTS_GREEN_SCREEN_BUTTON,
+                KEY_HIDE_SHORTS_HASHTAG_BUTTON,
+                KEY_HIDE_SHORTS_LIVE_PREVIEW,
+                KEY_HIDE_SHORTS_NEW_POSTS_BUTTON,
+                KEY_HIDE_SHORTS_SHOP_BUTTON,
+                KEY_HIDE_SHORTS_TAGGED_PRODUCTS,
+                KEY_HIDE_SHORTS_SEARCH_SUGGESTIONS,
+                KEY_HIDE_SHORTS_SUPER_THANKS_BUTTON,
+                KEY_HIDE_SHORTS_STICKERS,
+                KEY_HIDE_SHORTS_AI_BUTTON,
+                KEY_HIDE_SHORTS_AUTO_DUBBED_LABEL,
+                KEY_HIDE_SHORTS_LOCATION_LABEL,
+                KEY_HIDE_SHORTS_CHANNEL_BAR,
+                KEY_HIDE_SHORTS_INFO_PANEL,
+                KEY_HIDE_SHORTS_VIDEO_LINK_LABEL,
+                KEY_HIDE_SHORTS_VIDEO_TITLE,
+                KEY_HIDE_SHORTS_SOUND_METADATA_LABEL,
+                KEY_HIDE_SHORTS_NAVIGATION_BAR
+        };
+        for (String key : offByDefault) DEFAULTS.put(key, "false");
+    }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;
     private static volatile boolean lifecycleRegistered;
@@ -131,6 +226,7 @@ public final class AppForgeSettings {
 
                             @Override
                             public void onActivityResumed(Activity activity) {
+                                currentActivity = new WeakReference<Activity>(activity);
                                 try {
                                     if (AppForgeTheme.handleActivityResumed(activity)
                                             && !activity.isFinishing()) {
@@ -155,6 +251,10 @@ public final class AppForgeSettings {
 
                             @Override
                             public void onActivityDestroyed(Activity activity) {
+                                WeakReference<Activity> ref = currentActivity;
+                                if (ref != null && ref.get() == activity) {
+                                    currentActivity = null;
+                                }
                             }
                         });
             } catch (Throwable ignored) {
@@ -167,6 +267,12 @@ public final class AppForgeSettings {
         Context current = appContext;
         if (current != null) return current;
         return context();
+    }
+
+    /** Most recently resumed Activity, used for Picture-in-Picture checks. */
+    public static Activity getCurrentActivity() {
+        WeakReference<Activity> ref = currentActivity;
+        return ref == null ? null : ref.get();
     }
 
     private static Context context() {

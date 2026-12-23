@@ -203,7 +203,7 @@ class HideAdsPatch(
         var elementFilterHooked = false
         if (filterOptions.isNotEmpty()) {
             try {
-                installElementFilter(context)
+                ensureElementFilter(context)
                 elementFilterHooked = true
                 for ((_, key) in filterOptions) {
                     appliedKeys += key
@@ -323,6 +323,20 @@ class HideAdsPatch(
     // General ads: Elements/Litho component filter
     // ---------------------------------------------------------------------
 
+    /**
+     * Installs the Elements converter hook once per patch context so the
+     * Shorts patch can reuse it when Hide Ads is not selected.
+     */
+    internal fun ensureElementFilter(context: BytecodeContext) {
+        synchronized(installedFilterContexts) {
+            if (installedFilterContexts.containsKey(context)) return
+        }
+        installElementFilter(context)
+        synchronized(installedFilterContexts) {
+            installedFilterContexts[context] = true
+        }
+    }
+
     private fun installElementFilter(context: BytecodeContext) {
         val createMethod = findElementCreateMethod(context)
             ?: throw PatchException("Could not locate the Elements component converter")
@@ -347,6 +361,16 @@ class HideAdsPatch(
         }
         val engineRegister = parameterRegisters[engineIndex]
         val contextRegister = parameterRegisters[contextIndex]
+        val elementRegister = parameterRegisters.getOrNull(2)
+        val elementType = parameterTypes.getOrNull(2)
+        val elementBytesMethod = if (elementType != null) {
+            findElementBytesMethod(context, elementType)
+        } else {
+            null
+        }
+        val elementBytesRef = elementBytesMethod?.let {
+            ImmutableMethodReference(it.definingClass, it.name, emptyList(), "[B")
+        }
 
         val originalImpl = createMethod.implementation
             ?: throw PatchException("Component converter has no body")
@@ -354,7 +378,7 @@ class HideAdsPatch(
             if (type == "J" || type == "D") 2 else 1
         }
         val localRegisters = originalImpl.registerCount - totalParameterWords
-        if (localRegisters < 4) {
+        if (localRegisters < 5) {
             throw PatchException("Component converter has too few local registers")
         }
 
@@ -366,16 +390,30 @@ class HideAdsPatch(
             throw PatchException("Component converter has no object return")
         }
 
-        val isFilteredRef = ImmutableMethodReference(
-            AD_HELPER_CLASS,
-            "isFiltered",
-            listOf(
-                "Ljava/lang/StringBuilder;",
-                "Ljava/lang/String;",
-                "Ljava/lang/Object;"
-            ),
-            "Z"
-        )
+        val isFilteredRef = if (elementBytesRef != null && elementRegister != null) {
+            ImmutableMethodReference(
+                AD_HELPER_CLASS,
+                "isFiltered",
+                listOf(
+                    "Ljava/lang/StringBuilder;",
+                    "Ljava/lang/String;",
+                    "Ljava/lang/Object;",
+                    "[B"
+                ),
+                "Z"
+            )
+        } else {
+            ImmutableMethodReference(
+                AD_HELPER_CLASS,
+                "isFiltered",
+                listOf(
+                    "Ljava/lang/StringBuilder;",
+                    "Ljava/lang/String;",
+                    "Ljava/lang/Object;"
+                ),
+                "Z"
+            )
+        }
         val emptyBuilderRef = ImmutableMethodReference(
             emptyComponent.emptyClass.type,
             emptyComponent.builderMethod.name,
@@ -388,84 +426,121 @@ class HideAdsPatch(
             val returnRegister =
                 (originalInstructions[returnIndex] as? OneRegisterInstruction)?.registerA
                     ?: throw PatchException("Unsupported component return instruction")
-            val base = findFreeRegisterGroup(localRegisters, 4, returnRegister)
+            val base = findFreeRegisterGroup(localRegisters, 5, returnRegister)
                 ?: throw PatchException("No free register group for ad filter hook")
             val impl = mutable.implementation
                 ?: throw PatchException("Component converter has no mutable body")
             val keepLabel = impl.newLabelForIndex(returnIndex)
 
-            val injected = listOf(
-                // vBase+2 = conversion context; vBase = path builder, vBase+1 = identifier
-                BuilderInstruction22x(Opcode.MOVE_OBJECT_FROM16, base + 2, contextRegister),
-                BuilderInstruction22c(
-                    Opcode.IGET_OBJECT,
+            val injected = mutableListOf<BuilderInstruction>()
+            // vBase+2 = conversion context; vBase = path builder, vBase+1 = identifier
+            injected += BuilderInstruction22x(Opcode.MOVE_OBJECT_FROM16, base + 2, contextRegister)
+            injected += BuilderInstruction22c(
+                Opcode.IGET_OBJECT,
+                base,
+                base + 2,
+                pathBuilderField as FieldReference
+            )
+            injected += BuilderInstruction22c(
+                Opcode.IGET_OBJECT,
+                base + 1,
+                base + 2,
+                identifierField
+            )
+            if (elementBytesRef != null && elementRegister != null) {
+                // vBase+3 = raw element proto bytes for buffer checks.
+                injected += invokeInterfaceSingle(elementRegister, elementBytesRef)
+                injected += BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, base + 3)
+                injected += BuilderInstruction3rc(
+                    Opcode.INVOKE_STATIC_RANGE,
                     base,
-                    base + 2,
-                    pathBuilderField as FieldReference
-                ),
-                BuilderInstruction22c(
-                    Opcode.IGET_OBJECT,
-                    base + 1,
-                    base + 2,
-                    identifierField
-                ),
-                BuilderInstruction3rc(
+                    4,
+                    isFilteredRef
+                )
+                injected += BuilderInstruction11x(Opcode.MOVE_RESULT, base + 4)
+                injected += BuilderInstruction21t(Opcode.IF_EQZ, base + 4, keepLabel)
+            } else {
+                injected += BuilderInstruction3rc(
                     Opcode.INVOKE_STATIC_RANGE,
                     base,
                     3,
                     isFilteredRef
-                ),
-                BuilderInstruction11x(Opcode.MOVE_RESULT, base + 3),
-                BuilderInstruction21t(Opcode.IF_EQZ, base + 3, keepLabel),
-                // Filtered: build an EmptyComponent wrapping component and return it.
-                BuilderInstruction22x(Opcode.MOVE_OBJECT_FROM16, base, engineRegister),
-                BuilderInstruction3rc(
-                    Opcode.INVOKE_STATIC_RANGE,
-                    base,
-                    1,
-                    emptyBuilderRef
-                ),
-                BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, base),
-                BuilderInstruction22c(
-                    Opcode.IGET_OBJECT,
-                    base,
-                    base,
-                    emptyComponent.holderField
-                ),
-                BuilderInstruction11x(Opcode.RETURN_OBJECT, base)
+                )
+                injected += BuilderInstruction11x(Opcode.MOVE_RESULT, base + 3)
+                injected += BuilderInstruction21t(Opcode.IF_EQZ, base + 3, keepLabel)
+            }
+            // Filtered: build an EmptyComponent wrapping component and return it.
+            injected += BuilderInstruction22x(Opcode.MOVE_OBJECT_FROM16, base, engineRegister)
+            injected += BuilderInstruction3rc(
+                Opcode.INVOKE_STATIC_RANGE,
+                base,
+                1,
+                emptyBuilderRef
             )
+            injected += BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, base)
+            injected += BuilderInstruction22c(
+                Opcode.IGET_OBJECT,
+                base,
+                base,
+                emptyComponent.holderField
+            )
+            injected += BuilderInstruction11x(Opcode.RETURN_OBJECT, base)
             injected.forEachIndexed { offset, instruction ->
                 mutable.insertInstruction(returnIndex + offset, instruction)
             }
         }
 
-        // Feed the component protobuf bytes into the helper for buffer checks
-        // (creator store shelves etc.). Identifier/path filtering still works
-        // if a future YouTube version changes this parser method.
-        val bufferMethod = findProtoBufferMethod(context)
-        if (bufferMethod != null) {
-            val bufferClass = context.findClassByType(bufferMethod.definingClass)
-            val bufferRegisters = parameterRegisters(bufferMethod)
-            val bufferArg = bufferRegisters.getOrNull(1)
-            if (bufferClass != null && bufferArg != null) {
-                val bufferMutable = SettingsRuntime.mutableMethod(
-                    context,
-                    bufferClass,
-                    bufferMethod
-                )
-                bufferMutable.insertInstruction(
-                    0,
-                    invokeStaticSingle(
-                        bufferArg,
-                        ImmutableMethodReference(
-                            AD_HELPER_CLASS,
-                            "setProtoBuffer",
-                            listOf("Ljava/nio/ByteBuffer;"),
-                            "V"
-                        )
-                    )
-                )
+        // Element buffers are read directly from the current element in the
+        // converter return hook above, so no global buffer hook is needed.
+    }
+
+    private fun findElementBytesMethod(
+        context: BytecodeContext,
+        elementType: String
+    ): Method? {
+        val visited = mutableSetOf<String>()
+        val queue = ArrayDeque<String>()
+        queue.add(elementType)
+        while (queue.isNotEmpty()) {
+            val type = queue.removeFirst()
+            if (!visited.add(type)) continue
+            val classDef = context.findClassByType(type) ?: continue
+            val direct = classDef.methods.firstOrNull { method ->
+                method.name == "f" &&
+                    method.returnType == "[B" &&
+                    method.parameterTypes.isEmpty()
             }
+            if (direct != null) return direct
+            val fallback = classDef.methods.firstOrNull { method ->
+                method.returnType == "[B" &&
+                    method.parameterTypes.isEmpty()
+            }
+            if (fallback != null) return fallback
+            for (parent in classDef.interfaces) queue.add(parent.toString())
+            classDef.superclass?.let { queue.add(it) }
+        }
+        return null
+    }
+
+    private fun invokeInterfaceSingle(
+        register: Int,
+        reference: MethodReference
+    ): BuilderInstruction {
+        return if (register <= 15) {
+            BuilderInstruction35c(
+                Opcode.INVOKE_INTERFACE,
+                1,
+                register,
+                0, 0, 0, 0,
+                reference
+            )
+        } else {
+            BuilderInstruction3rc(
+                Opcode.INVOKE_INTERFACE_RANGE,
+                register,
+                1,
+                reference
+            )
         }
     }
 
@@ -1592,6 +1667,8 @@ class HideAdsPatch(
     }
 
     companion object {
+        private val installedFilterContexts =
+            java.util.IdentityHashMap<BytecodeContext, Boolean>()
         val DEFAULT_OPTIONS = setOf(
             AD_OPTION_VIDEO,
             AD_OPTION_CREATOR_STORE_SHELF,

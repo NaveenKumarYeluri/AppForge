@@ -12,6 +12,7 @@ import dev.appforge.patches.youtube.quic.DisableQuicProtocolPatch;
 import dev.appforge.patches.youtube.links.OpenLinksExternallyPatch;
 import dev.appforge.patches.youtube.share.ChangeShareSheetPatch;
 import dev.appforge.patches.youtube.shorts.DisableResumingShortsOnStartupPatch;
+import dev.appforge.patches.youtube.shorts.ShortsPatch;
 import dev.appforge.patches.youtube.layout.DisableLayoutUpdatesPatch;
 import dev.appforge.patches.youtube.theme.ThemePatch;
 
@@ -63,6 +64,7 @@ public class PatchRunner {
         patches.add(new OpenLinksExternallyPatch());
         patches.add(new ChangeShareSheetPatch());
         patches.add(new DisableResumingShortsOnStartupPatch());
+        patches.add(new ShortsPatch());
         patches.add(new DisableLayoutUpdatesPatch());
         patches.add(new ThemePatch());
         if ("full".equals(mode)) {

@@ -33,7 +33,7 @@ Three Java helpers under `appforge-patches/tools/` are compiled with `javac` +
 
 | Java source | Generated Kotlin | Purpose |
 |---|---|---|
-| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry, ad filter and runtime ad hooks |
+| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry, ad filter, Shorts runtime and runtime ad/Shorts hooks |
 | `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` | `youtube/spoof/SpoofStreamsDex.kt` | Stream fetch/rewrite/injection |
 | `tools/clone-diag/dev/appforge/diag/CloneDiag.java` | `youtube/diag/CloneDiagDex.kt` | Diagnostics log file |
 
@@ -177,6 +177,53 @@ code.
 
 If `AppForgeAds.java` changes, rebuild `AppForgeSettingsDex.kt` with
 `scripts/build-helper-dex.ps1 -Target settings`.
+
+## Shorts system
+
+`ShortsPatch.kt` adds the ReVanced-style Shorts settings page behavior using
+the `AppForgeShorts.java` runtime helper:
+
+- **Autoplay Shorts / background play** (`shorts_autoplay`,
+  `shorts_autoplay_background`): wraps every `RETURN_OBJECT` of the loop
+  behaviour mapper (`REEL_LOOP_BEHAVIOR_*` enum) with
+  `AppForgeShorts.overrideLoopBehavior` and a `check-cast` to the enum type.
+  Enabled selects `SINGLE_PLAY`, disabled selects `REPEAT`; the background
+  setting is used while the resumed Activity is in Picture-in-Picture.
+- **Disable Shorts background play** (`disable_shorts_background_playback`):
+  wraps the static boolean Shorts background-play eligibility method whose body
+  checks the `151635310` proto extension flag.
+- **Open Shorts with** (`shorts_player_type`): the protected/final Shorts
+  launcher method (`PLAYBACK_START_DESCRIPTOR_MUTATOR` + video-id getter `v()`)
+  calls `AppForgeShorts.openShortInRegularPlayer(videoId)` before doing stock
+  Shorts playback. Regular/fullscreen modes launch a `watch?v=` Intent in the
+  clone package and return early; fullscreen consumes a pending flag in the
+  portrait fullscreen decision hook (located by feature-flag literals
+  `45696390`, `45666112`, `45677999`) via
+  `AppForgeShorts.shouldNotOpenFullscreen`.
+- **Hide navigation bar / feed context**: `PivotBar.n(I,Z)V` is hooked before
+  `View.setSelected` with `onNavigationViewSelected(view, selected)`, which
+  tracks the active tab (Home/Explore/Shorts/Subscriptions/You) and hides or
+  restores the PivotBar when Hide navigation bar is enabled. The search results
+  fragment view-construction hook (strings `search_cache_key` and
+  `navigation_endpoint_interaction_logging_extension`) sets search-active
+  state so the search toggle can hide Shorts shelves; tab selection clears it.
+- **Short components and feeds** (`AppForgeShorts.isFiltered`): reuses the
+  shared Elements/Litho component hook installed by
+  `HideAdsPatch.ensureElementFilter` (idempotent per patch context). The
+  converter return hook passes the current element's raw proto bytes
+  (`Lurh`/superinterface `f()[B`) directly as the fourth argument to
+  `AppForgeAds.isFiltered(pathBuilder, identifier, context, byte[])`, avoiding
+  stale thread-local buffers. `AppForgeShorts` matches 32 Shorts player
+  components by identifier/path and icon buffer markers scoped to button /
+  suggested-action paths, plus feed Shorts shelves/grid cells/inline Shorts and
+  compact frame0 videos by current tab, search state and description toggle.
+- Settings defaults live in `AppForgeSettings.java`: autoplay off, autoplay in
+  background on, all new `hide_shorts_*` toggles off (so normal Shorts UI stays
+  intact until enabled), and `shorts_player_type = SHORTS_PLAYER`.
+
+Targets are located by bytecode shape/strings rather than hardcoded obfuscated
+class names. The approach is inspired by ReVanced's Shorts patches; the
+implementation is independent AppForge code.
 
 ## Diagnostics
 

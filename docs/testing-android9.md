@@ -91,6 +91,35 @@ not a stale build.
 - Shorts bottom tab (405,2120) opens Shorts player; top-right 3-dot at
   (1008,156) opens bottom sheet (Description/Clear Screen/Captions/Quality/Report/Send feedback).
 - Shorts shelf 3-dot on Home is a different menu (currently spinning).
+- AppForge Settings -> Shorts should list:
+  - Shorts player (submenu with 32 component toggles: Like, Dislike, Comments,
+    Share, Remix, Sound, Join, Subscribe, paused overlay buttons, Save music,
+    Use this sound, Use this template, Upcoming, Effect, Green screen, Hashtag,
+    live preview, New posts, Shop, tagged products, search suggestions, Buy
+    Super Thanks, stickers, AI button, Auto-dubbed label, location label,
+    channel bar, info panel, video link label, video title, sound metadata
+    label, navigation bar)
+  - Autoplay Shorts, Autoplay Shorts background play, Disable resuming Shorts
+    player, Disable Shorts background play, Hide Shorts in channel page / Home
+    feed / search results / Subscriptions feed / video description / watch
+    history, and Open Shorts with (Shorts player / Regular player / Regular
+    player fullscreen)
+- Shorts component toggles default OFF; enabling Like/Subscribe/Share should
+  hide those controls in the Shorts player. Logcat should show
+  `AppForgeShorts: Filtered shorts-subscribe-button` / `shorts-like-button` /
+  `shorts-share-button` with component paths.
+- Enable Hide navigation bar and open the Shorts tab; the bottom navigation
+  should be hidden while watching Shorts and restored on another tab. Logcat
+  shows `AppForgeShorts: Nav tab=SHORTS`.
+- Enable Hide Shorts in Home feed / search results / Subscriptions /
+  video description / watch history and verify Shorts shelves/cards disappear
+  in that surface. Search results activate via `AppForgeShorts: Nav tab=...`
+  plus the search-fragment state hook.
+- Test Open Shorts with Regular player / Regular player fullscreen by opening a
+  Short from a feed/shelf; it should open as a normal watch video (fullscreen
+  for the fullscreen choice).
+- Toggle Autoplay Shorts and Disable Shorts background play; verify Shorts
+  repeat vs auto-advance and background playback behavior.
 
 ### Ads (full ad blocker)
 
@@ -125,7 +154,7 @@ not a stale build.
 ## Logcat filters
 
 ```powershell
-adb logcat -d | Select-String -Pattern 'AppForgeSpoof|AppForgeAds|rc\.403|net\.badstatus|I18N_REGION'
+adb logcat -d | Select-String -Pattern 'AppForgeSpoof|AppForgeAds|AppForgeShorts|rc\.403|net\.badstatus|I18N_REGION'
 ```
 
 Location reset investigation evidence: `SetClientSettingCommand: Failed to update

@@ -122,12 +122,30 @@ public final class AppForgeAds {
     private AppForgeAds() {
     }
 
-    /** Called before the Litho/Elements parser reads a component buffer. */
+    /** Called before the Elements parser reads a component buffer. */
+    public static void setProtoBuffer(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return;
+        try {
+            PROTO_BUFFER.set(bytes);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Called before the Litho/Elements parser reads an element buffer. */
     public static void setProtoBuffer(ByteBuffer buffer) {
         if (buffer == null) return;
         try {
             if (buffer.hasArray()) {
-                PROTO_BUFFER.set(buffer.array());
+                int offset = buffer.arrayOffset() + buffer.position();
+                int length = buffer.remaining();
+                byte[] array = buffer.array();
+                if (length <= 0 || (offset == 0 && length == array.length)) {
+                    PROTO_BUFFER.set(array);
+                } else {
+                    byte[] copy = new byte[length];
+                    System.arraycopy(array, offset, copy, 0, length);
+                    PROTO_BUFFER.set(copy);
+                }
             } else {
                 ByteBuffer copyBuffer = buffer.duplicate();
                 byte[] copy = new byte[copyBuffer.remaining()];
@@ -143,11 +161,24 @@ public final class AppForgeAds {
      * the component should be replaced with an empty component.
      */
     public static boolean isFiltered(StringBuilder pathBuilder, String identifier, Object context) {
+        return isFiltered(pathBuilder, identifier, context, null);
+    }
+
+    /**
+     * Injection point for the Elements component converter with the current
+     * element's raw proto bytes, used for buffer-based filters.
+     */
+    public static boolean isFiltered(
+            StringBuilder pathBuilder,
+            String identifier,
+            Object context,
+            byte[] elementBuffer
+    ) {
         try {
             String path = pathBuilder == null ? "" : pathBuilder.toString();
             String id = identifier == null ? "" : identifier;
             if (path.isEmpty() && id.isEmpty()) return false;
-            byte[] buffer = null;
+            byte[] buffer = elementBuffer != null ? elementBuffer : PROTO_BUFFER.get();
 
             if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_PROMOTION, true)
                     && matches(id, path, PAID_PROMOTION_PATTERNS)) {
@@ -164,7 +195,6 @@ public final class AppForgeAds {
 
             if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_CREATOR_STORE_SHELF, true)
                     && containsAny(path, CREATOR_SHELF_PATHS)) {
-                buffer = PROTO_BUFFER.get();
                 if (containsAscii(buffer, "shopping_item_card_list")) {
                     logFilter("creator-store-shelf", id, path);
                     return true;
@@ -198,11 +228,14 @@ public final class AppForgeAds {
             if (AppForgeSettings.isEnabled(
                     AppForgeSettings.KEY_HIDE_ADS_YOUTUBE_PREMIUM_PROMOTIONS, true)
                     && matches(id, path, PREMIUM_PROMOTION_PATTERNS)) {
-                buffer = PROTO_BUFFER.get();
                 if (containsAnyAscii(buffer, PREMIUM_PROMOTION_BUFFER)) {
                     logFilter("premium-promotion", id, path);
                     return true;
                 }
+            }
+
+            if (AppForgeShorts.isFiltered(id, path, buffer)) {
+                return true;
             }
         } catch (Throwable ignored) {
         }
