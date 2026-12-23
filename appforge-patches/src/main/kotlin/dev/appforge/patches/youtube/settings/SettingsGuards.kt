@@ -103,6 +103,45 @@ internal object SettingsGuards {
         mutable.insertInstruction(4, BuilderInstruction10x(Opcode.RETURN_VOID))
     }
 
+    /** Like [guardVoid], but calls a helper predicate with the key string. */
+    fun guardVoidAny(
+        context: BytecodeContext,
+        classDef: ClassDef,
+        method: Method,
+        helperClass: String,
+        helperMethod: String,
+        key: String
+    ) {
+        if (method.returnType != "V") {
+            throw PatchException("Void guard requires a V method: ${method.name}")
+        }
+        val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+        val impl = mutable.implementation ?: return
+        val reg = SettingsRuntime.scratchRegister(method)
+        val original = impl.newLabelForIndex(0)
+        val predicate = ImmutableMethodReference(
+            helperClass,
+            helperMethod,
+            listOf("Ljava/lang/String;"),
+            "Z"
+        )
+        mutable.insertInstruction(
+            0,
+            BuilderInstruction31c(
+                Opcode.CONST_STRING_JUMBO,
+                reg,
+                ImmutableStringReference(key)
+            )
+        )
+        mutable.insertInstruction(
+            1,
+            SettingsRuntime.singleRegisterInvoke(reg, predicate)
+        )
+        mutable.insertInstruction(2, BuilderInstruction11x(Opcode.MOVE_RESULT, reg))
+        mutable.insertInstruction(3, BuilderInstruction21t(Opcode.IF_EQZ, reg, original))
+        mutable.insertInstruction(4, BuilderInstruction10x(Opcode.RETURN_VOID))
+    }
+
     /** Returns [staticField] when the setting is enabled, else runs the original body. */
     fun guardStaticObject(
         context: BytecodeContext,

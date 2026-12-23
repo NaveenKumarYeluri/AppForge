@@ -237,6 +237,10 @@ public final class AppForgeAds {
             if (AppForgeShorts.isFiltered(id, path, buffer)) {
                 return true;
             }
+
+            if (AppForgePlayer.isFiltered(id, path, buffer)) {
+                return true;
+            }
         } catch (Throwable ignored) {
         }
         return false;

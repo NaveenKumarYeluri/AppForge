@@ -42,19 +42,26 @@ class DisableHapticFeedbackPatch : BytecodePatch(
         SettingsRuntime.ensureHelper(context)
         var applied = 0
         val fingerprints = listOf(
-            HapticFeedbackFingerprints.markerHapticsFingerprint,
-            HapticFeedbackFingerprints.scrubbingHapticsFingerprint,
-            HapticFeedbackFingerprints.seekHapticsFingerprint,
-            HapticFeedbackFingerprints.seekUndoHapticsFingerprint,
-            HapticFeedbackFingerprints.zoomHapticsFingerprint
+            HapticFeedbackFingerprints.markerHapticsFingerprint to
+                "player_disable_haptics_chapters",
+            HapticFeedbackFingerprints.scrubbingHapticsFingerprint to
+                "player_disable_haptics_precise_seeking",
+            HapticFeedbackFingerprints.seekHapticsFingerprint to
+                "player_disable_haptics_tap_and_hold",
+            HapticFeedbackFingerprints.seekUndoHapticsFingerprint to
+                "player_disable_haptics_seek_undo",
+            HapticFeedbackFingerprints.zoomHapticsFingerprint to
+                "player_disable_haptics_zoom"
         )
-        for (fingerprint in fingerprints) {
+        for ((fingerprint, granularKey) in fingerprints) {
             val result = fingerprint.result ?: continue
-            SettingsGuards.guardVoid(
+            SettingsGuards.guardVoidAny(
                 context,
                 result.classDef,
                 result.method,
-                SETTING_KEY
+                PLAYER_HELPER,
+                "skipHaptic",
+                granularKey
             )
             applied++
         }
@@ -62,9 +69,20 @@ class DisableHapticFeedbackPatch : BytecodePatch(
             throw PatchException("None of the haptic feedback controllers were found")
         }
         SettingsRuntime.markApplied(context, SETTING_KEY)
+        val granularKeys = listOf(
+            "player_disable_haptics_chapters",
+            "player_disable_haptics_precise_seeking",
+            "player_disable_haptics_seek_undo",
+            "player_disable_haptics_tap_and_hold",
+            "player_disable_haptics_zoom"
+        )
+        for (key in granularKeys) {
+            SettingsRuntime.markApplied(context, key)
+        }
     }
 
     companion object {
         const val SETTING_KEY = "disable_haptic_feedback"
+        const val PLAYER_HELPER = "Ldev/appforge/settings/AppForgePlayer;"
     }
 }

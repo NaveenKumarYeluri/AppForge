@@ -5,11 +5,13 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -46,6 +48,15 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_DIAGNOSTICS = 10;
     private static final int PAGE_SHORTS_PLAYER = 11;
     private static final int PAGE_SHORTS_OPEN_WITH = 12;
+    private static final int PAGE_PLAYER = 13;
+    private static final int PAGE_PLAYER_ACTION_BUTTONS = 14;
+    private static final int PAGE_PLAYER_COMMENTS = 15;
+    private static final int PAGE_PLAYER_EXTERNAL_DOWNLOADS = 16;
+    private static final int PAGE_PLAYER_FLYOUT = 17;
+    private static final int PAGE_PLAYER_HAPTIC = 18;
+    private static final int PAGE_PLAYER_MINIPLAYER = 19;
+    private static final int PAGE_PLAYER_VIDEO_DESCRIPTION = 20;
+    private static final int PAGE_PLAYER_MINIPLAYER_TYPE = 21;
 
     private int colorBg;
     private int colorSurface;
@@ -266,6 +277,8 @@ public class AppForgeSettingsActivity extends Activity {
     private static int parentPage(int page) {
         if (page == PAGE_THEMES_NORMAL || page == PAGE_THEMES_MATERIAL_YOU) return PAGE_THEMES;
         if (page == PAGE_SHORTS_PLAYER || page == PAGE_SHORTS_OPEN_WITH) return PAGE_SHORTS;
+        if (page == PAGE_PLAYER_MINIPLAYER_TYPE) return PAGE_PLAYER_MINIPLAYER;
+        if (page >= PAGE_PLAYER && page <= PAGE_PLAYER_VIDEO_DESCRIPTION) return PAGE_PLAYER;
         return PAGE_HOME;
     }
 
@@ -284,6 +297,24 @@ public class AppForgeSettingsActivity extends Activity {
             buildEntryPage(adsEntries(), false);
         } else if (currentPage == PAGE_PLAYBACK) {
             buildEntryPage(playbackEntries(), true);
+        } else if (currentPage == PAGE_PLAYER) {
+            buildPlayerPage();
+        } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
+            buildEntryPage(playerActionButtonsEntries(), false);
+        } else if (currentPage == PAGE_PLAYER_COMMENTS) {
+            buildEntryPage(playerCommentsEntries(), false);
+        } else if (currentPage == PAGE_PLAYER_EXTERNAL_DOWNLOADS) {
+            buildPlayerExternalDownloadsPage();
+        } else if (currentPage == PAGE_PLAYER_FLYOUT) {
+            buildEntryPage(playerFlyoutEntries(), false);
+        } else if (currentPage == PAGE_PLAYER_HAPTIC) {
+            buildEntryPage(playerHapticEntries(), false);
+        } else if (currentPage == PAGE_PLAYER_MINIPLAYER) {
+            buildPlayerMiniplayerPage();
+        } else if (currentPage == PAGE_PLAYER_VIDEO_DESCRIPTION) {
+            buildEntryPage(playerVideoDescriptionEntries(), false);
+        } else if (currentPage == PAGE_PLAYER_MINIPLAYER_TYPE) {
+            buildPlayerMiniplayerTypePage();
         } else if (currentPage == PAGE_INTERFACE) {
             buildEntryPage(interfaceEntries(), false);
         } else if (currentPage == PAGE_NETWORK) {
@@ -314,6 +345,15 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_SHORTS: return "Shorts";
             case PAGE_SHORTS_PLAYER: return "Shorts player";
             case PAGE_SHORTS_OPEN_WITH: return "Open Shorts with";
+            case PAGE_PLAYER: return "Player";
+            case PAGE_PLAYER_ACTION_BUTTONS: return "Action buttons";
+            case PAGE_PLAYER_COMMENTS: return "Comments";
+            case PAGE_PLAYER_EXTERNAL_DOWNLOADS: return "External downloads";
+            case PAGE_PLAYER_FLYOUT: return "Flyout menu";
+            case PAGE_PLAYER_HAPTIC: return "Haptic feedback";
+            case PAGE_PLAYER_MINIPLAYER: return "Miniplayer";
+            case PAGE_PLAYER_VIDEO_DESCRIPTION: return "Video description";
+            case PAGE_PLAYER_MINIPLAYER_TYPE: return "Miniplayer type";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -338,6 +378,13 @@ public class AppForgeSettingsActivity extends Activity {
         List<Entry> playback = visibleEntries(playbackEntries());
         if (!playback.isEmpty()) {
             addMenuCard("\u25B6", "Playback", summary(playback.size(), "playback option"), PAGE_PLAYBACK, true);
+            categories++;
+        }
+        List<Entry> player = visibleEntries(playerEntries());
+        if (!player.isEmpty()) {
+            addMenuCard("\u25B9", "Player",
+                    "Player buttons, components, flyout, haptics, miniplayer and feed surfaces",
+                    PAGE_PLAYER, true);
             categories++;
         }
         List<Entry> iface = visibleEntries(interfaceEntries());
@@ -1135,6 +1182,605 @@ public class AppForgeSettingsActivity extends Activity {
                 new Entry(AppForgeSettings.KEY_HIDE_SHORTS_NAVIGATION_BAR,
                         "Hide navigation bar",
                         "Hide the bottom navigation bar while watching Shorts.")
+        };
+    }
+
+    private void buildPlayerPage() {
+        addMenuCard("\u2699", "Action buttons",
+                "Hide or show buttons under videos",
+                PAGE_PLAYER_ACTION_BUTTONS, true);
+        addMenuCard("\u2630", "Comments",
+                "Hide or show comments section components",
+                PAGE_PLAYER_COMMENTS, true);
+        addMenuCard("\u21E9", "External downloads",
+                "Settings for using an external downloader",
+                PAGE_PLAYER_EXTERNAL_DOWNLOADS, true);
+        addMenuCard("\u2261", "Flyout menu",
+                "Hide or show player flyout menu items",
+                PAGE_PLAYER_FLYOUT, true);
+        addMenuCard("\u223C", "Haptic feedback",
+                "Change haptic feedback",
+                PAGE_PLAYER_HAPTIC, true);
+        addMenuCard("\u25A1", "Miniplayer",
+                "Change the style of the in-app minimized player",
+                PAGE_PLAYER_MINIPLAYER, true);
+        addMenuCard("\u2263", "Video description",
+                "Hide or show video description components",
+                PAGE_PLAYER_VIDEO_DESCRIPTION, true);
+        for (final Entry entry : visibleEntries(playerEntries())) {
+            addToggleRow(entry);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_PLAYER_OVERLAY_OPACITY)) {
+            addNumberInputRow(AppForgeSettings.KEY_PLAYER_OVERLAY_OPACITY,
+                    "Player overlay opacity",
+                    "Opacity value between 0-100, where 0 is transparent.",
+                    100, 0, 100);
+        }
+    }
+
+    private void buildPlayerExternalDownloadsPage() {
+        for (final Entry entry : visibleEntries(playerExternalDownloadEntries())) {
+            addToggleRow(entry);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_PACKAGE_NAME)) {
+            addTextInputRow(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_PACKAGE_NAME,
+                    "Downloader package name",
+                    "Package name of your installed external downloader app",
+                    "com.deniscerri.ytdl");
+        }
+    }
+
+    private void buildPlayerMiniplayerPage() {
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_PLAYER_MINIPLAYER_TYPE)) {
+            addMenuCard("\u25A1", "Miniplayer type",
+                    playerMiniplayerTypeLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_PLAYER_MINIPLAYER_TYPE,
+                            AppForgeSettings.PLAYER_MINIPLAYER_TYPE_DEFAULT)),
+                    PAGE_PLAYER_MINIPLAYER_TYPE, true);
+        }
+        for (final Entry entry : visibleEntries(playerMiniplayerEntries())) {
+            if (AppForgeSettings.KEY_PLAYER_MINIPLAYER_INITIAL_SIZE.equals(entry.key)) {
+                addNumberInputRow(entry.key, entry.title, entry.description, 192, 170, 420);
+            } else if (AppForgeSettings.KEY_PLAYER_MINIPLAYER_OPACITY.equals(entry.key)) {
+                addNumberInputRow(entry.key, entry.title, entry.description, 100, 0, 100);
+            } else {
+                addToggleRow(entry);
+            }
+        }
+    }
+
+    private static String playerMiniplayerTypeLabel(String value) {
+        if (AppForgeSettings.PLAYER_MINIPLAYER_TYPE_DISABLED.equals(value)) return "Disabled";
+        if (AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MINIMAL.equals(value)) return "Minimal";
+        if (AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_1.equals(value)) return "Modern 1";
+        if (AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_2.equals(value)) return "Modern 2";
+        if (AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_3.equals(value)) return "Modern 3";
+        if (AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_4.equals(value)) return "Modern 4";
+        return "Default";
+    }
+
+    private void buildPlayerMiniplayerTypePage() {
+        final String[] values = new String[] {
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_DISABLED,
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_DEFAULT,
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MINIMAL,
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_1,
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_2,
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_3,
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_MODERN_4
+        };
+        final String[] labels = new String[] {
+                "Disabled", "Default", "Minimal", "Modern 1", "Modern 2", "Modern 3", "Modern 4"
+        };
+        final String[] descriptions = new String[] {
+                "When minimized, the miniplayer is closed immediately.",
+                "Use YouTube's stock miniplayer.",
+                "Use the minimal legacy miniplayer.",
+                "Use modern miniplayer style 1.",
+                "Use modern miniplayer style 2.",
+                "Use modern miniplayer style 3.",
+                "Use modern miniplayer style 4."
+        };
+        String selected = AppForgeSettings.getString(
+                AppForgeSettings.KEY_PLAYER_MINIPLAYER_TYPE,
+                AppForgeSettings.PLAYER_MINIPLAYER_TYPE_DEFAULT);
+        for (int index = 0; index < values.length; index++) {
+            final String value = values[index];
+            final boolean isSelected = value.equals(selected);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackgroundColor(colorBg);
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+            row.setClickable(true);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    AppForgeSettings.setString(
+                            AppForgeSettingsActivity.this,
+                            AppForgeSettings.KEY_PLAYER_MINIPLAYER_TYPE,
+                            value);
+                    renderPage();
+                }
+            });
+            RadioButton radio = new RadioButton(this);
+            radio.setChecked(isSelected);
+            radio.setClickable(false);
+            radio.setFocusable(false);
+            if (Build.VERSION.SDK_INT >= 23) {
+                radio.setButtonTintList(new ColorStateList(
+                        new int[][] {
+                                new int[] { android.R.attr.state_checked },
+                                new int[0]
+                        },
+                        new int[] {
+                                colorAccent,
+                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.45f)
+                        }));
+            }
+            LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            radioParams.rightMargin = dp(2);
+            row.addView(radio, radioParams);
+            LinearLayout labelsBox = new LinearLayout(this);
+            labelsBox.setOrientation(LinearLayout.VERTICAL);
+            labelsBox.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView titleView = new TextView(this);
+            titleView.setText(labels[index]);
+            titleView.setTextColor(colorText);
+            titleView.setTextSize(16f);
+            labelsBox.addView(titleView);
+            TextView descView = new TextView(this);
+            descView.setText(descriptions[index]);
+            descView.setTextColor(colorSubtle);
+            descView.setTextSize(12f);
+            descView.setPadding(0, dp(2), 0, 0);
+            labelsBox.addView(descView);
+            row.addView(labelsBox);
+            content.addView(row);
+            content.addView(divider());
+        }
+    }
+
+    private void addNumberInputRow(final String key, String title, String description,
+                                   final int defaultValue, final int min, final int max) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(colorText);
+        titleView.setTextSize(16f);
+        labels.addView(titleView);
+        TextView descView = new TextView(this);
+        descView.setText(description);
+        descView.setTextColor(colorSubtle);
+        descView.setTextSize(12f);
+        descView.setPadding(0, dp(2), dp(8), 0);
+        labels.addView(descView);
+        row.addView(labels);
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setTextColor(colorText);
+        input.setTextSize(15f);
+        input.setSingleLine(true);
+        input.setGravity(Gravity.END);
+        input.setText(String.valueOf(AppForgeSettings.getInt(key, defaultValue)));
+        input.setSelectAllOnFocus(true);
+        input.setLayoutParams(new LinearLayout.LayoutParams(dp(74), ViewGroup.LayoutParams.WRAP_CONTENT));
+        input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) return;
+                commitNumberInput((EditText) v, key, defaultValue, min, max);
+            }
+        });
+        row.addView(input);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private void commitNumberInput(EditText input, String key, int defaultValue, int min, int max) {
+        int value = defaultValue;
+        try {
+            value = Integer.parseInt(input.getText().toString().trim());
+        } catch (Throwable ignored) {
+        }
+        if (value < min) value = min;
+        if (value > max) value = max;
+        input.setText(String.valueOf(value));
+        AppForgeSettings.setInt(this, key, value);
+    }
+
+    private void addTextInputRow(final String key, String title, String description, String defaultValue) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(colorText);
+        titleView.setTextSize(16f);
+        row.addView(titleView);
+        TextView descView = new TextView(this);
+        descView.setText(description);
+        descView.setTextColor(colorSubtle);
+        descView.setTextSize(12f);
+        descView.setPadding(0, dp(2), 0, dp(4));
+        row.addView(descView);
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setTextColor(colorText);
+        input.setTextSize(15f);
+        input.setSingleLine(true);
+        input.setText(AppForgeSettings.getString(key, defaultValue));
+        input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (!hasFocus) {
+                    String text = ((EditText) v).getText().toString().trim();
+                    AppForgeSettings.setString(AppForgeSettingsActivity.this, key, text);
+                }
+            }
+        });
+        row.addView(input);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private Entry[] playerEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_AMBIENT_MODE,
+                        "Disable Ambient mode in fullscreen",
+                        "Ambient mode disabled in fullscreen."),
+                new Entry(AppForgeSettings.KEY_DISABLE_FORCED_AUTO_CAPTIONS,
+                        "Disable auto captions",
+                        "Prevent YouTube from automatically enabling captions when a video starts."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_DOUBLE_TAP_CHAPTER_SKIP,
+                        "Disable double tap chapter skip",
+                        "Double tap can occasionally trigger a skip to the next/previous chapter."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_ROLLING_NUMBER_ANIMATIONS,
+                        "Disable rolling number animations",
+                        "Rolling numbers are not animated."),
+                new Entry(AppForgeSettings.KEY_PLAYER_ENABLE_LOOP_VIDEO,
+                        "Enable loop video",
+                        "Repeat the current video when it ends."),
+                new Entry(AppForgeSettings.KEY_PLAYER_EXIT_FULLSCREEN_AT_END,
+                        "Exit fullscreen mode at end of video",
+                        "Leave fullscreen when the video reaches the end."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_AUTOPLAY_BUTTON,
+                        "Hide Autoplay button",
+                        "Hide the Autoplay toggle in the player controls."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_CAPTIONS_BUTTON,
+                        "Hide Captions button",
+                        "Hide the captions button in the player controls."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_CAST_BUTTON,
+                        "Hide Cast button",
+                        "Hide the Cast button."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_CHANNEL_BAR,
+                        "Hide channel bar",
+                        "Hide the channel bar in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_CHANNEL_WATERMARK,
+                        "Hide channel watermark",
+                        "Hide the channel watermark in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COLLAPSE_BUTTON,
+                        "Hide Collapse button",
+                        "Hide the collapse button in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_CROWDFUNDING_BOX,
+                        "Hide crowdfunding box",
+                        "Hide the crowdfunding box in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_EMERGENCY_BOXES,
+                        "Hide emergency boxes",
+                        "Hide emergency information boxes."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_END_SCREEN_CARDS,
+                        "Hide end screen cards",
+                        "Hide end screen cards and suggested video elements."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_END_SCREEN_SUGGESTED_VIDEO,
+                        "Hide end screen suggested video",
+                        "Hide the end screen suggested video when autoplay is turned off."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FULLSCREEN_BUTTON,
+                        "Hide Fullscreen button",
+                        "Hide the fullscreen button in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_INFO_CARDS,
+                        "Hide info cards",
+                        "Hide info cards shown over the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_INFO_PANELS,
+                        "Hide info panels",
+                        "Hide info and transparency panels in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_JOIN_BUTTON,
+                        "Hide Join button",
+                        "Hide the channel Join button in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_LIVE_CHAT_REPLAY_BUTTON,
+                        "Hide 'Live chat replay' button",
+                        "Hide the live chat replay button in the player overlay."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_MEDICAL_PANELS,
+                        "Hide medical panels",
+                        "Hide medical information panels."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_PLAYER_CONTROLS_BACKGROUND,
+                        "Hide player controls background",
+                        "Remove the backgrounds behind player control buttons."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_PLAYER_POPUP_PANELS,
+                        "Hide player popup panels",
+                        "Prevent engagement panels from opening automatically over the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_PREVIOUS_NEXT_BUTTONS,
+                        "Hide Previous & Next buttons",
+                        "Hide the previous and next video buttons."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_QUICK_ACTIONS,
+                        "Hide quick actions",
+                        "Hide quick actions in the player overlay."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_RELATED_VIDEOS,
+                        "Hide related videos",
+                        "Hide related videos in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_RELATED_VIDEOS_OVERLAY,
+                        "Hide related videos overlay",
+                        "Hide the related videos overlay in fullscreen."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_SUBSCRIBERS_GUIDELINES,
+                        "Hide subscribers guidelines",
+                        "Hide subscribers community guidelines in the player."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_TIMED_REACTIONS,
+                        "Hide timed reactions",
+                        "Hide timed reactions and emoji control panels."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_VIDEO_TITLE,
+                        "Hide video title",
+                        "Hide the video title in the player overlay."),
+                new Entry(AppForgeSettings.KEY_PLAYER_OPEN_VIDEOS_FULLSCREEN_PORTRAIT,
+                        "Open videos in fullscreen portrait",
+                        "Open videos in fullscreen portrait mode."),
+                new Entry(AppForgeSettings.KEY_PLAYER_SHOW_COPY_TIMESTAMP_URL_BUTTON,
+                        "Show copy timestamp URL button",
+                        "Show a player button that copies the video URL with the current timestamp."),
+                new Entry(AppForgeSettings.KEY_PLAYER_SHOW_COPY_VIDEO_URL_BUTTON,
+                        "Show copy video URL button",
+                        "Show a player button that copies the video URL."),
+                new Entry(AppForgeSettings.KEY_PLAYER_SHOW_LOOP_VIDEO_BUTTON,
+                        "Show loop video button",
+                        "Show a player button that toggles looping."),
+                new Entry(AppForgeSettings.KEY_PLAYER_SHOW_SPEED_DIALOG_BUTTON,
+                        "Show speed dialog button",
+                        "Show a player button that opens a playback speed dialog."),
+                new Entry(AppForgeSettings.KEY_PLAYER_SHOW_VIDEO_QUALITY_BUTTON,
+                        "Show video quality button",
+                        "Show a player button that opens a video quality dialog.")
+        };
+    }
+
+    private Entry[] playerActionButtonsEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_LIKE_SUBSCRIBE_GLOW,
+                        "Disable Like and Subscribe glow",
+                        "Like and Subscribe buttons will not glow when mentioned."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_BUTTON,
+                        "Hide Comments",
+                        "Hide the Comments button under videos."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DOWNLOAD_BUTTON,
+                        "Hide Download",
+                        "Hide the Download button under videos."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_LIKE_DISLIKE_BUTTON,
+                        "Hide Like and Dislike",
+                        "Hide the Like and Dislike buttons under videos."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_REMIX_BUTTON,
+                        "Hide Remix",
+                        "Hide the Remix button under videos."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_SAVE_BUTTON,
+                        "Hide Save",
+                        "Hide the Save button under videos."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_SHARE_BUTTON,
+                        "Hide Share",
+                        "Hide the Share button under videos.")
+        };
+    }
+
+    private Entry[] playerCommentsEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_AI_CHAT_SUMMARY,
+                        "Hide AI chat summary",
+                        "Hide AI live chat summary banners."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_AI_COMMENTS_SUMMARY,
+                        "Hide AI comments summary",
+                        "Hide AI generated comments summary chips."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_CHANNEL_GUIDELINES,
+                        "Hide channel guidelines",
+                        "Hide channel guidelines banners in comments."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_BY_MEMBERS_HEADER,
+                        "Hide 'Comments by members' header",
+                        "Hide the Comments by members header and footer."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_SECTION,
+                        "Hide comments section",
+                        "Hide the comments section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_SECTION_HOME_FEED,
+                        "Hide comments section under videos in Home feed",
+                        "Hide comments section under videos in the Home feed."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMUNITY_GUIDELINES,
+                        "Hide community guidelines",
+                        "Hide community guidelines in comments."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_CREATE_A_SHORT_BUTTON,
+                        "Hide 'Create a Short' button",
+                        "Hide the Create a Short button in the comment composer."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_EMOJI_TIMESTAMP_BUTTONS,
+                        "Hide Emoji and Timestamp buttons",
+                        "Hide Emoji and Timestamp buttons in the comment composer."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_PREVIEW_COMMENT,
+                        "Hide preview comment",
+                        "Hide preview comments in the video description."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_COMMENTS_THANKS_BUTTON,
+                        "Hide Thanks button",
+                        "Hide the Thanks button in the comment composer.")
+        };
+    }
+
+    private Entry[] playerExternalDownloadEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER,
+                        "Show external download button",
+                        "Show a player button that launches your external downloader."),
+                new Entry(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON,
+                        "Override Download action button",
+                        "Make the Download button open your external downloader.")
+        };
+    }
+
+    private Entry[] playerFlyoutEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_ADDITIONAL_SETTINGS,
+                        "Hide Additional settings",
+                        "Hide Additional settings in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_AMBIENT_MODE,
+                        "Hide Ambient mode",
+                        "Hide Ambient mode in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_AUDIO_TRACK,
+                        "Hide Audio track",
+                        "Hide Audio track in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_CAPTIONS,
+                        "Hide Captions",
+                        "Hide Captions in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_HELP,
+                        "Hide Help & feedback",
+                        "Hide Help & feedback in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_LISTEN_WITH_YOUTUBE_MUSIC,
+                        "Hide Listen with YouTube Music",
+                        "Hide Listen with YouTube Music in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_LOCK_SCREEN,
+                        "Hide Lock screen",
+                        "Hide Lock screen in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_LOOP_VIDEO,
+                        "Hide Loop video",
+                        "Hide Loop video in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_PLAYBACK_SPEED,
+                        "Hide Playback speed",
+                        "Hide Playback speed in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_SLEEP_TIMER,
+                        "Hide Sleep timer",
+                        "Hide Sleep timer in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_STABLE_VOLUME,
+                        "Hide Stable volume",
+                        "Hide Stable volume in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_VIDEO_QUALITY,
+                        "Hide video quality menu",
+                        "Hide the video quality menu entry in the player flyout menu."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_VIDEO_QUALITY_FOOTER,
+                        "Hide video quality menu footer",
+                        "Hide the video quality menu footer."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_FLYOUT_WATCH_IN_VR,
+                        "Hide Watch in VR",
+                        "Hide Watch in VR in the player flyout menu.")
+        };
+    }
+
+    private Entry[] playerHapticEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_HAPTICS_CHAPTERS,
+                        "Disable chapters haptics",
+                        "Disable vibration when navigating chapters."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_HAPTICS_PRECISE_SEEKING,
+                        "Disable precise seeking haptics",
+                        "Disable vibration during precise seeking."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_HAPTICS_SEEK_UNDO,
+                        "Disable seek undo haptics",
+                        "Disable vibration when seek is undone."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_HAPTICS_TAP_AND_HOLD,
+                        "Disable tap and hold haptics",
+                        "Disable vibration for tap and hold seeking."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_HAPTICS_ZOOM,
+                        "Disable zoom haptics",
+                        "Disable vibration during video zoom.")
+        };
+    }
+
+    private Entry[] playerMiniplayerEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_MINIPLAYER_DRAG_AND_DROP,
+                        "Disable drag and drop",
+                        "Miniplayer cannot be dragged to any corner of the screen."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_MINIPLAYER_HORIZONTAL_DRAG,
+                        "Disable horizontal drag gesture",
+                        "Miniplayer cannot be dragged off-screen to the left or right."),
+                new Entry(AppForgeSettings.KEY_PLAYER_DISABLE_MINIPLAYER_ROUNDED_CORNERS,
+                        "Disable rounded corners",
+                        "Miniplayer corners are not rounded."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_MINIPLAYER_SUBTEXTS,
+                        "Hide subtexts",
+                        "Hide subtexts in the miniplayer."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_MINIPLAYER_OVERLAY_BUTTONS,
+                        "Hide overlay buttons",
+                        "Hide overlay buttons in the miniplayer."),
+                new Entry(AppForgeSettings.KEY_PLAYER_MINIPLAYER_INITIAL_SIZE,
+                        "Initial size",
+                        "Initial on screen size, in pixels."),
+                new Entry(AppForgeSettings.KEY_PLAYER_MINIPLAYER_OPACITY,
+                        "Overlay opacity",
+                        "Opacity value between 0-100, where 0 is transparent.")
+        };
+    }
+
+    private Entry[] playerVideoDescriptionEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_AI_SUMMARY,
+                        "Hide 'AI-generated video summary'",
+                        "Hide the AI-generated video summary section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_ASK,
+                        "Hide Ask",
+                        "Hide the Ask section in the video description."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_ATTRIBUTES,
+                        "Hide Attributes",
+                        "Hide Featured places, Games, Music and People mentioned sections."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_CHAPTERS,
+                        "Hide Chapters",
+                        "Hide the Chapters section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_COURSE_PROGRESS,
+                        "Hide 'Course progress'",
+                        "Hide the Course progress section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_EXPLORE,
+                        "Hide Explore",
+                        "Hide the Explore section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_EXPLORE_PODCAST,
+                        "Hide 'Explore the podcast'",
+                        "Hide the Explore the podcast section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_EXPLORE_COURSE,
+                        "Hide 'Explore this course'",
+                        "Hide the Explore this course section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_FEATURED_LINKS,
+                        "Hide Featured links",
+                        "Hide the Featured links section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_FEATURED_PLACES,
+                        "Hide 'Featured places'",
+                        "Hide the Featured places section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_FEATURED_VIDEOS,
+                        "Hide Featured videos",
+                        "Hide the Featured videos section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_GAMING,
+                        "Hide Gaming",
+                        "Hide the Gaming section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_HOW_THIS_WAS_MADE,
+                        "Hide 'How this content was made'",
+                        "Hide the How this content was made section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_HYPE_POINTS,
+                        "Hide Hype points",
+                        "Hide the Hype points section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_INFO_CARDS,
+                        "Hide Info cards",
+                        "Hide the Info cards section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_KEY_CONCEPTS,
+                        "Hide 'Key concepts'",
+                        "Hide the Key concepts section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_MUSIC,
+                        "Hide Music",
+                        "Hide the Music section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_QUIZZES,
+                        "Hide Quizzes",
+                        "Hide the Quizzes section."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_SUBSCRIBE_BUTTON,
+                        "Hide Subscribe button",
+                        "Hide the Subscribe button in the video description."),
+                new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_TRANSCRIPT,
+                        "Hide Transcript",
+                        "Hide the Transcript section.")
         };
     }
 

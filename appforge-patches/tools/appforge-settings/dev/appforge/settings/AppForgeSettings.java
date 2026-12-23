@@ -114,6 +114,119 @@ public final class AppForgeSettings {
     public static final String SHORTS_PLAYER_TYPE_REGULAR_FULLSCREEN = "REGULAR_PLAYER_FULLSCREEN";
     public static final String KEY_DISABLE_LAYOUT_UPDATES = "disable_layout_updates";
 
+    public static final String KEY_PLAYER_DISABLE_AMBIENT_MODE = "player_disable_ambient_mode_in_fullscreen";
+    public static final String KEY_PLAYER_DISABLE_DOUBLE_TAP_CHAPTER_SKIP = "player_disable_double_tap_chapter_skip";
+    public static final String KEY_PLAYER_DISABLE_ROLLING_NUMBER_ANIMATIONS = "player_disable_rolling_number_animations";
+    public static final String KEY_PLAYER_ENABLE_LOOP_VIDEO = "player_enable_loop_video";
+    public static final String KEY_PLAYER_EXIT_FULLSCREEN_AT_END = "player_exit_fullscreen_at_end_of_video";
+    public static final String KEY_PLAYER_HIDE_AUTOPLAY_BUTTON = "player_hide_autoplay_button";
+    public static final String KEY_PLAYER_HIDE_CAPTIONS_BUTTON = "player_hide_captions_button";
+    public static final String KEY_PLAYER_HIDE_CAST_BUTTON = "player_hide_cast_button";
+    public static final String KEY_PLAYER_HIDE_CHANNEL_BAR = "player_hide_channel_bar";
+    public static final String KEY_PLAYER_HIDE_CHANNEL_WATERMARK = "player_hide_channel_watermark";
+    public static final String KEY_PLAYER_HIDE_COLLAPSE_BUTTON = "player_hide_collapse_button";
+    public static final String KEY_PLAYER_HIDE_CROWDFUNDING_BOX = "player_hide_crowdfunding_box";
+    public static final String KEY_PLAYER_HIDE_EMERGENCY_BOXES = "player_hide_emergency_boxes";
+    public static final String KEY_PLAYER_HIDE_END_SCREEN_CARDS = "player_hide_end_screen_cards";
+    public static final String KEY_PLAYER_HIDE_END_SCREEN_SUGGESTED_VIDEO = "player_hide_end_screen_suggested_video";
+    public static final String KEY_PLAYER_HIDE_FULLSCREEN_BUTTON = "player_hide_fullscreen_button";
+    public static final String KEY_PLAYER_HIDE_INFO_CARDS = "player_hide_info_cards";
+    public static final String KEY_PLAYER_HIDE_INFO_PANELS = "player_hide_info_panels";
+    public static final String KEY_PLAYER_HIDE_JOIN_BUTTON = "player_hide_join_button";
+    public static final String KEY_PLAYER_HIDE_LIVE_CHAT_REPLAY_BUTTON = "player_hide_live_chat_replay_button";
+    public static final String KEY_PLAYER_HIDE_MEDICAL_PANELS = "player_hide_medical_panels";
+    public static final String KEY_PLAYER_HIDE_PLAYER_CONTROLS_BACKGROUND = "player_hide_player_controls_background";
+    public static final String KEY_PLAYER_HIDE_PLAYER_POPUP_PANELS = "player_hide_player_popup_panels";
+    public static final String KEY_PLAYER_HIDE_PREVIOUS_NEXT_BUTTONS = "player_hide_previous_next_buttons";
+    public static final String KEY_PLAYER_HIDE_QUICK_ACTIONS = "player_hide_quick_actions";
+    public static final String KEY_PLAYER_HIDE_RELATED_VIDEOS = "player_hide_related_videos";
+    public static final String KEY_PLAYER_HIDE_RELATED_VIDEOS_OVERLAY = "player_hide_related_videos_overlay";
+    public static final String KEY_PLAYER_HIDE_SUBSCRIBERS_GUIDELINES = "player_hide_subscribers_guidelines";
+    public static final String KEY_PLAYER_HIDE_TIMED_REACTIONS = "player_hide_timed_reactions";
+    public static final String KEY_PLAYER_HIDE_VIDEO_TITLE = "player_hide_video_title";
+    public static final String KEY_PLAYER_OPEN_VIDEOS_FULLSCREEN_PORTRAIT = "player_open_videos_in_fullscreen_portrait";
+    public static final String KEY_PLAYER_OVERLAY_OPACITY = "player_overlay_opacity";
+    public static final String KEY_PLAYER_SHOW_COPY_TIMESTAMP_URL_BUTTON = "player_show_copy_timestamp_url_button";
+    public static final String KEY_PLAYER_SHOW_COPY_VIDEO_URL_BUTTON = "player_show_copy_video_url_button";
+    public static final String KEY_PLAYER_SHOW_LOOP_VIDEO_BUTTON = "player_show_loop_video_button";
+    public static final String KEY_PLAYER_SHOW_SPEED_DIALOG_BUTTON = "player_show_speed_dialog_button";
+    public static final String KEY_PLAYER_SHOW_VIDEO_QUALITY_BUTTON = "player_show_video_quality_button";
+    public static final String KEY_PLAYER_DISABLE_LIKE_SUBSCRIBE_GLOW = "player_disable_like_subscribe_glow";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_BUTTON = "player_hide_comments_button";
+    public static final String KEY_PLAYER_HIDE_DOWNLOAD_BUTTON = "player_hide_download_button";
+    public static final String KEY_PLAYER_HIDE_LIKE_DISLIKE_BUTTON = "player_hide_like_dislike_button";
+    public static final String KEY_PLAYER_HIDE_REMIX_BUTTON = "player_hide_remix_button";
+    public static final String KEY_PLAYER_HIDE_SAVE_BUTTON = "player_hide_save_button";
+    public static final String KEY_PLAYER_HIDE_SHARE_BUTTON = "player_hide_share_button";
+    public static final String KEY_PLAYER_HIDE_AI_CHAT_SUMMARY = "player_hide_ai_chat_summary";
+    public static final String KEY_PLAYER_HIDE_AI_COMMENTS_SUMMARY = "player_hide_ai_comments_summary";
+    public static final String KEY_PLAYER_HIDE_CHANNEL_GUIDELINES = "player_hide_channel_guidelines";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_BY_MEMBERS_HEADER = "player_hide_comments_by_members_header";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_SECTION = "player_hide_comments_section";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_SECTION_HOME_FEED = "player_hide_comments_section_in_home_feed";
+    public static final String KEY_PLAYER_HIDE_COMMUNITY_GUIDELINES = "player_hide_community_guidelines";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_CREATE_A_SHORT_BUTTON = "player_hide_comments_create_a_short_button";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_EMOJI_TIMESTAMP_BUTTONS = "player_hide_comments_emoji_and_timestamp_buttons";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_PREVIEW_COMMENT = "player_hide_comments_preview_comment";
+    public static final String KEY_PLAYER_HIDE_COMMENTS_THANKS_BUTTON = "player_hide_comments_thanks_button";
+    public static final String KEY_PLAYER_EXTERNAL_DOWNLOADER = "player_external_downloader";
+    public static final String KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON = "player_external_downloader_action_button";
+    public static final String KEY_PLAYER_EXTERNAL_DOWNLOADER_PACKAGE_NAME = "player_external_downloader_package_name";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_ADDITIONAL_SETTINGS = "player_hide_flyout_additional_settings";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_AMBIENT_MODE = "player_hide_flyout_ambient_mode";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_AUDIO_TRACK = "player_hide_flyout_audio_track";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_CAPTIONS = "player_hide_flyout_captions";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_HELP = "player_hide_flyout_help";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_LISTEN_WITH_YOUTUBE_MUSIC = "player_hide_flyout_listen_with_youtube_music";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_LOCK_SCREEN = "player_hide_flyout_lock_screen";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_LOOP_VIDEO = "player_hide_flyout_loop_video";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_PLAYBACK_SPEED = "player_hide_flyout_playback_speed";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_SLEEP_TIMER = "player_hide_flyout_sleep_timer";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_STABLE_VOLUME = "player_hide_flyout_stable_volume";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_VIDEO_QUALITY = "player_hide_flyout_video_quality";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_VIDEO_QUALITY_FOOTER = "player_hide_flyout_video_quality_footer";
+    public static final String KEY_PLAYER_HIDE_FLYOUT_WATCH_IN_VR = "player_hide_flyout_watch_in_vr";
+    public static final String KEY_PLAYER_DISABLE_HAPTICS_CHAPTERS = "player_disable_haptics_chapters";
+    public static final String KEY_PLAYER_DISABLE_HAPTICS_PRECISE_SEEKING = "player_disable_haptics_precise_seeking";
+    public static final String KEY_PLAYER_DISABLE_HAPTICS_SEEK_UNDO = "player_disable_haptics_seek_undo";
+    public static final String KEY_PLAYER_DISABLE_HAPTICS_TAP_AND_HOLD = "player_disable_haptics_tap_and_hold";
+    public static final String KEY_PLAYER_DISABLE_HAPTICS_ZOOM = "player_disable_haptics_zoom";
+    public static final String KEY_PLAYER_MINIPLAYER_TYPE = "player_miniplayer_type";
+    public static final String KEY_PLAYER_DISABLE_MINIPLAYER_DRAG_AND_DROP = "player_disable_miniplayer_drag_and_drop";
+    public static final String KEY_PLAYER_DISABLE_MINIPLAYER_HORIZONTAL_DRAG = "player_disable_miniplayer_horizontal_drag";
+    public static final String KEY_PLAYER_DISABLE_MINIPLAYER_ROUNDED_CORNERS = "player_disable_miniplayer_rounded_corners";
+    public static final String KEY_PLAYER_HIDE_MINIPLAYER_SUBTEXTS = "player_hide_miniplayer_subtexts";
+    public static final String KEY_PLAYER_HIDE_MINIPLAYER_OVERLAY_BUTTONS = "player_hide_miniplayer_overlay_buttons";
+    public static final String KEY_PLAYER_MINIPLAYER_INITIAL_SIZE = "player_miniplayer_initial_size";
+    public static final String KEY_PLAYER_MINIPLAYER_OPACITY = "player_miniplayer_opacity";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_AI_SUMMARY = "player_hide_description_ai_summary";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_ASK = "player_hide_description_ask";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_ATTRIBUTES = "player_hide_description_attributes";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_CHAPTERS = "player_hide_description_chapters";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_COURSE_PROGRESS = "player_hide_description_course_progress";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_EXPLORE = "player_hide_description_explore";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_EXPLORE_PODCAST = "player_hide_description_explore_podcast";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_EXPLORE_COURSE = "player_hide_description_explore_course";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_FEATURED_LINKS = "player_hide_description_featured_links";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_FEATURED_PLACES = "player_hide_description_featured_places";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_FEATURED_VIDEOS = "player_hide_description_featured_videos";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_GAMING = "player_hide_description_gaming";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_HOW_THIS_WAS_MADE = "player_hide_description_how_this_was_made";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_HYPE_POINTS = "player_hide_description_hype_points";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_INFO_CARDS = "player_hide_description_info_cards";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_KEY_CONCEPTS = "player_hide_description_key_concepts";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_MUSIC = "player_hide_description_music";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_QUIZZES = "player_hide_description_quizzes";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_SUBSCRIBE_BUTTON = "player_hide_description_subscribe_button";
+    public static final String KEY_PLAYER_HIDE_DESCRIPTION_TRANSCRIPT = "player_hide_description_transcript";
+    public static final String PLAYER_MINIPLAYER_TYPE_DEFAULT = "DEFAULT";
+    public static final String PLAYER_MINIPLAYER_TYPE_DISABLED = "DISABLED";
+    public static final String PLAYER_MINIPLAYER_TYPE_MINIMAL = "MINIMAL";
+    public static final String PLAYER_MINIPLAYER_TYPE_MODERN_1 = "MODERN_1";
+    public static final String PLAYER_MINIPLAYER_TYPE_MODERN_2 = "MODERN_2";
+    public static final String PLAYER_MINIPLAYER_TYPE_MODERN_3 = "MODERN_3";
+    public static final String PLAYER_MINIPLAYER_TYPE_MODERN_4 = "MODERN_4";
+
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
     private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
@@ -165,6 +278,114 @@ public final class AppForgeSettings {
                 KEY_HIDE_SHORTS_NAVIGATION_BAR
         };
         for (String key : offByDefault) DEFAULTS.put(key, "false");
+        String[] playerOffByDefault = new String[] {
+                "player_disable_ambient_mode_in_fullscreen",
+                "player_disable_double_tap_chapter_skip",
+                "player_disable_rolling_number_animations",
+                "player_enable_loop_video",
+                "player_exit_fullscreen_at_end_of_video",
+                "player_hide_autoplay_button",
+                "player_hide_captions_button",
+                "player_hide_cast_button",
+                "player_hide_channel_bar",
+                "player_hide_channel_watermark",
+                "player_hide_collapse_button",
+                "player_hide_crowdfunding_box",
+                "player_hide_emergency_boxes",
+                "player_hide_end_screen_cards",
+                "player_hide_end_screen_suggested_video",
+                "player_hide_fullscreen_button",
+                "player_hide_info_cards",
+                "player_hide_info_panels",
+                "player_hide_join_button",
+                "player_hide_live_chat_replay_button",
+                "player_hide_medical_panels",
+                "player_hide_player_controls_background",
+                "player_hide_player_popup_panels",
+                "player_hide_previous_next_buttons",
+                "player_hide_quick_actions",
+                "player_hide_related_videos",
+                "player_hide_related_videos_overlay",
+                "player_hide_subscribers_guidelines",
+                "player_hide_timed_reactions",
+                "player_hide_video_title",
+                "player_open_videos_in_fullscreen_portrait",
+                "player_show_copy_timestamp_url_button",
+                "player_show_copy_video_url_button",
+                "player_show_loop_video_button",
+                "player_show_speed_dialog_button",
+                "player_show_video_quality_button",
+                "player_disable_like_subscribe_glow",
+                "player_hide_comments_button",
+                "player_hide_download_button",
+                "player_hide_like_dislike_button",
+                "player_hide_remix_button",
+                "player_hide_save_button",
+                "player_hide_share_button",
+                "player_hide_ai_chat_summary",
+                "player_hide_ai_comments_summary",
+                "player_hide_channel_guidelines",
+                "player_hide_comments_by_members_header",
+                "player_hide_comments_section",
+                "player_hide_comments_section_in_home_feed",
+                "player_hide_community_guidelines",
+                "player_hide_comments_create_a_short_button",
+                "player_hide_comments_emoji_and_timestamp_buttons",
+                "player_hide_comments_preview_comment",
+                "player_hide_comments_thanks_button",
+                "player_external_downloader",
+                "player_external_downloader_action_button",
+                "player_hide_flyout_additional_settings",
+                "player_hide_flyout_ambient_mode",
+                "player_hide_flyout_audio_track",
+                "player_hide_flyout_captions",
+                "player_hide_flyout_help",
+                "player_hide_flyout_listen_with_youtube_music",
+                "player_hide_flyout_lock_screen",
+                "player_hide_flyout_loop_video",
+                "player_hide_flyout_playback_speed",
+                "player_hide_flyout_sleep_timer",
+                "player_hide_flyout_stable_volume",
+                "player_hide_flyout_video_quality",
+                "player_hide_flyout_video_quality_footer",
+                "player_hide_flyout_watch_in_vr",
+                "player_disable_haptics_chapters",
+                "player_disable_haptics_precise_seeking",
+                "player_disable_haptics_seek_undo",
+                "player_disable_haptics_tap_and_hold",
+                "player_disable_haptics_zoom",
+                "player_disable_miniplayer_drag_and_drop",
+                "player_disable_miniplayer_horizontal_drag",
+                "player_disable_miniplayer_rounded_corners",
+                "player_hide_miniplayer_subtexts",
+                "player_hide_miniplayer_overlay_buttons",
+                "player_hide_description_ai_summary",
+                "player_hide_description_ask",
+                "player_hide_description_attributes",
+                "player_hide_description_chapters",
+                "player_hide_description_course_progress",
+                "player_hide_description_explore",
+                "player_hide_description_explore_podcast",
+                "player_hide_description_explore_course",
+                "player_hide_description_featured_links",
+                "player_hide_description_featured_places",
+                "player_hide_description_featured_videos",
+                "player_hide_description_gaming",
+                "player_hide_description_how_this_was_made",
+                "player_hide_description_hype_points",
+                "player_hide_description_info_cards",
+                "player_hide_description_key_concepts",
+                "player_hide_description_music",
+                "player_hide_description_quizzes",
+                "player_hide_description_subscribe_button",
+                "player_hide_description_transcript"
+        };
+        for (String key : playerOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_PLAYER_OVERLAY_OPACITY, "100");
+        DEFAULTS.put(KEY_PLAYER_EXTERNAL_DOWNLOADER_PACKAGE_NAME, "com.deniscerri.ytdl");
+        DEFAULTS.put(KEY_PLAYER_MINIPLAYER_TYPE, PLAYER_MINIPLAYER_TYPE_DEFAULT);
+        DEFAULTS.put(KEY_PLAYER_MINIPLAYER_INITIAL_SIZE, "192");
+        DEFAULTS.put(KEY_PLAYER_MINIPLAYER_OPACITY, "100");
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;
@@ -373,6 +594,19 @@ public final class AppForgeSettings {
             p.edit().putString(key, value).apply();
         } catch (Throwable ignored) {
         }
+    }
+
+    public static int getInt(String key, int defaultValue) {
+        String value = getString(key, String.valueOf(defaultValue));
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (Throwable ignored) {
+            return defaultValue;
+        }
+    }
+
+    public static void setInt(Context context, String key, int value) {
+        setString(context, key, String.valueOf(value));
     }
 
     public static void setDefaultSpoofVersion(String targetVersion) {

@@ -521,7 +521,13 @@ public final class AppForgeShorts {
     public static boolean shouldNotOpenFullscreen(boolean original) {
         try {
             Boolean pending = pendingFullscreen;
-            if (pending == null) return original;
+            if (pending == null) {
+                if (AppForgeSettings.isEnabled(
+                        AppForgeSettings.KEY_PLAYER_OPEN_VIDEOS_FULLSCREEN_PORTRAIT)) {
+                    return false;
+                }
+                return original;
+            }
             pendingFullscreen = null;
             return !pending.booleanValue();
         } catch (Throwable ignored) {
