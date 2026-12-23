@@ -4,14 +4,42 @@ Last updated: 2026-12-23
 
 ## Current release state
 
-- Latest commit on `main`: `a435e78` — `feat(shorts): port ReVanced Shorts settings options`
-- Latest published signed patch bundle: **`1.9.20-patches9`** on release `v1.9.20`
-  (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`)
+- Latest source commit on `main`: `0280d83` — `feat(player): port ReVanced Player settings options`
+- Latest published signed patch bundle: **`1.9.20-patches10`** on release `v1.9.20`
+  (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`,
+  contains `PlayerPatch`)
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches9`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches10`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-player5` (includes the Player options from
+`0280d83`):
+- AppForge Settings → Player renders all seven submenus (Action buttons,
+  Comments, External downloads, Flyout menu, Haptic feedback, Miniplayer, Video
+  description) and the main Player switches/sliders. Miniplayer type chooser
+  lists Disabled/Default/Minimal/Modern 1-4; External downloads shows the
+  downloader package field.
+- Patcher applied `Player Resources` and `Player`; DEX probe verified all hooks
+  injected: shared element filter chain, `Lngg.G/F` overlay/controls view hooks,
+  `Lngd.mA` overlay buttons container, `YouTubePlayerViewNotForReflection.onLayout`
+  ambient color, `Lahmb.a` rolling numbers, `Laovu` double-tap chapters,
+  `Lahny.U` popup panels, `Lapqz.aF` playback state, `Laozw.v` video id,
+  `Life.e` external downloader, end screen card view methods, miniplayer
+  `Lppw`/`Lbpak`/`Lndu` hooks and granular `skipHaptic` guards.
+- Hide Share + Hide Like and Dislike hides action buttons; Hide comments section
+  removes comments; Hide video title removes overlay heading. Logs:
+  `AppForgePlayer: Filtered action-share/comments-section/player-video-title`.
+- Hide Fullscreen button keeps portrait and leaves `fullscreen_button` at 0
+  width; controls view-tree pass works after attach.
+- Overlay buttons row `URL+T URL Loop ON Speed` renders; URL and timestamp copy
+  log `Copied URL ...&t=NNs`; speed dialog selection logs `Playback speed set to 1.5`.
+- No `VerifyError`/crash on launch or playback.
+- Remaining device verification notes are tracked in `docs/known-issues.md`
+  (Player entry): quality selection application, watch-page related videos list,
+  end-of-video loop/exit fullscreen test, miniplayer visual polish and real
+  external downloader launch.
 
 Using local test build `test-2123-shorts10` (includes the Shorts options from
 `a435e78`):

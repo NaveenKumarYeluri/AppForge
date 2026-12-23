@@ -225,6 +225,64 @@ Targets are located by bytecode shape/strings rather than hardcoded obfuscated
 class names. The approach is inspired by ReVanced's Shorts patches; the
 implementation is independent AppForge code.
 
+## Player system
+
+`PlayerPatch.kt` and `PlayerResourcesPatch.kt` implement the ReVanced-style
+Player settings page using `AppForgePlayer.java` and the shared Elements/Litho
+filter:
+
+- **Components and surfaces** (`AppForgePlayer.isFiltered`): action buttons
+  (glow/like-dislike/download/remix/save/share/comments), Comments sections,
+  Video description sections, Flyout menu items, player overlays/info
+  panels/timed reactions/quick actions, live-chat replay, subscribers
+  guidelines, channel bar/watermark and related video overlays are matched by
+  component identifier/path and raw element proto bytes passed from the shared
+  converter hook (`AppForgeAds.isFiltered(..., byte[])`).
+- **Player controls views**: `AppForgePlayer` registers the controls layout and
+  overlay roots located through resolved resource IDs (`controls_layout_stub`,
+  `scrim_overlay`, `inset_overlay_view_layout`, `bottom_ui_container_stub`).
+  Once attached, a view-tree observer and global-layout pass hides Autoplay,
+  Captions, Cast, Collapse, Fullscreen and Previous/Next controls, removes
+  ImageView backgrounds for Hide player controls background, applies Player
+  overlay opacity to `scrim_overlay`, remembers the fullscreen button for
+  Exit fullscreen at end, and syncs setting changes.
+- **Overlay buttons**: `bottom_ui_container` gets a programmatic button row for
+  Copy URL, Copy timestamp URL, Loop toggle, Speed dialog and Quality dialog
+  (when enabled). `Laozw.v()` (the playback descriptor's video-id getter) is
+  wrapped to populate `AppForgePlayer.onVideoId`, and `Lapqz` is captured by the
+  playback-state hook for current-time and speed reflection.
+- **Playback hooks**: the playback-state change method (`Lapqz.aF(Lapan;)V`) is
+  hooked at entry with `AppForgePlayer.onPlayerPlaybackState`; on `ENDED` it
+  seeks to 0 through the controller's seek method when Enable loop video is on,
+  otherwise clicks the remembered fullscreen button when Exit fullscreen at end
+  is on. `YouTubePlayerViewNotForReflection.onLayout` wraps the fullscreen
+  background colour for Disable Ambient mode in fullscreen. `Laovu` constructor
+  / seek-source method wrap the boolean for Disable double tap chapter skip.
+  The rolling-number view (`Lahmb.a(Bitmap)`) switches to plain text when
+  Disable rolling number animations is on. `Lahny.U` suppresses auto popup
+  panels. End screen card `f()` view methods are wrapped to hide cards/video.
+- **Haptics**: `DisableHapticFeedbackPatch` now calls
+  `AppForgePlayer.skipHaptic(granularKey)`, gating each of the five haptic
+  controllers on the master Disable haptic feedback key OR its granular Player
+  key.
+- **Miniplayer**: feature-flag literals in `Lppw.<init>` and `Lbpak.de()` map to
+  `AppForgePlayer` miniplayer helpers for type (Default/Disabled/Minimal/Modern
+  1-4), drag/horizontal drag/corners/subtexts/overlay buttons/initial size and
+  opacity. `Lndu` view methods are wrapped for miniplayer button/subtitle/opacity
+  handling.
+- **External downloads**: `Life.e(Map, ..., String, ...)` is wrapped with
+  `AppForgePlayer.inAppDownloadButtonOnClick(videoId)` to launch the configured
+  downloader package.
+- Settings defaults live in `AppForgeSettings.java`: all new boolean Player
+  hide/behaviour keys default off to preserve stock Player UI until enabled;
+  overlay opacity and miniplayer opacity default to 100, initial miniplayer size
+  to 192, miniplayer type to Default, and the external downloader package to
+  `com.deniscerri.ytdl`.
+
+Targets are located by bytecode shape, resource IDs resolved from
+`resources.arsc`, and stable protocol strings. The approach is inspired by
+ReVanced's Player patches; implementation is independent AppForge code.
+
 ## Diagnostics
 
 `CloneDiag.java` writes lifecycle/crash diagnostics to

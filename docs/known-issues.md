@@ -176,6 +176,52 @@ Use this template when adding an issue:
   should still be checked on 21.47.483 when available; if a component leaks,
   add its path/buffer marker to `AppForgeShorts.java`.
 
+### Player (ReVanced-style options)
+
+- Status: **Implemented** in `0280d83` / `1.9.20-patches10`; local test clone
+  `test-2123-player5`, Android 9.
+- Settings: AppForge Settings -> Player mirrors the visible ReVanced Player
+  menu: Action buttons, Comments, External downloads, Flyout menu, Haptic
+  feedback, Miniplayer, Video description and all main Player switches/sliders
+  listed in `docs/testing-android9.md`. New boolean toggles default OFF;
+  overlay opacity/miniplayer opacity default 100, miniplayer initial size 192,
+  miniplayer type Default, downloader package `com.deniscerri.ytdl`.
+- Implementation: `PlayerPatch.kt` + `PlayerResourcesPatch.kt` +
+  `AppForgePlayer.java`. DEX probe confirmed all hooks injected:
+  element filter chain, overlay/controls view hooks, ambient mode, rolling
+  numbers, double-tap chapters, popup panels, playback state, video-id getter,
+  external downloader override, end screen card views, miniplayer flags/view
+  hooks and granular haptic guards.
+- Verified Android 9:
+  - Player category and all seven submenus render; Miniplayer type chooser
+    lists Disabled/Default/Minimal/Modern 1-4; External downloads shows package
+    field; all main Player switches render.
+  - Enabling Hide Share + Hide Like and Dislike hides the action buttons
+    (`AppForgePlayer: Filtered action-share`); Hide comments section removes
+    the comments panel (`Filtered comments-section` on
+    `video_metadata_carousel`); Hide video title removes the overlay heading
+    (`Filtered player-video-title`).
+  - Hide Fullscreen button keeps the watch page in portrait and leaves
+    `fullscreen_button` with 0 width in the view hierarchy.
+  - Custom overlay buttons appear (`URL+T URL Loop ON Speed`); URL and
+    timestamp copy log `AppForgePlayer: Copied URL ...` (timestamp includes
+    `&t=NNs`); speed dialog selection logs `Playback speed set to 1.5`.
+  - No `VerifyError`/crash on launch or video playback.
+- Known limitations / follow-up:
+  - Video quality overlay button opens an informational quality dialog; it
+    does not yet apply a quality selection through YouTube internals.
+  - Hide related videos currently filters only `fullscreen_related_videos`
+    components; the watch-page related list item-count hook is not ported.
+  - Loop-video end-of-playback seek and Exit fullscreen at end were built and
+    hooks confirmed, but end-of-video behavior still needs a focused device
+    playback test on 21.23.485/21.47.483.
+  - Miniplayer style switching and its view sub-options need visual verification
+    on a real miniplayer transition; External downloads needs a real installed
+    downloader package (e.g. Seal/YTDL) for end-to-end launch verification.
+  - Flyout/description buffer-icon filters follow ReVanced's icon markers; if a
+    surface leaks on a newer YouTube build add its path/icon marker to
+    `AppForgePlayer.java`.
+
 ### Location resets to US
 - Status: External/stock YouTube + microG `SetClientSettingCommand: Failed to
   update client setting: I18N_REGION` occurs even with Default White stock theme

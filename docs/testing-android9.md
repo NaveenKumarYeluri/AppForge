@@ -121,6 +121,66 @@ not a stale build.
 - Toggle Autoplay Shorts and Disable Shorts background play; verify Shorts
   repeat vs auto-advance and background playback behavior.
 
+### Player
+
+- AppForge Settings → Player should list the seven submenus (Action buttons,
+  Comments, External downloads, Flyout menu, Haptic feedback, Miniplayer,
+  Video description) and the main Player options: Disable Ambient mode in
+  fullscreen, Disable auto captions, Disable double tap chapter skip, Disable
+  rolling number animations, Enable loop video, Exit fullscreen mode at end of
+  video, Hide Autoplay/Captions/Cast/Collapse/Fullscreen/Previous & Next
+  buttons, Hide channel bar/watermark, Hide crowdfunding/emergency/info/medical
+  panels, Hide Join/Live chat replay, Hide player controls background, Hide
+  player popup panels, Hide quick actions, Hide related videos/overlay, Hide
+  subscribers guidelines, Hide timed reactions, Hide video title, Open videos
+  in fullscreen portrait, Player overlay opacity, and Show copy timestamp URL /
+  copy video URL / loop video / speed dialog / video quality buttons.
+- Player submenus should list all entries:
+  - Action buttons: Disable Like and Subscribe glow, Hide Comments, Download,
+    Like and Dislike, Remix, Save, Share.
+  - Comments: 11 toggles (AI chat/comments summary, channel/community
+    guidelines, Comments by members header, comments section / home feed,
+    Create a Short, Emoji and Timestamp, preview comment, Thanks).
+  - External downloads: show external download button, override Download
+    action button, downloader package name.
+  - Flyout menu: 14 hide toggles (Additional settings, Ambient mode, Audio
+    track, Captions, Help & feedback, Listen with YouTube Music, Lock screen,
+    Loop video, Playback speed, Sleep timer, Stable volume, video quality menu,
+    quality footer, Watch in VR).
+  - Haptic feedback: chapters, precise seeking, seek undo, tap and hold, zoom.
+  - Miniplayer: Miniplayer type (Disabled/Default/Minimal/Modern 1-4), Disable
+    drag and drop, Disable horizontal drag gesture, Disable rounded corners,
+    Hide subtexts, Hide overlay buttons, Initial size, Overlay opacity.
+  - Video description: 20 hide sections (AI summary, Ask, Attributes, Chapters,
+    Course progress, Explore, podcast/course, Featured links/places/videos,
+    Gaming, How this content was made, Hype points, Info cards, Key concepts,
+    Music, Quizzes, Subscribe button, Transcript).
+- Filter verification: on the test watch page, enabling Hide Share + Hide Like
+  and Dislike hides those action buttons (`AppForgePlayer: Filtered
+  action-share`), Hide comments section removes the comments panel
+  (`Filtered comments-section` on `video_metadata_carousel`), and Hide video
+  title removes the overlay heading (`Filtered player-video-title`).
+- Controls verification: enable Hide Fullscreen button; open a video and tap
+  the fullscreen button area (~1015,650 portrait) — the screen must stay
+  portrait and `dumpsys activity top` shows `fullscreen_button` bounds width 0.
+  Enable Player overlay opacity and verify `scrim_overlay` image alpha changes.
+- Overlay buttons: enable Show copy video URL / copy timestamp URL / loop /
+  speed buttons; open a video and show controls. A custom `URL+T URL Loop ON
+  Speed` row appears near the top of the player overlay. Tapping URL/URL+T logs
+  `AppForgePlayer: Copied URL https://www.youtube.com/watch?v=...` (timestamp
+  includes `&t=NNs`), Speed opens a speed dialog and selecting 1.5x logs
+  `Playback speed set to 1.5`.
+- Haptic sub-toggles use the existing haptic controller fingerprints; each
+  granular key is ORed with the existing master Disable haptic feedback key.
+- Miniplayer type/flags and view hooks are injected via stock feature-flag
+  literals (`45623000`, `45628752`, `45630429`, `45628823`, `45652224`,
+  `45658112`, `45644360`, `45640023`, `45657015`) and `Lndu` resource IDs;
+  verify modern/minimal/disabled styles, drag, subtexts and overlay buttons on
+  a real miniplayer transition.
+- External downloads: enable Override Download action button and set a real
+  installed downloader package name (default `com.deniscerri.ytdl`); tapping
+  Download should launch that app with the current watch URL.
+
 ### Ads (full ad blocker)
 
 - AppForge Settings -> Ads should list 13 entries when all Hide Ads options

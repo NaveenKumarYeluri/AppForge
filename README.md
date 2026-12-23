@@ -40,7 +40,7 @@ Patches are implemented specifically for this project against each app's code.
   succeeds (or longer, if "Keep source APK" is enabled).
 - **Install or save** — after a successful run, install the result directly or
   save the APK anywhere through the system file picker.
-- **In-app settings** — patched YouTube builds include an **AppForge Settings** toolbar entry styled like YouTube's own settings icon. The settings home lists parent categories (Themes, Ads, Playback, Interface, Network, Sharing, Shorts, Diagnostics) and opens categorised child pages with runtime toggles, so every applied patch can be enabled or disabled without re-patching. The Shorts page mirrors ReVanced's Shorts settings with autoplay/background controls, per-surface Shorts feed hiding, a 32-toggle Shorts player component page, and an Open Shorts with chooser.
+- **In-app settings** — patched YouTube builds include an **AppForge Settings** toolbar entry styled like YouTube's own settings icon. The settings home lists parent categories (Themes, Ads, Playback, Player, Interface, Network, Sharing, Shorts, Diagnostics) and opens categorised child pages with runtime toggles, so every applied patch can be enabled or disabled without re-patching. The Shorts page mirrors ReVanced's Shorts settings with autoplay/background controls, per-surface Shorts feed hiding, a 32-toggle Shorts player component page, and an Open Shorts with chooser. The Player page mirrors ReVanced's Player menu with Action buttons, Comments, External downloads, Flyout menu, Haptic feedback, Miniplayer and Video description subpages plus all main Player switches, overlay opacity, custom overlay buttons and loop/fullscreen controls.
 - **Themes** — selectable themes in AppForge Settings with Indian names and a palette preview (background, foreground, accent and surface) on every item:
   - **Stock YouTube themes** — **Default White** and **Default Dark** keep YouTube's original colours with no AppForge colour overrides, while still following the selected light/dark mode.
   - **Normal themes** — white, black and grey backgrounds with multiple accents: Chandan White, Lotus White, Neelkanth White, Mehndi White, Haldi White, Kumkum White, Jamun White; Kajal Black, Sindoor Black, Neel Black, Panna Black, Gulabi Black, Sona Black, Morpankh Black; Badal Grey, Kesar Grey, Panna Grey, Rani Grey, Chakra Grey, Kumkum Grey. Works on every supported Android version.
@@ -126,9 +126,10 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Change share sheet | Uses the system share sheet instead of YouTube's custom app list. |
 | Disable resuming Shorts on startup | Opens the home feed instead of resuming the Shorts player on launch. |
 | Shorts | Mirrors ReVanced's Shorts settings page: Autoplay Shorts, Autoplay Shorts background play, Disable resuming Shorts player, Disable Shorts background play, Hide Shorts in channel page/Home/search/Subscriptions/video description/watch history, 32 independent Shorts player component toggles, Hide navigation bar, and Open Shorts with (Shorts player, Regular player, Regular player fullscreen). Runtime toggles live in AppForge Settings -> Shorts. |
+| Player | Mirrors ReVanced's Player settings page: Action buttons (glow, Comments, Download, Like/Dislike, Remix, Save, Share), Comments components, External downloads (external download button, override Download action, package name), Flyout menu items, Haptic feedback sub-toggles, Miniplayer type/drag/corners/subtexts/overlay buttons/size/opacity, Video description sections, and main Player switches (ambient mode, double-tap chapter skip, rolling numbers, loop video, exit fullscreen at end, player button/panel hiding, overlay opacity, custom copy URL/timestamp/loop/speed/quality overlay buttons, Open videos in fullscreen portrait). Runtime toggles live in AppForge Settings -> Player. |
 | Disable layout updates | Blocks remote layout/config headers that change the UI. |
 
-Verified on YouTube 21.23.485: Hide Ads, Shorts, Background Playback and default-on
+Verified on YouTube 21.23.485: Hide Ads, Shorts, Player, Background Playback and default-on
 Fix video playback (including playback and seeking past 60 seconds).
 
 Patch compatibility is version-specific. YouTube's code changes every release;
@@ -166,6 +167,13 @@ repeatable helper-build, local-APK and device-capture scripts live under
   locates targets by bytecode shape/protocol strings, `AppForgeShorts.java`
   performs its own component matching and state handling, and no ReVanced code
   was copied.
+- The Player settings, component/feed filters, player view hooks, overlay
+  buttons, miniplayer controls, haptics and external downloader hooks were
+  inspired by the [ReVanced](https://github.com/ReVanced/revanced-patches)
+  project's Player patches. AppForge's implementation is independent:
+  `PlayerPatch.kt` locates targets by bytecode shape and resolved resource IDs,
+  `AppForgePlayer.java` performs its own component matching and runtime
+  handling, and no ReVanced code was copied.
 - Custom microG and YouTube patch compatibility follow the ReVanced ecosystem;
   AppForge never modifies or replaces the stock YouTube app.
 - The `IOS_PRODUCER` fallback client parameters and the observation that its
