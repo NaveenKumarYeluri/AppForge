@@ -27,6 +27,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -52,6 +54,10 @@ public final class AppForgeGeneral {
     private static final WeakHashMap<View, Boolean> PIVOT_CONTAINER_MANAGED = new WeakHashMap<View, Boolean>();
     private static final WeakHashMap<View, Boolean> PIVOT_SWAPPED = new WeakHashMap<View, Boolean>();
     private static final WeakHashMap<View, Boolean> SPLASH_MANAGED = new WeakHashMap<View, Boolean>();
+    private static final WeakHashMap<View, Drawable> LOADING_ORIGINAL_BACKGROUNDS =
+            new WeakHashMap<View, Drawable>();
+    private static volatile long lastViewerDialogCheck;
+    private static volatile int viewerWatcherState;
     private static final WeakHashMap<ImageView, ImageView.ScaleType> HEADER_SCALE_TYPES =
             new WeakHashMap<ImageView, ImageView.ScaleType>();
 
@@ -334,7 +340,179 @@ public final class AppForgeGeneral {
             applyToolbarButtons(activity, decor);
             applyPivotBar(findPivotBar(activity, decor));
             applySplashViewVisibility(activity, decor);
+            applyLoadingScreenBackground(activity, decor, accent, background);
+            watchViewerDiscretionDialog(decor);
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyLoadingScreenBackground(Activity activity, View decor,
+                                                     int accent, int background) {
+        try {
+            Resources resources = activity.getResources();
+            int id = resources.getIdentifier(
+                    "loading_layout", "id", activity.getPackageName());
+            if (id == 0) return;
+            View loading = decor.findViewById(id);
+            if (loading == null) return;
+            String style = AppForgeSettings.getString(
+                    AppForgeSettings.KEY_GENERAL_SPLASH_SCREEN_STYLE,
+                    AppForgeSettings.SPLASH_STYLE_COLOR);
+            boolean gradient = AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_GENERAL_ENABLE_GRADIENT_LOADING_SCREEN);
+            if (AppForgeSettings.SPLASH_STYLE_DISABLED.equals(style)) {
+                restoreLoadingBackgrounds();
+                if (loading.getVisibility() != View.GONE) {
+                    loading.setVisibility(View.GONE);
+                    SPLASH_MANAGED.put(loading, Boolean.TRUE);
+                }
+                return;
+            }
+            if (Boolean.TRUE.equals(SPLASH_MANAGED.get(loading))) {
+                if (loading.getVisibility() != View.VISIBLE) loading.setVisibility(View.VISIBLE);
+                SPLASH_MANAGED.remove(loading);
+            }
+            boolean loadingVisible = loading != null
+                    && loading.getVisibility() == View.VISIBLE && loading.getWidth() > 0;
+            if (gradient || AppForgeSettings.SPLASH_STYLE_BLACK_AND_WHITE.equals(style)) {
+                Drawable loadingDrawable = buildLoadingBackground(
+                        background, accent, style, gradient);
+                if (loadingDrawable != null) {
+                    applyLoadingDrawable(loading, loadingDrawable);
+                    if (loadingVisible) {
+                        applyLoadingDrawable(decor, loadingDrawable, false);
+                    } else {
+                        restoreLoadingBackgrounds();
+                        applyLoadingDrawable(loading, loadingDrawable);
+                    }
+                }
+            } else {
+                restoreLoadingBackgrounds();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyLoadingDrawable(View view, Drawable drawable) {
+        applyLoadingDrawable(view, drawable, true);
+    }
+
+    private static void applyLoadingDrawable(View view, Drawable drawable, boolean recurse) {
+        if (view == null || drawable == null) return;
+        try {
+            if (view instanceof ViewGroup) {
+                if (!LOADING_ORIGINAL_BACKGROUNDS.containsKey(view)) {
+                    LOADING_ORIGINAL_BACKGROUNDS.put(view, view.getBackground());
+                }
+                view.setBackgroundDrawable(drawable);
+                if (!recurse) return;
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    applyLoadingDrawable(group.getChildAt(i), drawable, true);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void restoreLoadingBackgrounds() {
+        try {
+            if (LOADING_ORIGINAL_BACKGROUNDS.isEmpty()) return;
+            List<View> views = new ArrayList<View>(LOADING_ORIGINAL_BACKGROUNDS.keySet());
+            for (View view : views) {
+                if (view == null) continue;
+                view.setBackgroundDrawable(LOADING_ORIGINAL_BACKGROUNDS.get(view));
+            }
+            LOADING_ORIGINAL_BACKGROUNDS.clear();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void watchViewerDiscretionDialog(View activityDecor) {
+        try {
+            if (!AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_GENERAL_REMOVE_VIEWER_DISCRETION_DIALOG)) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            if (now - lastViewerDialogCheck < 500L) return;
+            lastViewerDialogCheck = now;
+            Class<?> globalClass = Class.forName("android.view.WindowManagerGlobal");
+            Method getInstance = globalClass.getMethod("getInstance");
+            Object instance = getInstance.invoke(null);
+            Field viewsField = globalClass.getDeclaredField("mViews");
+            viewsField.setAccessible(true);
+            Object value = viewsField.get(instance);
+            if (!(value instanceof List)) return;
+            if (viewerWatcherState == 0) {
+                viewerWatcherState = 1;
+                logAction("Viewer discretion watcher active");
+            }
+            List<?> roots = new ArrayList<Object>((List<?>) value);
+            for (Object item : roots) {
+                if (!(item instanceof View)) continue;
+                View root = (View) item;
+                if (root == activityDecor) continue;
+                if (acceptViewerDiscretionRoot(root)) return;
+            }
+        } catch (Throwable error) {
+            if (viewerWatcherState == 0) {
+                viewerWatcherState = -1;
+                logAction("Viewer discretion watcher unavailable: " + error);
+            }
+        }
+    }
+
+    private static boolean acceptViewerDiscretionRoot(View root) {
+        try {
+            StringBuilder text = new StringBuilder();
+            List<View> clickable = new ArrayList<View>();
+            collectDialogText(root, text, clickable);
+            String value = text.toString().toLowerCase(Locale.ROOT);
+            boolean matches = value.contains("discretion")
+                    || (value.contains("inappropriate") && value.contains("video"))
+                    || value.contains("age-restricted")
+                    || value.contains("age restricted")
+                    || value.contains("not suitable for some users")
+                    || value.contains("mature content");
+            if (!matches) return false;
+            for (View candidate : clickable) {
+                CharSequence label = candidate instanceof TextView
+                        ? ((TextView) candidate).getText() : null;
+                if (label == null) label = candidate.getContentDescription();
+                if (label == null) continue;
+                String button = label.toString().trim().toLowerCase(Locale.ROOT);
+                if (button.equals("i understand")
+                        || button.equals("continue")
+                        || button.equals("accept")
+                        || button.equals("i agree")
+                        || button.equals("got it")
+                        || button.equals("ok")
+                        || button.equals("okay")) {
+                    candidate.performClick();
+                    logAction("Accepted viewer discretion dialog");
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void collectDialogText(View view, StringBuilder text,
+                                          List<View> clickable) {
+        if (view == null) return;
+        if (view instanceof TextView) {
+            CharSequence value = ((TextView) view).getText();
+            if (value != null) text.append(' ').append(value);
+        }
+        if (view.isClickable() && !(view instanceof ViewGroup)) clickable.add(view);
+        else if (view.isClickable() && view instanceof TextView) clickable.add(view);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectDialogText(group.getChildAt(i), text, clickable);
+            }
         }
     }
 
