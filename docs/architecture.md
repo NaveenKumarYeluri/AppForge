@@ -33,7 +33,7 @@ Three Java helpers under `appforge-patches/tools/` are compiled with `javac` +
 
 | Java source | Generated Kotlin | Purpose |
 |---|---|---|
-| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry, ad filter, Shorts runtime and runtime ad/Shorts hooks |
+| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry, ad filter, Shorts/Player/Feed runtime and runtime hooks |
 | `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` | `youtube/spoof/SpoofStreamsDex.kt` | Stream fetch/rewrite/injection |
 | `tools/clone-diag/dev/appforge/diag/CloneDiag.java` | `youtube/diag/CloneDiagDex.kt` | Diagnostics log file |
 
@@ -282,6 +282,57 @@ filter:
 Targets are located by bytecode shape, resource IDs resolved from
 `resources.arsc`, and stable protocol strings. The approach is inspired by
 ReVanced's Player patches; implementation is independent AppForge code.
+
+## Feed system
+
+`FeedPatch.kt` and `FeedResourcesPatch.kt` implement the ReVanced-style Feed
+settings page using `AppForgeFeed.java` and the shared Elements/Litho filter:
+
+- **Feed component filters** (`AppForgeFeed.isFiltered`): channel page buttons
+  (Community, Join, Store, Subscribe, links preview, members shelf, For You
+  shelf) scoped to `channel_profile.e`/`page_header.e`; chips/image/post
+  shelves; community posts; movies section; surveys; visual spacers; notify-me
+  button; recommendation labels; show more button; feed overflow/mix playlists;
+  filter bars; and keyword filtering across video cards. Keyword rules are
+  cached from the multi-line setting, support quoted newly trimmed phrases and
+  global whole-word matching, skip media/URL runs, and apply per surface
+  (Home, Subscriptions, search) using `AppForgeShorts` tab/search state.
+- **Subtitle cleanup**: the stock TextComponentSpec class is located by its
+  `TextComponentSpec: extension with unsupported format.` marker and its
+  `CharSequence`-returning methods wrap results through
+  `AppForgeFeed.transformFeedSubtitle`, which removes view-count and
+  upload-time segments (supports compact formats such as `2d ago`, `1mo ago`).
+- **View hooks**: `FeedResourcesPatch` resolves `layout/album_card`,
+  `layout/content_pill`, `layout/bar`, `id/extended_fab_view_stub`,
+  `dimen/filter_bar_height`, `dimen/bar_container_height`,
+  `dimen/bar_separator_height`, `layout/related_chip_cloud`,
+  `layout/related_chip_cloud_reduced_margins`, `layout/action_bar_ringo`,
+  `layout/action_bar_ringo_stub`, `id/youtube_logo` and expand-button layouts.
+  `FeedPatch` hooks inflated views to hide album cards, latest videos buttons,
+  related filter bars and show-more views; clips feed/search filter bar heights
+  to 0; replaces the header `ImageView.setImageDrawable` call with
+  `AppForgeFeed.applyHeaderDrawable` to substitute the regular YouTube wordmark
+  when Hide YouTube Doodles is enabled; and hides the floating microphone FAB.
+- **Channel tabs**: the stock TabListController equivalent is located by the
+  `TabRenderer.content contains SectionListRenderer` marker; its bind method
+  is injected with a `shouldHideChannelTab(title)` check, skipping tab views
+  whose title matches the configured list.
+- **Feed flyout menu filter**: bottom sheet item builders (methods containing
+  the `Text missing for BottomSheetMenuItem` marker) wrap their CharSequence
+  title lookup through `filterFeedFlyoutMenuItem`, returning null for matching
+  menu item names so the overflow item is omitted.
+- **You may like suggestion section**: the search suggestions setter is
+  located by its class's `search_with_your_voice` marker and a single model
+  parameter containing two Strings and a Collection; `filterYouMayLikeSuggestions`
+  clears non-history items when the section header is empty.
+- **Settings defaults**: all 41 Feed boolean toggles default OFF; the three
+  text inputs (feed flyout filter, channel tab filter, keywords to hide) default
+  empty. Settings live under AppForge Settings -> Feed with Channel page,
+  Filter bar and Hide keyword content subpages.
+
+Targets are located by resource IDs, bytecode shape and marker strings. The
+approach is inspired by ReVanced's Feed and layout component patches;
+implementation is independent AppForge code.
 
 ## Diagnostics
 

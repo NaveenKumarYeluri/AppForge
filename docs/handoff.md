@@ -1,18 +1,39 @@
 # Session Handoff
 
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 
 ## Current release state
 
-- Latest source commit on `main`: `0280d83` — `feat(player): port ReVanced Player settings options`
-- Latest published signed patch bundle: **`1.9.20-patches10`** on release `v1.9.20`
+- Latest source commit on `main`: `5bfc50d` — `feat(feed): port ReVanced Feed settings options`
+- Latest published signed patch bundle: **`1.9.20-patches11`** on release `v1.9.20`
   (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`,
-  contains `PlayerPatch`)
+  contains `FeedPatch` and `PlayerPatch`)
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches10`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches11`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-feed3` (includes the Feed options from
+`5bfc50d`):
+- AppForge Settings -> Feed renders Channel page, Filter bar and Hide keyword
+  content subpages plus all main Feed switches; Settings back navigation now
+  works from Player/Feed pages and all subpages.
+- Patcher applied `Feed Resources` and `Feed`, with all 13 Feed hook steps
+  succeeding: element filter, album cards, latest videos button, floating
+  microphone, feed/search/related filter bars, show more button, subtitle
+  cleanup, doodles, channel tabs, feed flyout menu, you may like section.
+- Verified on device: community post hiding, visual spacer hiding, view-count
+  and upload-time removal (`2d ago`, `1mo ago`), keyword filtering on Home and
+  search results, channel tab filter removes `Shorts`, links preview and
+  Subscribe hide on a channel page, feed overflow filter removes
+  `Not interested`, doodles replaced with regular wordmark, search filter bar
+  hidden in search results, floating microphone hook runs, no
+  `VerifyError`/crash.
+- Remaining Feed follow-ups are tracked in `docs/known-issues.md`: You may like
+  suggestion test, related/history filter bar on signed-in surfaces, show more
+  / album cards / Latest videos visual checks, and search-bar suggestion keyword
+  edge case.
 
 Using local test build `test-2123-player5` (includes the Player options from
 `0280d83`):

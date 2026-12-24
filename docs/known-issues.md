@@ -222,6 +222,52 @@ Use this template when adding an issue:
     surface leaks on a newer YouTube build add its path/icon marker to
     `AppForgePlayer.java`.
 
+### Feed (ReVanced-style options)
+
+- Status: **Implemented** in `5bfc50d` / `1.9.20-patches11`; local test clone
+  `test-2123-feed3`, Android 9.
+- Settings: AppForge Settings -> Feed mirrors the visible ReVanced Feed menu:
+  Channel page (8 toggles + channel tab filter text box), Filter bar (4 hide
+  in-surface toggles), Hide keyword content (3 surface toggles, keywords text
+  box, Match whole words), Enable feed flyout menu filter + feed flyout filter
+  text box, and 21 main Feed hide toggles listed in
+  `docs/testing-android9.md`. All 41 boolean toggles default OFF; text fields
+  default empty.
+- Implementation: `FeedPatch.kt` + `FeedResourcesPatch.kt` +
+  `AppForgeFeed.java`. Patcher log showed all 13 Feed hook steps succeeded on
+  21.23.485 (element filter, album cards, latest videos button, floating
+  microphone, feed/search/related filter bars, show more button, subtitle,
+  doodles, channel tabs, feed flyout menu, you may like section).
+- Verified Android 9:
+  - Feed page and all three subpages render with expected labels; back
+    navigation from Player/Feed pages returns correctly to the previous page
+    (fixed `parentPage(PAGE_PLAYER)` infinite loop).
+  - Hide community posts, visual spacer, view count and upload time work on
+    Home and search (subtitle cleanup removes `2d ago`, `1mo ago`, view counts).
+  - Keyword filtering hides matching Home and search result cards; quoted and
+    whole-word matching are implemented.
+  - Channel tab filter hides the `Shorts` channel tab; links preview and
+    Subscribe hide on channel page.
+  - Feed flyout menu filter removes matching items (verified with
+    `Not interested`); Hide YouTube Doodles keeps the regular wordmark.
+  - Search filter bar hides in search results; floating microphone hook runs;
+    no `VerifyError`/crash.
+- Known limitations / follow-up:
+  - "You may like" suggestion clearing requires a signed-in/regional search
+    suggestion section with an empty header to exercise the hook.
+  - Related-videos and watch-history filter bars need signed-in/real-surface
+    verification; channel page surfaces such as Community/Store/Join depend on
+    channel having them.
+  - Show more button, album cards and Latest videos button hooks are in place
+    but need content with long search result lists / music cards / channel
+    latest-videos surfaces for visual confirmation.
+  - Search suggestions before submitting a query can still be processed by the
+    Home keyword toggle because stock search-bar suggestions reuse the same
+    card components; search results correctly use the search toggle.
+  - Stock 21.23 horizontal shelf-like search carousels that use non-ReVanced
+    component paths may remain; extend `HORIZONTAL_SHELF_PATTERNS` in
+    `AppForgeFeed.java` if a specific shelf leaks.
+
 ### Location resets to US
 - Status: External/stock YouTube + microG `SetClientSettingCommand: Failed to
   update client setting: I18N_REGION` occurs even with Default White stock theme

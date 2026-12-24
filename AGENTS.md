@@ -123,10 +123,12 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest commit: `0280d83` (ReVanced-style Player options; docs follow).
-- Latest published bundle: `1.9.20-patches10` on release `v1.9.20`
+- Latest commit: `5bfc50d` (ReVanced-style Feed options; docs follow).
+- Latest published bundle: `1.9.20-patches11` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`).
 - Manager APK remains `1.9.20`.
 - Known open UI issues are tracked in `docs/known-issues.md` (community post
   Subscribe accent; Shorts shelf 3-dot menu spinner; Player follow-up items such
-  as quality selection and miniplayer visual verification).
+  as quality selection, end-of-video loop and miniplayer visual verification;
+  Feed follow-ups such as You may like, related/history filter bar and show
+  more button visual checks).

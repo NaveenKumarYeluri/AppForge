@@ -181,6 +181,58 @@ not a stale build.
   installed downloader package name (default `com.deniscerri.ytdl`); tapping
   Download should launch that app with the current watch URL.
 
+### Feed
+
+- AppForge Settings → Feed should list the Channel page, Filter bar and Hide
+  keyword content subpages plus all main Feed switches:
+  - Channel page: Enable channel tab filter, Channel tab filter text box, Hide
+    Community button, Hide 'For You' shelf, Hide Join button, Hide links
+    preview, Hide members shelf, Hide Store button, Hide Subscribe button.
+  - Filter bar: Hide in feeds, Hide in related videos, Hide in search results,
+    Hide in watch history.
+  - Hide keyword content: Hide Home videos by keywords, Hide Subscriptions
+    videos by keywords, Hide search results by keywords, Keywords to hide text
+    box, Match whole words.
+  - Main Feed page: Enable feed flyout menu filter + Feed flyout menu filter
+    text box, Hide album cards, Hide artist cards, Hide chips shelf, Hide
+    community posts, Hide floating microphone button, Hide horizontal shelves,
+    Hide image shelf, Hide latest posts, Hide 'Latest videos' button, Hide mix
+    playlists, Hide movies section, Hide 'Notify me' button, Hide show more
+    button, Hide surveys, Hide ticket shelf, Hide upload time, Hide video
+    recommendation labels, Hide view count, Hide visual spacer, Hide 'You may
+    like' section, Hide YouTube Doodles.
+- Back navigation: open AppForge Settings → Player and swipe/press Back; it
+  must return to the AppForge Settings home page (regression fixed in
+  `5bfc50d` where `parentPage(PAGE_PLAYER)` returned `PAGE_PLAYER`).
+- Component filter verification on Android 9 (`test-2123-feed3`):
+  - Home feed with keyword `Daily` / `Vishnu` hides matching video cards
+    (`AppForgeFeed: Filtered feed-keyword-content`); community posts hide
+    (`Filtered feed-community-posts`), visual spacers hide
+    (`Filtered feed-visual-spacer`), view counts and upload times disappear
+    from card subtitles (`hide view count` / `hide upload time`).
+  - Search results with Hide in search results enabled have no filter chip row
+    (search filter bar height hook) and keyword filtering removes matching
+    search cards; "Shorts" in Channel tab filter removes the Shorts tab
+    (`AppForgeFeed: Filtered channel tab Shorts`).
+  - Channel page with links preview and Subscribe hidden logs
+    `Filtered feed-links-preview` and `Filtered feed-channel-subscribe-button`.
+  - Feed flyout menu filter list containing `Not interested` removes that item
+    from the video overflow sheet (`Filtered feed flyout item Not interested`).
+  - Hide YouTube Doodles replaces the doodle drawable with the regular
+    wordmark; Hide floating microphone button logs at startup.
+  - No `VerifyError`/crash on launch, Home, search, channel page or overflow
+    menu.
+- Known follow-up / device checks:
+  - "You may like" search suggestion clearing only triggers when that section
+    appears (signed-in/region dependent).
+  - Related-videos filter bar and watch-history filter bar should be checked on
+    a signed-in device with those surfaces.
+  - Show more button is hidden through both the `expand_button` component path
+    and the inflated `expand_button_down` view binder; a long search-results
+    list should confirm the trailing button is absent.
+  - Album cards and 'Latest videos' buttons depend on content that shows those
+    surfaces (music search / channel page).
+
 ### Ads (full ad blocker)
 
 - AppForge Settings -> Ads should list 13 entries when all Hide Ads options

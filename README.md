@@ -40,7 +40,7 @@ Patches are implemented specifically for this project against each app's code.
   succeeds (or longer, if "Keep source APK" is enabled).
 - **Install or save** — after a successful run, install the result directly or
   save the APK anywhere through the system file picker.
-- **In-app settings** — patched YouTube builds include an **AppForge Settings** toolbar entry styled like YouTube's own settings icon. The settings home lists parent categories (Themes, Ads, Playback, Player, Interface, Network, Sharing, Shorts, Diagnostics) and opens categorised child pages with runtime toggles, so every applied patch can be enabled or disabled without re-patching. The Shorts page mirrors ReVanced's Shorts settings with autoplay/background controls, per-surface Shorts feed hiding, a 32-toggle Shorts player component page, and an Open Shorts with chooser. The Player page mirrors ReVanced's Player menu with Action buttons, Comments, External downloads, Flyout menu, Haptic feedback, Miniplayer and Video description subpages plus all main Player switches, overlay opacity, custom overlay buttons and loop/fullscreen controls.
+- **In-app settings** — patched YouTube builds include an **AppForge Settings** toolbar entry styled like YouTube's own settings icon. The settings home lists parent categories (Themes, Ads, Playback, Player, Feed, Interface, Network, Sharing, Shorts, Diagnostics) and opens categorised child pages with runtime toggles, so every applied patch can be enabled or disabled without re-patching. The Shorts page mirrors ReVanced's Shorts settings with autoplay/background controls, per-surface Shorts feed hiding, a 32-toggle Shorts player component page, and an Open Shorts with chooser. The Player page mirrors ReVanced's Player menu with Action buttons, Comments, External downloads, Flyout menu, Haptic feedback, Miniplayer and Video description subpages plus all main Player switches, overlay opacity, custom overlay buttons and loop/fullscreen controls. The Feed page mirrors ReVanced's Feed menu with Channel page, Filter bar and Hide keyword content subpages plus feed component hiding, upload time/view count, doodles and feed flyout menu filter.
 - **Themes** — selectable themes in AppForge Settings with Indian names and a palette preview (background, foreground, accent and surface) on every item:
   - **Stock YouTube themes** — **Default White** and **Default Dark** keep YouTube's original colours with no AppForge colour overrides, while still following the selected light/dark mode.
   - **Normal themes** — white, black and grey backgrounds with multiple accents: Chandan White, Lotus White, Neelkanth White, Mehndi White, Haldi White, Kumkum White, Jamun White; Kajal Black, Sindoor Black, Neel Black, Panna Black, Gulabi Black, Sona Black, Morpankh Black; Badal Grey, Kesar Grey, Panna Grey, Rani Grey, Chakra Grey, Kumkum Grey. Works on every supported Android version.
@@ -127,10 +127,11 @@ switches, so patches such as Hide Ads can expose independent surfaces.
 | Disable resuming Shorts on startup | Opens the home feed instead of resuming the Shorts player on launch. |
 | Shorts | Mirrors ReVanced's Shorts settings page: Autoplay Shorts, Autoplay Shorts background play, Disable resuming Shorts player, Disable Shorts background play, Hide Shorts in channel page/Home/search/Subscriptions/video description/watch history, 32 independent Shorts player component toggles, Hide navigation bar, and Open Shorts with (Shorts player, Regular player, Regular player fullscreen). Runtime toggles live in AppForge Settings -> Shorts. |
 | Player | Mirrors ReVanced's Player settings page: Action buttons (glow, Comments, Download, Like/Dislike, Remix, Save, Share), Comments components, External downloads (external download button, override Download action, package name), Flyout menu items, Haptic feedback sub-toggles, Miniplayer type/drag/corners/subtexts/overlay buttons/size/opacity, Video description sections, and main Player switches (ambient mode, double-tap chapter skip, rolling numbers, loop video, exit fullscreen at end, player button/panel hiding, overlay opacity, custom copy URL/timestamp/loop/speed/quality overlay buttons, Open videos in fullscreen portrait). Runtime toggles live in AppForge Settings -> Player. |
+| Feed | Mirrors ReVanced's Feed settings page: Channel page (Community/For You/Join/links preview/members/Store/Subscribe buttons, channel tab name filter), Filter bar (feeds, related videos, search results, watch history), Hide keyword content (Home/Subscriptions/search keyword filters, quoted whole-word phrases, Match whole words), Enable feed flyout menu filter + item list, Hide album/artist cards, chips shelf, community posts, floating microphone button, horizontal shelves, image shelf, latest posts, Latest videos button, mix playlists, movies section, Notify me button, show more button, surveys, ticket shelf, upload time, video recommendation labels, view count, visual spacer, You may like section and YouTube Doodles. Runtime toggles live in AppForge Settings -> Feed. |
 | Disable layout updates | Blocks remote layout/config headers that change the UI. |
 
-Verified on YouTube 21.23.485: Hide Ads, Shorts, Player, Background Playback and default-on
-Fix video playback (including playback and seeking past 60 seconds).
+Verified on YouTube 21.23.485: Hide Ads, Shorts, Player, Feed, Background Playback and
+default-on Fix video playback (including playback and seeking past 60 seconds).
 
 Patch compatibility is version-specific. YouTube's code changes every release;
 the dashboard shows the recommended target version and lets you override it.
@@ -174,6 +175,14 @@ repeatable helper-build, local-APK and device-capture scripts live under
   `PlayerPatch.kt` locates targets by bytecode shape and resolved resource IDs,
   `AppForgePlayer.java` performs its own component matching and runtime
   handling, and no ReVanced code was copied.
+- The Feed settings, component/feed filters, filter bar hooks, subtitle
+  cleanup, doodle replacement, channel tab filter, feed flyout menu filter and
+  You may like suggestion handling were inspired by the
+  [ReVanced](https://github.com/ReVanced/revanced-patches) project's Feed and
+  layout component patches. AppForge's implementation is independent:
+  `FeedPatch.kt` locates targets by resolved resource IDs and bytecode shape,
+  `AppForgeFeed.java` performs its own component matching and runtime handling,
+  and no ReVanced code was copied.
 - Custom microG and YouTube patch compatibility follow the ReVanced ecosystem;
   AppForge never modifies or replaces the stock YouTube app.
 - The `IOS_PRODUCER` fallback client parameters and the observation that its
