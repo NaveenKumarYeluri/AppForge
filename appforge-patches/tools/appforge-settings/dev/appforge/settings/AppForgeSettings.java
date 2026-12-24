@@ -268,6 +268,73 @@ public final class AppForgeSettings {
     public static final String PLAYER_MINIPLAYER_TYPE_MODERN_3 = "MODERN_3";
     public static final String PLAYER_MINIPLAYER_TYPE_MODERN_4 = "MODERN_4";
 
+    // General menu (ported from ReVanced Extended's General settings page)
+    public static final String KEY_GENERAL_ENABLE_CUSTOM_FILTER = "general_enable_custom_filter";
+    public static final String KEY_GENERAL_CUSTOM_FILTER = "general_custom_filter";
+    public static final String KEY_GENERAL_NAV_HIDE_HOME = "general_nav_hide_home";
+    public static final String KEY_GENERAL_NAV_HIDE_SHORTS = "general_nav_hide_shorts";
+    public static final String KEY_GENERAL_NAV_HIDE_CREATE = "general_nav_hide_create";
+    public static final String KEY_GENERAL_NAV_HIDE_SUBSCRIPTIONS = "general_nav_hide_subscriptions";
+    public static final String KEY_GENERAL_NAV_HIDE_NOTIFICATIONS = "general_nav_hide_notifications";
+    public static final String KEY_GENERAL_NAV_SWITCH_CREATE_NOTIFICATIONS = "general_nav_switch_create_notifications";
+    public static final String KEY_GENERAL_NAV_HIDE_LABELS = "general_nav_hide_labels";
+    public static final String KEY_GENERAL_NAV_NARROW_BUTTONS = "general_nav_narrow_buttons";
+    public static final String KEY_GENERAL_TOOLBAR_HIDE_CREATE = "general_toolbar_hide_create";
+    public static final String KEY_GENERAL_TOOLBAR_HIDE_NOTIFICATIONS = "general_toolbar_hide_notifications";
+    public static final String KEY_GENERAL_TOOLBAR_HIDE_SEARCH = "general_toolbar_hide_search";
+    public static final String KEY_GENERAL_START_PAGE = "general_start_page";
+    public static final String KEY_GENERAL_ALWAYS_CHANGE_START_PAGE = "general_always_change_start_page";
+    public static final String KEY_GENERAL_DISABLE_TRANSLUCENT_STATUS_BAR = "general_disable_translucent_status_bar";
+    public static final String KEY_GENERAL_ENABLE_GRADIENT_LOADING_SCREEN = "general_enable_gradient_loading_screen";
+    public static final String KEY_GENERAL_HEADER_LOGO = "general_header_logo";
+    public static final String KEY_GENERAL_LAYOUT_FORM_FACTOR = "general_layout_form_factor";
+    public static final String KEY_GENERAL_REMOVE_VIEWER_DISCRETION_DIALOG = "general_remove_viewer_discretion_dialog";
+    public static final String KEY_GENERAL_RESTORE_OLD_SETTINGS_MENUS = "general_restore_old_settings_menus";
+    public static final String KEY_GENERAL_SHOW_SETTING_ICONS = "general_show_setting_icons";
+    public static final String KEY_GENERAL_DISABLE_BOLD_ICONS = "general_disable_bold_icons";
+    public static final String KEY_GENERAL_SHOW_SETTINGS_SEARCH_HISTORY = "general_show_settings_search_history";
+    public static final String KEY_GENERAL_SPLASH_SCREEN_STYLE = "general_splash_screen_style";
+
+    public static final String START_PAGE_DEFAULT = "DEFAULT";
+    public static final String START_PAGE_ALL_SUBSCRIPTIONS = "ALL_SUBSCRIPTIONS";
+    public static final String START_PAGE_BROWSE_CHANNELS = "BROWSE_CHANNELS";
+    public static final String START_PAGE_COURSES_LEARNING = "COURSES_LEARNING";
+    public static final String START_PAGE_EXPLORE = "EXPLORE";
+    public static final String START_PAGE_FASHION_BEAUTY = "FASHION_BEAUTY";
+    public static final String START_PAGE_GAMING = "GAMING";
+    public static final String START_PAGE_HISTORY = "HISTORY";
+    public static final String START_PAGE_LIBRARY = "LIBRARY";
+    public static final String START_PAGE_LIKED_VIDEOS = "LIKED_VIDEOS";
+    public static final String START_PAGE_LIVE = "LIVE";
+    public static final String START_PAGE_MOVIES = "MOVIES";
+    public static final String START_PAGE_NEWS = "NEWS";
+    public static final String START_PAGE_NOTIFICATIONS = "NOTIFICATIONS";
+    public static final String START_PAGE_PLAYLISTS = "PLAYLISTS";
+    public static final String START_PAGE_SEARCH = "SEARCH";
+    public static final String START_PAGE_SHOPPING = "SHOPPING";
+    public static final String START_PAGE_SHORTS = "SHORTS";
+    public static final String START_PAGE_SPORTS = "SPORTS";
+    public static final String START_PAGE_SUBSCRIPTIONS = "SUBSCRIPTIONS";
+    public static final String START_PAGE_TRENDING = "TRENDING";
+    public static final String START_PAGE_VIRTUAL_REALITY = "VIRTUAL_REALITY";
+    public static final String START_PAGE_WATCH_LATER = "WATCH_LATER";
+    public static final String START_PAGE_YOUR_CLIPS = "YOUR_CLIPS";
+
+    public static final String HEADER_LOGO_DEFAULT = "DEFAULT";
+    public static final String HEADER_LOGO_REGULAR = "REGULAR";
+    public static final String HEADER_LOGO_PREMIUM = "PREMIUM";
+    public static final String HEADER_LOGO_APPFORGE = "APPFORGE";
+    public static final String HEADER_LOGO_APPFORGE_MINIMAL = "APPFORGE_MINIMAL";
+
+    public static final String FORM_FACTOR_DEFAULT = "DEFAULT";
+    public static final String FORM_FACTOR_PHONE = "PHONE";
+    public static final String FORM_FACTOR_TABLET = "TABLET";
+    public static final String FORM_FACTOR_AUTOMOTIVE = "AUTOMOTIVE";
+
+    public static final String SPLASH_STYLE_DISABLED = "DISABLED";
+    public static final String SPLASH_STYLE_COLOR = "COLOR";
+    public static final String SPLASH_STYLE_BLACK_AND_WHITE = "BLACK_AND_WHITE";
+
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
     private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
@@ -471,6 +538,34 @@ public final class AppForgeSettings {
         DEFAULTS.put(KEY_FEED_FLYOUT_MENU_FILTER, "");
         DEFAULTS.put(KEY_FEED_CHANNEL_TAB_FILTER, "");
         DEFAULTS.put(KEY_FEED_KEYWORD_LIST, "");
+        String[] generalOffByDefault = new String[] {
+                KEY_GENERAL_ENABLE_CUSTOM_FILTER,
+                KEY_GENERAL_NAV_HIDE_HOME,
+                KEY_GENERAL_NAV_HIDE_SHORTS,
+                KEY_GENERAL_NAV_HIDE_CREATE,
+                KEY_GENERAL_NAV_HIDE_SUBSCRIPTIONS,
+                KEY_GENERAL_NAV_HIDE_NOTIFICATIONS,
+                KEY_GENERAL_NAV_SWITCH_CREATE_NOTIFICATIONS,
+                KEY_GENERAL_NAV_HIDE_LABELS,
+                KEY_GENERAL_NAV_NARROW_BUTTONS,
+                KEY_GENERAL_TOOLBAR_HIDE_CREATE,
+                KEY_GENERAL_TOOLBAR_HIDE_NOTIFICATIONS,
+                KEY_GENERAL_TOOLBAR_HIDE_SEARCH,
+                KEY_GENERAL_ALWAYS_CHANGE_START_PAGE,
+                KEY_GENERAL_DISABLE_TRANSLUCENT_STATUS_BAR,
+                KEY_GENERAL_ENABLE_GRADIENT_LOADING_SCREEN,
+                KEY_GENERAL_REMOVE_VIEWER_DISCRETION_DIALOG,
+                KEY_GENERAL_RESTORE_OLD_SETTINGS_MENUS,
+                KEY_GENERAL_DISABLE_BOLD_ICONS
+        };
+        for (String key : generalOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_GENERAL_SHOW_SETTING_ICONS, "true");
+        DEFAULTS.put(KEY_GENERAL_SHOW_SETTINGS_SEARCH_HISTORY, "true");
+        DEFAULTS.put(KEY_GENERAL_CUSTOM_FILTER, "");
+        DEFAULTS.put(KEY_GENERAL_START_PAGE, START_PAGE_DEFAULT);
+        DEFAULTS.put(KEY_GENERAL_HEADER_LOGO, HEADER_LOGO_DEFAULT);
+        DEFAULTS.put(KEY_GENERAL_LAYOUT_FORM_FACTOR, FORM_FACTOR_DEFAULT);
+        DEFAULTS.put(KEY_GENERAL_SPLASH_SCREEN_STYLE, SPLASH_STYLE_COLOR);
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;
@@ -537,7 +632,12 @@ public final class AppForgeSettings {
                                     if (AppForgeTheme.handleActivityResumed(activity)
                                             && !activity.isFinishing()) {
                                         activity.recreate();
+                                        return;
                                     }
+                                } catch (Throwable ignored) {
+                                }
+                                try {
+                                    AppForgeGeneral.onActivityResumed(activity);
                                 } catch (Throwable ignored) {
                                 }
                             }

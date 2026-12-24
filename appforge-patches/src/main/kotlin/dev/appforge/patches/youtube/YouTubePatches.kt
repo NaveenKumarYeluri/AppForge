@@ -21,6 +21,7 @@ import dev.appforge.patches.youtube.share.ChangeShareSheetPatch
 import dev.appforge.patches.youtube.shorts.DisableResumingShortsOnStartupPatch
 import dev.appforge.patches.youtube.shorts.ShortsPatch
 import dev.appforge.patches.youtube.feed.FeedPatch
+import dev.appforge.patches.youtube.general.GeneralPatch
 import dev.appforge.patches.youtube.player.PlayerPatch
 import dev.appforge.patches.youtube.theme.ThemePatch
 
@@ -65,6 +66,7 @@ object YouTubePatches : AppPatchBundle {
         ShortsPatch::class.java,
         PlayerPatch::class.java,
         FeedPatch::class.java,
+        GeneralPatch::class.java,
         DisableLayoutUpdatesPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         ThemePatch::class.java
@@ -121,6 +123,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> FeedPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> GeneralPatch() }
         ),
         patchDescription(
             defaultEnabled = true,

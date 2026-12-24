@@ -180,6 +180,10 @@ public final class AppForgeAds {
             if (path.isEmpty() && id.isEmpty()) return false;
             byte[] buffer = elementBuffer != null ? elementBuffer : PROTO_BUFFER.get();
 
+            if (AppForgeGeneral.isCustomFiltered(id, path)) {
+                return true;
+            }
+
             if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_PROMOTION, true)
                     && matches(id, path, PAID_PROMOTION_PATTERNS)) {
                 logFilter("paid-promotion", id, path);

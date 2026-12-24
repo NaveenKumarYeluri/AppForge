@@ -598,26 +598,7 @@ public final class AppForgeFeed {
      * doodle drawable supplied by YouTube.
      */
     public static void applyHeaderDrawable(ImageView view, Drawable doodle) {
-        if (view == null) return;
-        try {
-            if (!on(AppForgeSettings.KEY_FEED_HIDE_YOUTUBE_DOODLES)) {
-                view.setImageDrawable(doodle);
-                return;
-            }
-            Drawable regular = resolveRegularHeaderLogo(view);
-            if (regular != null) {
-                view.setImageDrawable(regular);
-                return;
-            }
-            if (view.getDrawable() == null && doodle != null) {
-                view.setImageDrawable(doodle);
-            }
-        } catch (Throwable ignored) {
-            try {
-                view.setImageDrawable(doodle);
-            } catch (Throwable ignoredAgain) {
-            }
-        }
+        AppForgeGeneral.applyHeaderDrawable(view, doodle);
     }
 
     private static Drawable resolveRegularHeaderLogo(ImageView view) {

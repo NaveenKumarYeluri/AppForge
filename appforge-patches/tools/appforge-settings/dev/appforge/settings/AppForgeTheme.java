@@ -489,6 +489,11 @@ public final class AppForgeTheme {
             applyMappedTheme(activity, updatedStyle != 0 ? updatedStyle : mappedStyle);
         }
         applySystemBars(activity, theme);
+        try {
+            int[] palette = paletteFor(activity, theme);
+            AppForgeGeneral.applyWindowStyle(activity, palette[0], palette[3], palette[2]);
+        } catch (Throwable ignored) {
+        }
         installPivotBarTint(activity, theme);
         APPLIED.put(activity, id);
     }
@@ -623,12 +628,25 @@ public final class AppForgeTheme {
             fixYoutubeSettingsRows(activity, decor);
         }
         traverseUi(activity, decor, accent, text, background, customTheme, youtubeSettings);
+        try {
+            AppForgeGeneral.applyRuntimeUi(activity, decor, accent, text, background);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void traverseUi(Activity activity, View view, int accent, int text,
                                    int background, boolean customTheme,
                                    boolean youtubeSettings) {
         if (view == null) return;
+        try {
+            if (view instanceof ViewGroup && view.getId() != View.NO_ID) {
+                String entry = view.getResources().getResourceEntryName(view.getId());
+                if ("pivot_bar".equals(entry)) {
+                    AppForgeGeneral.applyPivotBar(view);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         CharSequence description = view.getContentDescription();
         if (description != null) {
             String cd = description.toString();
@@ -1061,6 +1079,10 @@ public final class AppForgeTheme {
                     if (nightBits != 0x10 && nightBits != 0x20) nightBits = 0x10;
                 }
                 config.uiMode = (config.uiMode & ~0x30) | nightBits;
+            }
+            try {
+                AppForgeGeneral.adjustConfiguration(config);
+            } catch (Throwable ignored) {
             }
             resources.updateConfiguration(config, resources.getDisplayMetrics());
         } catch (Throwable ignored) {

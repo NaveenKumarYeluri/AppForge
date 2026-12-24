@@ -2,6 +2,7 @@ package dev.appforge.settings;
 
 import android.app.Activity;
 import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -63,6 +64,15 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_FEED_CHANNEL = 23;
     private static final int PAGE_FEED_FILTER_BAR = 24;
     private static final int PAGE_FEED_KEYWORDS = 25;
+    private static final int PAGE_GENERAL = 26;
+    private static final int PAGE_GENERAL_CUSTOM_FILTER = 27;
+    private static final int PAGE_GENERAL_NAV_BUTTONS = 28;
+    private static final int PAGE_GENERAL_TOOLBAR = 29;
+    private static final int PAGE_GENERAL_START_PAGE = 30;
+    private static final int PAGE_GENERAL_HEADER_LOGO = 31;
+    private static final int PAGE_GENERAL_LAYOUT_FORM_FACTOR = 32;
+    private static final int PAGE_GENERAL_SPLASH_STYLE = 33;
+    private static final int PAGE_GENERAL_SPOOF_TARGET = 34;
 
     private int colorBg;
     private int colorSurface;
@@ -287,6 +297,7 @@ public class AppForgeSettingsActivity extends Activity {
         if (page > PAGE_PLAYER && page <= PAGE_PLAYER_VIDEO_DESCRIPTION) return PAGE_PLAYER;
         if (page == PAGE_FEED_CHANNEL || page == PAGE_FEED_FILTER_BAR
                 || page == PAGE_FEED_KEYWORDS) return PAGE_FEED;
+        if (page > PAGE_GENERAL && page <= PAGE_GENERAL_SPOOF_TARGET) return PAGE_GENERAL;
         return PAGE_HOME;
     }
 
@@ -304,7 +315,25 @@ public class AppForgeSettingsActivity extends Activity {
         } else if (currentPage == PAGE_ADS) {
             buildEntryPage(adsEntries(), false);
         } else if (currentPage == PAGE_PLAYBACK) {
-            buildEntryPage(playbackEntries(), true);
+            buildEntryPage(playbackEntries(), false);
+        } else if (currentPage == PAGE_GENERAL) {
+            buildGeneralPage();
+        } else if (currentPage == PAGE_GENERAL_CUSTOM_FILTER) {
+            buildGeneralCustomFilterPage();
+        } else if (currentPage == PAGE_GENERAL_NAV_BUTTONS) {
+            buildEntryPage(generalNavEntries(), false);
+        } else if (currentPage == PAGE_GENERAL_TOOLBAR) {
+            buildEntryPage(generalToolbarEntries(), false);
+        } else if (currentPage == PAGE_GENERAL_START_PAGE) {
+            buildGeneralStartPage();
+        } else if (currentPage == PAGE_GENERAL_HEADER_LOGO) {
+            buildGeneralHeaderLogoPage();
+        } else if (currentPage == PAGE_GENERAL_LAYOUT_FORM_FACTOR) {
+            buildGeneralLayoutFormFactorPage();
+        } else if (currentPage == PAGE_GENERAL_SPLASH_STYLE) {
+            buildGeneralSplashStylePage();
+        } else if (currentPage == PAGE_GENERAL_SPOOF_TARGET) {
+            buildGeneralSpoofTargetPage();
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -374,6 +403,15 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_FEED_CHANNEL: return "Channel page";
             case PAGE_FEED_FILTER_BAR: return "Filter bar";
             case PAGE_FEED_KEYWORDS: return "Hide keyword content";
+            case PAGE_GENERAL: return "General";
+            case PAGE_GENERAL_CUSTOM_FILTER: return "Custom filter";
+            case PAGE_GENERAL_NAV_BUTTONS: return "Navigation buttons";
+            case PAGE_GENERAL_TOOLBAR: return "Toolbar";
+            case PAGE_GENERAL_START_PAGE: return "Change start page";
+            case PAGE_GENERAL_HEADER_LOGO: return "Header logo";
+            case PAGE_GENERAL_LAYOUT_FORM_FACTOR: return "Layout form factor";
+            case PAGE_GENERAL_SPLASH_STYLE: return "Splash screen style";
+            case PAGE_GENERAL_SPOOF_TARGET: return "Spoof app version target";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -398,6 +436,14 @@ public class AppForgeSettingsActivity extends Activity {
         List<Entry> playback = visibleEntries(playbackEntries());
         if (!playback.isEmpty()) {
             addMenuCard("\u25B6", "Playback", summary(playback.size(), "playback option"), PAGE_PLAYBACK, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_ENABLE_CUSTOM_FILTER)) {
+            List<Entry> general = visibleEntries(generalEntries());
+            addMenuCard("\u2699", "General",
+                    general.isEmpty() ? "General layout and navigation options"
+                            : summary(general.size(), "general option"),
+                    PAGE_GENERAL, true);
             categories++;
         }
         List<Entry> player = visibleEntries(playerEntries());
@@ -680,6 +726,12 @@ public class AppForgeSettingsActivity extends Activity {
 
     private void addMenuCard(String iconText, String titleText, String subtitleText,
                              final int page, boolean enabled) {
+        addMenuCard(iconText, titleText, subtitleText, page, enabled,
+                "Material You requires Android 12 or newer");
+    }
+
+    private void addMenuCard(String iconText, String titleText, String subtitleText,
+                             final int page, boolean enabled, final String disabledMessage) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -693,7 +745,7 @@ public class AppForgeSettingsActivity extends Activity {
                 if (!enabled) {
                     Toast.makeText(
                             AppForgeSettingsActivity.this,
-                            "Material You requires Android 12 or newer",
+                            disabledMessage,
                             Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -702,14 +754,23 @@ public class AppForgeSettingsActivity extends Activity {
             }
         });
 
-        TextView icon = new TextView(this);
-        icon.setText(iconText);
-        icon.setTextColor(colorText);
-        icon.setTextSize(20f);
-        icon.setGravity(Gravity.CENTER);
-        icon.setPadding(0, 0, dp(18), 0);
-        row.addView(icon, new LinearLayout.LayoutParams(
-                dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (AppForgeSettings.isEnabled(this,
+                AppForgeSettings.KEY_GENERAL_SHOW_SETTING_ICONS, true)) {
+            TextView icon = new TextView(this);
+            icon.setText(iconText);
+            icon.setTextColor(colorText);
+            icon.setTextSize(20f);
+            icon.setGravity(Gravity.CENTER);
+            icon.setPadding(0, 0, dp(18), 0);
+            if (AppForgeSettings.isEnabled(this,
+                    AppForgeSettings.KEY_GENERAL_DISABLE_BOLD_ICONS, false)) {
+                icon.setTypeface(Typeface.DEFAULT);
+            } else {
+                icon.setTypeface(Typeface.DEFAULT_BOLD);
+            }
+            row.addView(icon, new LinearLayout.LayoutParams(
+                    dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
@@ -1029,6 +1090,420 @@ public class AppForgeSettingsActivity extends Activity {
         };
     }
 
+    private void addGeneralToggle(String key, String title, String description) {
+        if (AppForgeSettings.isApplied(key)) {
+            addToggleRow(new Entry(key, title, description));
+        }
+    }
+
+    private void buildGeneralPage() {
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_ENABLE_CUSTOM_FILTER)) {
+            addMenuCard("\u2261", "Custom filter",
+                    "Hide components using custom filters",
+                    PAGE_GENERAL_CUSTOM_FILTER, true);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_NAV_HIDE_HOME)) {
+            addMenuCard("\u25A3", "Navigation buttons",
+                    "Hide or change navigation bar buttons",
+                    PAGE_GENERAL_NAV_BUTTONS, true);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_TOOLBAR_HIDE_CREATE)) {
+            addMenuCard("\u2630", "Toolbar",
+                    "Hide or change toolbar components",
+                    PAGE_GENERAL_TOOLBAR, true);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_START_PAGE)) {
+            addMenuCard("\u25B6", "Change start page",
+                    startPageLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_GENERAL_START_PAGE,
+                            AppForgeSettings.START_PAGE_DEFAULT)),
+                    PAGE_GENERAL_START_PAGE, true);
+        }
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_ALWAYS_CHANGE_START_PAGE,
+                "Always change start page",
+                "Start page is changed only on app startup.");
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_DISABLE_TRANSLUCENT_STATUS_BAR,
+                "Disable translucent status bar",
+                "Status bar is opaque instead of translucent.");
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_ENABLE_GRADIENT_LOADING_SCREEN,
+                "Enable gradient loading screen",
+                "Loading screen has a gradient background.");
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_HEADER_LOGO)) {
+            addMenuCard("\u25D0", "Header logo",
+                    headerLogoLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_GENERAL_HEADER_LOGO,
+                            AppForgeSettings.HEADER_LOGO_DEFAULT)),
+                    PAGE_GENERAL_HEADER_LOGO, true);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_LAYOUT_FORM_FACTOR)) {
+            addMenuCard("\u25A3", "Layout form factor",
+                    layoutFormFactorLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_GENERAL_LAYOUT_FORM_FACTOR,
+                            AppForgeSettings.FORM_FACTOR_DEFAULT)),
+                    PAGE_GENERAL_LAYOUT_FORM_FACTOR, true);
+        }
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_REMOVE_VIEWER_DISCRETION_DIALOG,
+                "Remove viewer discretion dialog",
+                "Accept the age-restriction viewer discretion dialog automatically.");
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_RESTORE_OLD_SETTINGS_MENUS,
+                "Restore old settings menus",
+                "Restore classic YouTube settings menus where supported.");
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_SHOW_SETTING_ICONS,
+                "Show AppForge setting icons",
+                "Setting icons are shown next to menu rows.");
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_DISABLE_BOLD_ICONS,
+                "Disable bold icons",
+                "Setting icons use regular weight.");
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_SHOW_SETTINGS_SEARCH_HISTORY,
+                "Show settings search history",
+                "Settings search history is shown.");
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_SPLASH_SCREEN_STYLE)) {
+            addMenuCard("\u25D1", "Splash screen style",
+                    splashStyleLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_GENERAL_SPLASH_SCREEN_STYLE,
+                            AppForgeSettings.SPLASH_STYLE_COLOR)),
+                    PAGE_GENERAL_SPLASH_STYLE, true);
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_SPOOF_APP_VERSION)) {
+            addToggleRow(new Entry(AppForgeSettings.KEY_SPOOF_APP_VERSION,
+                    "Spoof app version",
+                    "Report an older client version in the player request."));
+            boolean spoofEnabled = AppForgeSettings.isEnabled(
+                    this, AppForgeSettings.KEY_SPOOF_APP_VERSION, true);
+            addMenuCard("\u25B6", "Spoof app version target",
+                    spoofTargetLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_SPOOF_APP_VERSION_TARGET, "20.40.45")),
+                    PAGE_GENERAL_SPOOF_TARGET, spoofEnabled,
+                    "Enable Spoof app version first");
+        }
+    }
+
+    private void buildGeneralCustomFilterPage() {
+        addGeneralToggle(AppForgeSettings.KEY_GENERAL_ENABLE_CUSTOM_FILTER,
+                "Enable custom filter",
+                "Custom filter is disabled.");
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_GENERAL_CUSTOM_FILTER)) {
+            addMultilineTextInputRow(AppForgeSettings.KEY_GENERAL_CUSTOM_FILTER,
+                    "Custom filter",
+                    "List of component path builder strings to filter, separated by new lines");
+        }
+    }
+
+    private void buildGeneralStartPage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_GENERAL_START_PAGE,
+                AppForgeSettings.START_PAGE_DEFAULT,
+                new String[] {
+                        AppForgeSettings.START_PAGE_DEFAULT,
+                        AppForgeSettings.START_PAGE_ALL_SUBSCRIPTIONS,
+                        AppForgeSettings.START_PAGE_BROWSE_CHANNELS,
+                        AppForgeSettings.START_PAGE_COURSES_LEARNING,
+                        AppForgeSettings.START_PAGE_EXPLORE,
+                        AppForgeSettings.START_PAGE_FASHION_BEAUTY,
+                        AppForgeSettings.START_PAGE_GAMING,
+                        AppForgeSettings.START_PAGE_HISTORY,
+                        AppForgeSettings.START_PAGE_LIBRARY,
+                        AppForgeSettings.START_PAGE_LIKED_VIDEOS,
+                        AppForgeSettings.START_PAGE_LIVE,
+                        AppForgeSettings.START_PAGE_MOVIES,
+                        AppForgeSettings.START_PAGE_NEWS,
+                        AppForgeSettings.START_PAGE_NOTIFICATIONS,
+                        AppForgeSettings.START_PAGE_PLAYLISTS,
+                        AppForgeSettings.START_PAGE_SEARCH,
+                        AppForgeSettings.START_PAGE_SHOPPING,
+                        AppForgeSettings.START_PAGE_SHORTS,
+                        AppForgeSettings.START_PAGE_SPORTS,
+                        AppForgeSettings.START_PAGE_SUBSCRIPTIONS,
+                        AppForgeSettings.START_PAGE_TRENDING,
+                        AppForgeSettings.START_PAGE_VIRTUAL_REALITY,
+                        AppForgeSettings.START_PAGE_WATCH_LATER,
+                        AppForgeSettings.START_PAGE_YOUR_CLIPS
+                },
+                new String[] {
+                        "Default", "All subscriptions", "Browse channels", "Courses / Learning",
+                        "Explore", "Fashion & Beauty", "Gaming", "History", "Library",
+                        "Liked videos", "Live", "Movies", "News", "Notifications", "Playlists",
+                        "Search", "Shopping", "Shorts", "Sports", "Subscriptions", "Trending",
+                        "Virtual Reality", "Watch later", "Your clips"
+                },
+                new String[] {
+                        "Use YouTube's stock start page.",
+                        "Open the all subscriptions feed on startup.",
+                        "Open the channels list on startup.",
+                        "Open Courses / Learning on startup.",
+                        "Open Explore on startup.",
+                        "Open Fashion & Beauty on startup.",
+                        "Open Gaming on startup.",
+                        "Open watch history on startup.",
+                        "Open Library on startup.",
+                        "Open Liked videos on startup.",
+                        "Open Live on startup.",
+                        "Open Movies on startup.",
+                        "Open News on startup.",
+                        "Open Notifications on startup.",
+                        "Open Playlists on startup.",
+                        "Open Search on startup.",
+                        "Open Shopping on startup.",
+                        "Open Shorts on startup.",
+                        "Open Sports on startup.",
+                        "Open Subscriptions on startup.",
+                        "Open Trending on startup.",
+                        "Open Virtual Reality on startup.",
+                        "Open Watch later on startup.",
+                        "Open Your clips on startup."
+                });
+    }
+
+    private void buildGeneralHeaderLogoPage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_GENERAL_HEADER_LOGO,
+                AppForgeSettings.HEADER_LOGO_DEFAULT,
+                new String[] {
+                        AppForgeSettings.HEADER_LOGO_DEFAULT,
+                        AppForgeSettings.HEADER_LOGO_REGULAR,
+                        AppForgeSettings.HEADER_LOGO_PREMIUM,
+                        AppForgeSettings.HEADER_LOGO_APPFORGE,
+                        AppForgeSettings.HEADER_LOGO_APPFORGE_MINIMAL
+                },
+                new String[] {
+                        "Default", "Regular", "Premium", "AppForge", "AppForge minimal"
+                },
+                new String[] {
+                        "Use YouTube's stock header logo.",
+                        "Use the regular YouTube wordmark.",
+                        "Use the YouTube Premium wordmark.",
+                        "Show an AppForge text logo in the header.",
+                        "Show a compact AppForge logo in the header."
+                });
+    }
+
+    private void buildGeneralLayoutFormFactorPage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_GENERAL_LAYOUT_FORM_FACTOR,
+                AppForgeSettings.FORM_FACTOR_DEFAULT,
+                new String[] {
+                        AppForgeSettings.FORM_FACTOR_DEFAULT,
+                        AppForgeSettings.FORM_FACTOR_PHONE,
+                        AppForgeSettings.FORM_FACTOR_TABLET,
+                        AppForgeSettings.FORM_FACTOR_AUTOMOTIVE
+                },
+                new String[] { "Default", "Phone", "Tablet", "Automotive" },
+                new String[] {
+                        "Use the device's stock layout form factor.",
+                        "Use the phone layout.",
+                        "Use the tablet layout.",
+                        "Use the automotive layout."
+                });
+    }
+
+    private void buildGeneralSplashStylePage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_GENERAL_SPLASH_SCREEN_STYLE,
+                AppForgeSettings.SPLASH_STYLE_COLOR,
+                new String[] {
+                        AppForgeSettings.SPLASH_STYLE_DISABLED,
+                        AppForgeSettings.SPLASH_STYLE_COLOR,
+                        AppForgeSettings.SPLASH_STYLE_BLACK_AND_WHITE
+                },
+                new String[] { "Disabled", "Color", "Black and white" },
+                new String[] {
+                        "Disable the loading animation.",
+                        "Use a theme colour loading background.",
+                        "Use a black and white loading background."
+                });
+    }
+
+    private void buildGeneralSpoofTargetPage() {
+        addVersionChooser(content);
+    }
+
+    private void buildChoicePage(final String key, final String defaultValue,
+                                 final String[] values, final String[] labels,
+                                 final String[] descriptions) {
+        String selected = AppForgeSettings.getString(key, defaultValue);
+        for (int index = 0; index < values.length; index++) {
+            final String value = values[index];
+            final boolean isSelected = value.equals(selected);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackgroundColor(colorBg);
+            row.setPadding(dp(16), dp(12), dp(16), dp(12));
+            row.setClickable(true);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    AppForgeSettings.setString(
+                            AppForgeSettingsActivity.this, key, value);
+                    renderPage();
+                }
+            });
+            RadioButton radio = new RadioButton(this);
+            radio.setChecked(isSelected);
+            radio.setClickable(false);
+            radio.setFocusable(false);
+            if (Build.VERSION.SDK_INT >= 23) {
+                radio.setButtonTintList(new ColorStateList(
+                        new int[][] {
+                                new int[] { android.R.attr.state_checked },
+                                new int[0]
+                        },
+                        new int[] {
+                                colorAccent,
+                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.45f)
+                        }));
+            }
+            LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            radioParams.rightMargin = dp(2);
+            row.addView(radio, radioParams);
+            LinearLayout labelsBox = new LinearLayout(this);
+            labelsBox.setOrientation(LinearLayout.VERTICAL);
+            labelsBox.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView titleView = new TextView(this);
+            titleView.setText(labels[index]);
+            titleView.setTextColor(colorText);
+            titleView.setTextSize(16f);
+            labelsBox.addView(titleView);
+            TextView descView = new TextView(this);
+            descView.setText(descriptions[index]);
+            descView.setTextColor(colorSubtle);
+            descView.setTextSize(12f);
+            descView.setPadding(0, dp(2), 0, 0);
+            labelsBox.addView(descView);
+            row.addView(labelsBox);
+            content.addView(row);
+            content.addView(divider());
+        }
+    }
+
+    private static String startPageLabel(String value) {
+        if (AppForgeSettings.START_PAGE_ALL_SUBSCRIPTIONS.equals(value)) return "All subscriptions";
+        if (AppForgeSettings.START_PAGE_BROWSE_CHANNELS.equals(value)) return "Browse channels";
+        if (AppForgeSettings.START_PAGE_COURSES_LEARNING.equals(value)) return "Courses / Learning";
+        if (AppForgeSettings.START_PAGE_EXPLORE.equals(value)) return "Explore";
+        if (AppForgeSettings.START_PAGE_FASHION_BEAUTY.equals(value)) return "Fashion & Beauty";
+        if (AppForgeSettings.START_PAGE_GAMING.equals(value)) return "Gaming";
+        if (AppForgeSettings.START_PAGE_HISTORY.equals(value)) return "History";
+        if (AppForgeSettings.START_PAGE_LIBRARY.equals(value)) return "Library";
+        if (AppForgeSettings.START_PAGE_LIKED_VIDEOS.equals(value)) return "Liked videos";
+        if (AppForgeSettings.START_PAGE_LIVE.equals(value)) return "Live";
+        if (AppForgeSettings.START_PAGE_MOVIES.equals(value)) return "Movies";
+        if (AppForgeSettings.START_PAGE_NEWS.equals(value)) return "News";
+        if (AppForgeSettings.START_PAGE_NOTIFICATIONS.equals(value)) return "Notifications";
+        if (AppForgeSettings.START_PAGE_PLAYLISTS.equals(value)) return "Playlists";
+        if (AppForgeSettings.START_PAGE_SEARCH.equals(value)) return "Search";
+        if (AppForgeSettings.START_PAGE_SHOPPING.equals(value)) return "Shopping";
+        if (AppForgeSettings.START_PAGE_SHORTS.equals(value)) return "Shorts";
+        if (AppForgeSettings.START_PAGE_SPORTS.equals(value)) return "Sports";
+        if (AppForgeSettings.START_PAGE_SUBSCRIPTIONS.equals(value)) return "Subscriptions";
+        if (AppForgeSettings.START_PAGE_TRENDING.equals(value)) return "Trending";
+        if (AppForgeSettings.START_PAGE_VIRTUAL_REALITY.equals(value)) return "Virtual Reality";
+        if (AppForgeSettings.START_PAGE_WATCH_LATER.equals(value)) return "Watch later";
+        if (AppForgeSettings.START_PAGE_YOUR_CLIPS.equals(value)) return "Your clips";
+        return "Default";
+    }
+
+    private static String headerLogoLabel(String value) {
+        if (AppForgeSettings.HEADER_LOGO_REGULAR.equals(value)) return "Regular";
+        if (AppForgeSettings.HEADER_LOGO_PREMIUM.equals(value)) return "Premium";
+        if (AppForgeSettings.HEADER_LOGO_APPFORGE.equals(value)) return "AppForge";
+        if (AppForgeSettings.HEADER_LOGO_APPFORGE_MINIMAL.equals(value)) return "AppForge minimal";
+        return "Default";
+    }
+
+    private static String layoutFormFactorLabel(String value) {
+        if (AppForgeSettings.FORM_FACTOR_PHONE.equals(value)) return "Phone";
+        if (AppForgeSettings.FORM_FACTOR_TABLET.equals(value)) return "Tablet";
+        if (AppForgeSettings.FORM_FACTOR_AUTOMOTIVE.equals(value)) return "Automotive";
+        return "Default";
+    }
+
+    private static String splashStyleLabel(String value) {
+        if (AppForgeSettings.SPLASH_STYLE_DISABLED.equals(value)) return "Disabled";
+        if (AppForgeSettings.SPLASH_STYLE_BLACK_AND_WHITE.equals(value)) return "Black and white";
+        return "Color";
+    }
+
+    private static String spoofTargetLabel(String value) {
+        if (value == null || value.trim().isEmpty()) return "20.40.45";
+        if ("20.40.45".equals(value.trim())) return "20.40.45 - Recommended";
+        return value.trim();
+    }
+
+    private Entry[] generalEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_GENERAL_ALWAYS_CHANGE_START_PAGE,
+                        "Always change start page",
+                        "Start page is changed only on app startup."),
+                new Entry(AppForgeSettings.KEY_GENERAL_DISABLE_TRANSLUCENT_STATUS_BAR,
+                        "Disable translucent status bar",
+                        "Status bar is opaque instead of translucent."),
+                new Entry(AppForgeSettings.KEY_GENERAL_ENABLE_GRADIENT_LOADING_SCREEN,
+                        "Enable gradient loading screen",
+                        "Loading screen has a gradient background."),
+                new Entry(AppForgeSettings.KEY_GENERAL_REMOVE_VIEWER_DISCRETION_DIALOG,
+                        "Remove viewer discretion dialog",
+                        "Accept the age-restriction viewer discretion dialog automatically."),
+                new Entry(AppForgeSettings.KEY_GENERAL_RESTORE_OLD_SETTINGS_MENUS,
+                        "Restore old settings menus",
+                        "Restore classic YouTube settings menus where supported."),
+                new Entry(AppForgeSettings.KEY_GENERAL_SHOW_SETTING_ICONS,
+                        "Show AppForge setting icons",
+                        "Setting icons are shown next to menu rows."),
+                new Entry(AppForgeSettings.KEY_GENERAL_DISABLE_BOLD_ICONS,
+                        "Disable bold icons",
+                        "Setting icons use regular weight."),
+                new Entry(AppForgeSettings.KEY_GENERAL_SHOW_SETTINGS_SEARCH_HISTORY,
+                        "Show settings search history",
+                        "Settings search history is shown.")
+        };
+    }
+
+    private Entry[] generalNavEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_HIDE_HOME,
+                        "Hide Home",
+                        "Home button is shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_HIDE_SHORTS,
+                        "Hide Shorts",
+                        "Shorts button is shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_HIDE_CREATE,
+                        "Hide Create",
+                        "Create button is shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_HIDE_SUBSCRIPTIONS,
+                        "Hide Subscriptions",
+                        "Subscriptions button is shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_HIDE_NOTIFICATIONS,
+                        "Hide Notifications",
+                        "Notifications button is shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_SWITCH_CREATE_NOTIFICATIONS,
+                        "Switch Create with Notifications",
+                        "Switch the Create button with the Notifications button."),
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_HIDE_LABELS,
+                        "Hide navigation button labels",
+                        "Navigation button labels are shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_NAV_NARROW_BUTTONS,
+                        "Enable narrow navigation buttons",
+                        "Use narrower spacing for navigation buttons.")
+        };
+    }
+
+    private Entry[] generalToolbarEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_GENERAL_TOOLBAR_HIDE_CREATE,
+                        "Hide Create button",
+                        "Create button is shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_TOOLBAR_HIDE_NOTIFICATIONS,
+                        "Hide Notifications button",
+                        "Notifications button is shown or hidden."),
+                new Entry(AppForgeSettings.KEY_GENERAL_TOOLBAR_HIDE_SEARCH,
+                        "Hide Search button",
+                        "Search button is shown or hidden.")
+        };
+    }
+
     private Entry[] playbackEntries() {
         return new Entry[] {
                 new Entry(AppForgeSettings.KEY_FIX_VIDEO_PLAYBACK,
@@ -1037,9 +1512,6 @@ public class AppForgeSettingsActivity extends Activity {
                 new Entry(AppForgeSettings.KEY_BACKGROUND_PLAYBACK,
                         "Background playback",
                         "Keep audio playing when YouTube is minimized or the screen is off."),
-                new Entry(AppForgeSettings.KEY_SPOOF_APP_VERSION,
-                        "Spoof app version",
-                        "Report an older client version in the player request."),
                 new Entry(AppForgeSettings.KEY_DISABLE_HAPTIC_FEEDBACK,
                         "Disable haptic feedback",
                         "Turn off vibration feedback for seek, scrub, markers and zoom."),

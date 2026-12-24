@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewParent;
 
 import java.lang.ref.WeakReference;
@@ -574,6 +575,9 @@ public final class AppForgeShorts {
                 int targetVisibility = hide ? View.GONE : View.VISIBLE;
                 if (pivotBar.getVisibility() != targetVisibility) {
                     pivotBar.setVisibility(targetVisibility);
+                }
+                if (pivotBar instanceof ViewGroup) {
+                    AppForgeGeneral.applyPivotBar(pivotBar);
                 }
             }
         } catch (Throwable ignored) {
