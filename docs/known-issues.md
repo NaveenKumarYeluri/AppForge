@@ -281,6 +281,64 @@ Use this template when adding an issue:
     component paths may remain; extend `HORIZONTAL_SHELF_PATTERNS` in
     `AppForgeFeed.java` if a specific shelf leaks.
 
+### General (ReVanced-style options)
+- Status: **Implemented** (local test build `test-2123-general3`, Android 9).
+- Settings: AppForge Settings -> General mirrors ReVanced Extended's General
+  page: Custom filter (Enable custom filter + multiline path list), Navigation
+  buttons (Hide Home/Shorts/Create/Subscriptions/Notifications, Switch Create
+  with Notifications, Hide navigation button labels, Enable narrow navigation
+  buttons), Toolbar (Hide Create/Notifications/Search buttons), Change start
+  page (Default + All subscriptions/Browse channels/Courses/Explore/Fashion &
+  Beauty/Gaming/History/Library/Liked videos/Live/Movies/News/Notifications/
+  Playlists/Search/Shopping/Shorts/Sports/Subscriptions/Trending/Virtual
+  Reality/Watch later/Your clips), Always change start page, Disable
+  translucent status bar, Enable gradient loading screen, Header logo
+  (Default/Regular/Premium/AppForge/AppForge minimal), Layout form factor
+  (Default/Phone/Tablet/Automotive), Remove viewer discretion dialog, Restore
+  old settings menus, Show AppForge setting icons, Disable bold icons, Show
+  settings search history, Splash screen style (Disabled/Color/Black and
+  white), and Spoof app version / Spoof app version target (shown when the
+  optional Spoof app version patch is applied; moved here from Playback).
+- Implementation: `GeneralPatch.kt` marks all 25 General keys applied and
+  installs the shared Elements converter filter; `AppForgeGeneral.java`
+  implements custom path filtering, header logo selection, toolbar/navigation
+  view tweaks, window/splash styling, configuration form-factor overrides and
+  start-page deep links. `AppForgeSettingsActivity` renders the General page
+  and subpages.
+- Verified Android 9 (`test-2123-general3`):
+  - General page and all submenus/pickers render in the same order as ReVanced
+    Extended General.
+  - Custom filter path `video_lockup_with_attachment` hides matching watch-page
+    related cards (`AppForgeGeneral: Filtered general-custom-filter`).
+  - Hide Notifications + Hide Search removes both toolbar icons on Home;
+    Hide Shorts + Hide navigation labels + narrow buttons removes/relayouts the
+    bottom navigation (`Hidden navigation tab SHORTS`,
+    `Hid navigation button labels`, `Applied narrow navigation buttons`).
+  - Header logo `AppForge` renders a custom text logo in the Home toolbar.
+  - Change start page `Subscriptions` opens the Subscriptions feed on launch
+    (`Opening start page SUBSCRIPTIONS`).
+  - Layout form factor `Tablet` changes the layout configuration without crash.
+  - Settings icon visibility/boldness options affect the AppForge Settings
+    category rows.
+- Known limitations / follow-up:
+  - `Remove viewer discretion dialog` and `Restore old settings menus` are in
+    the menu but runtime hooks are not yet implemented/verified; no stable
+    target was found on 21.23.485 and the age-restricted dialog needs an
+    age-restricted test video.
+  - `Show settings search history` is stored for menu parity; AppForge Settings
+    has no search bar yet.
+  - `Disable translucent status bar`, gradient loading screen and Splash screen
+    style need a visual startup/status-bar verification pass; `Phone` and
+    `Automotive` form factors need visual verification.
+  - Category start-page routes that have no exact public YouTube URL (Courses,
+    Fashion & Beauty, Live, Movies, News, Shopping, Sports, Virtual Reality,
+    Notifications, Your clips) rely on YouTube deep links and may fall back or
+    differ on other accounts/versions.
+  - Spoof app version target keeps AppForge's four supported versions
+    (19.01.34, 19.26.42, 19.33.37, 20.40.45) rather than ReVanced Extended's
+    two 20.x targets; the optional Spoof app version patch was not part of the
+    local test build.
+
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client
   setting: I18N_REGION` occurs even with Default White stock theme and all

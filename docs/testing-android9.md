@@ -124,6 +124,36 @@ not a stale build.
 - Toggle Autoplay Shorts and Disable Shorts background play; verify Shorts
   repeat vs auto-advance and background playback behavior.
 
+### General (ReVanced Extended-style)
+
+- AppForge Settings -> General should show: Custom filter, Navigation buttons,
+  Toolbar, Change start page, Always change start page, Disable translucent
+  status bar, Enable gradient loading screen, Header logo, Layout form factor,
+  Remove viewer discretion dialog, Restore old settings menus, Show AppForge
+  setting icons, Disable bold icons, Show settings search history, Splash
+  screen style (+ Spoof app version/target when the optional spoof patch is
+  applied).
+- Custom filter submenu: Enable custom filter + multiline path list. Enter
+  `video_lockup_with_attachment`, open a watch page and check
+  `AppForgeGeneral: Filtered general-custom-filter`.
+- Navigation buttons submenu: Hide Home/Shorts/Create/Subscriptions/
+  Notifications, Switch Create with Notifications, Hide navigation button
+  labels, Enable narrow navigation buttons. Verified logs:
+  `Hidden navigation tab SHORTS`, `Hid navigation button labels`,
+  `Applied narrow navigation buttons`.
+- Toolbar submenu: Hide Create/Notifications/Search; verify the toolbar icons
+  disappear on Home.
+- Change start page picker: select Subscriptions and relaunch; logcat shows
+  `AppForgeGeneral: Opening start page SUBSCRIPTIONS` and the Subscriptions feed
+  opens.
+- Header logo picker: Default/Regular/Premium/AppForge/AppForge minimal.
+  AppForge shows a custom text logo in the Home toolbar.
+- Layout form factor picker: Default/Phone/Tablet/Automotive. Tablet applied
+  without crash on Android 9.
+- Disable translucent status bar, Enable gradient loading screen, Splash screen
+  style and AppForge setting icon toggles need the remaining visual pass noted
+  in `docs/known-issues.md`.
+
 ### Player
 
 - AppForge Settings → Player should list the seven submenus (Action buttons,

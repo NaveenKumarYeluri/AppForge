@@ -4,23 +4,41 @@ Last updated: 2026-12-24
 
 ## Current release state
 
-- Latest source code commit on `main`: `693168c` — `fix(player,feed): fix empty menu spinner, related videos and loop playback`
-- Latest published signed patch bundle: **`1.9.20-patches12`** on release `v1.9.20`
-  (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`,
-  contains `FeedPatch` and `PlayerPatch`)
+- Latest source code commit on `main`: `551b425` — `feat(general): port ReVanced Extended General settings menu`
+- Latest published signed patch bundle: **`1.9.20-patches13`** on release
+  `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
+  `patch-bundle.json`, contains `General`, `FeedPatch` and `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches12`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches13`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
 
+Using local test build `test-2123-general3` (General menu port):
+- AppForge Settings home shows General; General page mirrors ReVanced Extended
+  General order: Custom filter, Navigation buttons, Toolbar, Change start page,
+  Always change start page, Disable translucent status bar, Enable gradient
+  loading screen, Header logo, Layout form factor, Remove viewer discretion
+  dialog, Restore old settings menus, Show AppForge setting icons, Disable bold
+  icons, Show settings search history, Splash screen style (+ Spoof app version
+  rows when the optional Spoof app version patch is applied).
+- Custom filter (`video_lockup_with_attachment`) filters watch-page related
+  cards (`Filtered general-custom-filter`).
+- Toolbar Hide Notifications + Hide Search removes both toolbar buttons.
+- Navigation buttons Hide Shorts + Hide labels + narrow relayout the bottom
+  navigation (`Hidden navigation tab SHORTS`, `Hid navigation button labels`,
+  `Applied narrow navigation buttons`).
+- Header logo `AppForge` shows a custom AppForge text logo in the toolbar.
+- Change start page `Subscriptions` opens the Subscriptions feed on launch
+  (`Opening start page SUBSCRIPTIONS`).
+- Layout form factor `Tablet` applies a tablet configuration without crash.
+- No `VerifyError`/crash; all 24 patches apply on 21.23.485.
+- General follow-ups are tracked in `docs/known-issues.md` (viewer discretion /
+  old settings menu hooks, settings search history, visual status bar/gradient/
+  splash checks, start-page category deep links, Spoof target list).
+
 Using local test build `test-2123-known6` (includes the known-issues fixes from
 `693168c` / `1.9.20-patches12`):
-- Empty bottom-sheet menu fix: the normal `MenuBottomSheetDialogFragment` video
-  action menu still opens and shows its items (no false dismissal); the empty
-  spinner-only path dismisses itself after 300 ms. The current logged-out feed
-  does not show the Shorts shelf header, so that exact empty-menu trigger was
-  not reproduced on device.
 - Player -> Hide related videos: watch-page related list is hidden
   (`AppForgePlayer: Filtered player-related-videos` on
   `video_lockup_with_attachment`); returning to Home still shows feed cards
@@ -144,7 +162,18 @@ options from `fefc86c`):
 
 ## Next steps
 
-1. Remaining non-theme follow-ups:
+1. General menu follow-ups (see `docs/known-issues.md`):
+   - Implement/verify Remove viewer discretion dialog and Restore old settings
+     menus hooks when a stable target/video surface is available.
+   - Visual pass for Disable translucent status bar, gradient loading screen,
+     Splash screen style (Disabled/Color/Black and white), Phone/Automotive
+     form factors and Regular/Premium header logos.
+   - Verify start-page category deep links and the Spoof app version rows with
+     the optional Spoof app version patch applied; decide whether to add
+     ReVanced Extended's 20.05.46 / 20.13.41 targets.
+   - Add settings search/history if wanted so Show settings search history has
+     a visible effect.
+2. Remaining non-theme follow-ups:
    - Exit fullscreen at end of video: needs a focused fullscreen playback test;
      loop-video end-of-playback is verified.
    - Player video quality overlay still opens an informational dialog rather

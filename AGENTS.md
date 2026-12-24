@@ -44,6 +44,9 @@ with a selectable theme engine and an in-app AppForge Settings screen.
     `resources.arsc` keyed by custom MNC selector.
   - `.../theme/ThemePatch.kt` — bytecode hooks (Activity theme, night mode,
     baseline styles, PivotBar, drawable colour hook).
+  - `.../feed/FeedPatch.kt` — Feed menu hooks (filter bars, channel tabs,
+    keyword/flyout menus, doodles, empty menu handling).
+  - `.../general/GeneralPatch.kt` — General menu keys/custom filter wiring.
   - `.../spoof/SpoofVideoStreamsPatch.kt` — playback hook wiring.
   - `.../settings/AppForgeSettingsDex.kt` — generated Base64 helper DEX.
   - `.../spoof/SpoofStreamsDex.kt` — generated Base64 helper DEX.
@@ -51,7 +54,9 @@ with a selectable theme engine and an in-app AppForge Settings screen.
   - `tools/appforge-settings/dev/appforge/settings/` — Java runtime helper:
     `AppForgeSettings.java`, `AppForgeTheme.java`,
     `AppForgeSettingsActivity.java`, `AppForgeAds.java` (ad component filter
-    and dialog/Shorts runtime hooks).
+    and dialog/Shorts runtime hooks), `AppForgeGeneral.java` (General menu
+    runtime: custom filters, toolbar/navigation tweaks, header logo, start page,
+    window/splash styling, form factor).
   - `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` — playback
     stream fetch/rewrite helper.
   - `tools/clone-diag/dev/appforge/diag/CloneDiag.java` — diagnostics helper.
@@ -123,13 +128,17 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `693168c` (known-issues fixes: empty bottom-sheet menu
-  dismissal, watch-page Hide related videos, loop-video seek+resume).
-- Latest published bundle: `1.9.20-patches12` on release `v1.9.20`
+- Latest code commit: `551b425` (General menu port: ReVanced Extended-style
+  Custom filter, Navigation buttons, Toolbar, start page, status bar/loading
+  screen, header logo, layout form factor, splash style, settings icon options
+  and Spoof app version target).
+- Latest published bundle: `1.9.20-patches13` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`).
 - Manager APK remains `1.9.20`.
-- Known open UI issues are tracked in `docs/known-issues.md` (theme-only:
-  community post Subscribe accent; external: Location resets to US; Player
-  follow-ups: quality selection application, exit-fullscreen-at-end test,
+- Known open UI issues are tracked in `docs/known-issues.md` (General follow-ups:
+  viewer discretion/old settings menu hooks, settings search history, visual
+  status bar/gradient/splash checks, start-page category links, Spoof targets;
+  theme-only: community post Subscribe accent; external: Location resets to US;
+  Player follow-ups: quality selection application, exit-fullscreen-at-end test,
   miniplayer visual and external downloader launch; Feed follow-ups such as
   You may like, related/history filter bar and show more button visual checks).
