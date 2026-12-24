@@ -126,6 +126,7 @@ public final class AppForgePlayer {
     private static volatile WeakReference<View> overlayContainerRef;
     private static final List<WeakReference<View>> OBSERVED_ROOTS = new ArrayList<WeakReference<View>>();
     private static final WeakHashMap<View, Boolean> OBSERVING = new WeakHashMap<View, Boolean>();
+    private static final WeakHashMap<View, Boolean> WATCH_ROOTS_ATTACHED = new WeakHashMap<View, Boolean>();
     private static final WeakHashMap<View, Boolean> LAYOUT_OBSERVED = new WeakHashMap<View, Boolean>();
     private static final WeakHashMap<View, Drawable> REMOVED_BACKGROUNDS = new WeakHashMap<View, Drawable>();
     private static volatile String currentVideoId = "";
@@ -444,7 +445,10 @@ public final class AppForgePlayer {
                 return filtered("player-related-overlay", id, p);
             }
             if (on(AppForgeSettings.KEY_PLAYER_HIDE_RELATED_VIDEOS)
-                    && p.contains("fullscreen_related_videos")) {
+                    && (p.contains("fullscreen_related_videos")
+                    || p.contains("related_video_with_context")
+                    || p.contains("related_video_lockup")
+                    || (p.contains("video_lockup_with_attachment") && isWatchPageActive()))) {
                 return filtered("player-related-videos", id, p);
             }
             if (on(AppForgeSettings.KEY_PLAYER_HIDE_SUBSCRIBERS_GUIDELINES)
@@ -631,21 +635,53 @@ public final class AppForgePlayer {
         return videoId;
     }
 
+    private static volatile Object lastPlaybackController;
+    private static volatile String playerPlayMethodName = "";
+    private static volatile boolean loopPending;
+
     /**
      * Called at the start of the playback-state change method with the player
      * controller instance and the new state enum.
      */
-    public static void onPlayerPlaybackState(Object controller, Object state) {
-        if (controller != null) playerControllerRef = new WeakReference<Object>(controller);
+    public static void onPlayerPlaybackState(String playMethodName, Object controller, Object state) {
+        if (controller != null) {
+            playerControllerRef = new WeakReference<Object>(controller);
+            lastPlaybackController = controller;
+        }
+        if (playMethodName != null && !playMethodName.isEmpty()) {
+            playerPlayMethodName = playMethodName;
+        }
         if (!(state instanceof Enum)) return;
         try {
             String name = ((Enum<?>) state).name();
-            if (!"ENDED".equals(name)) return;
+            if (!"ENDED".equals(name)) {
+                loopPending = false;
+                return;
+            }
+            if (loopPending) return;
             logAction("Playback reached ENDED");
             if (on(AppForgeSettings.KEY_PLAYER_ENABLE_LOOP_VIDEO)) {
-                if (seekPlayerToStart(controller)) {
-                    logAction("Looped video");
-                }
+                loopPending = true;
+                final Object player = controller;
+                final String playName = playMethodName != null && !playMethodName.isEmpty()
+                        ? playMethodName : playerPlayMethodName;
+                MAIN.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!on(AppForgeSettings.KEY_PLAYER_ENABLE_LOOP_VIDEO)) {
+                            loopPending = false;
+                            return;
+                        }
+                        boolean sought = seekPlayerToStart(player);
+                        boolean played = resumePlayer(player, playName);
+                        if (sought || played) {
+                            logAction("Looped video" + (played ? "" : " (no play)"));
+                        } else {
+                            logAction("loop seek failed");
+                            loopPending = false;
+                        }
+                    }
+                }, 120L);
                 return;
             }
             if (on(AppForgeSettings.KEY_PLAYER_EXIT_FULLSCREEN_AT_END)) {
@@ -660,21 +696,49 @@ public final class AppForgePlayer {
         if (controller == null) return false;
         try {
             Class<?> type = controller.getClass();
-            for (Method method : type.getMethods()) {
-                Class<?>[] params = method.getParameterTypes();
-                if (params.length != 2) continue;
-                if (params[0] != long.class || !params[1].isEnum()) continue;
-                if (method.getReturnType() != boolean.class && method.getReturnType() != void.class) {
-                    continue;
+            Method chosen = null;
+            Object chosenSource = null;
+            // Prefer the boolean-returning seekTo method on the controller.
+            for (int pass = 0; pass < 2 && chosen == null; pass++) {
+                for (Method method : type.getMethods()) {
+                    Class<?>[] params = method.getParameterTypes();
+                    if (params.length != 2) continue;
+                    if (params[0] != long.class || !params[1].isEnum()) continue;
+                    Class<?> ret = method.getReturnType();
+                    if (pass == 0 && ret != boolean.class) continue;
+                    if (pass == 1 && ret != void.class) continue;
+                    Object source = findSeekSource(params[1]);
+                    if (source == null) continue;
+                    chosen = method;
+                    chosenSource = source;
+                    break;
                 }
-                Object source = findSeekSource(params[1]);
-                if (source == null) continue;
+            }
+            if (chosen == null) return false;
+            chosen.setAccessible(true);
+            chosen.invoke(controller, Long.valueOf(0L), chosenSource);
+            return true;
+        } catch (Throwable error) {
+            logAction("loop seek failed: " + error);
+        }
+        return false;
+    }
+
+    private static boolean resumePlayer(Object controller, String playMethodName) {
+        if (controller == null || playMethodName == null || playMethodName.isEmpty()) {
+            return false;
+        }
+        try {
+            for (Method method : controller.getClass().getMethods()) {
+                if (!method.getName().equals(playMethodName)) continue;
+                if (method.getParameterTypes().length != 0) continue;
+                if (method.getReturnType() != void.class) continue;
                 method.setAccessible(true);
-                method.invoke(controller, Long.valueOf(0L), source);
+                method.invoke(controller);
                 return true;
             }
         } catch (Throwable error) {
-            logAction("loop seek failed: " + error);
+            logAction("loop play failed: " + error);
         }
         return false;
     }
@@ -755,16 +819,25 @@ public final class AppForgePlayer {
             root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(View v) {
+                    synchronized (WATCH_ROOTS_ATTACHED) {
+                        WATCH_ROOTS_ATTACHED.put(v, Boolean.TRUE);
+                    }
                     attachRootObserver(v);
                 }
 
                 @Override
                 public void onViewDetachedFromWindow(View v) {
+                    synchronized (WATCH_ROOTS_ATTACHED) {
+                        WATCH_ROOTS_ATTACHED.put(v, Boolean.FALSE);
+                    }
                 }
             });
         } catch (Throwable ignored) {
         }
         if (root.isAttachedToWindow()) {
+            synchronized (WATCH_ROOTS_ATTACHED) {
+                WATCH_ROOTS_ATTACHED.put(root, Boolean.TRUE);
+            }
             attachRootObserver(root);
         }
         root.post(new Runnable() {
@@ -775,6 +848,28 @@ public final class AppForgePlayer {
                 installOverlayButtons();
             }
         });
+    }
+
+    /**
+     * True while a player overlay/controls root is attached to the window.
+     * Used to scope generic video-lockup paths (shared with Home/suggestions)
+     * to the watch-page related list only.
+     */
+    public static boolean isWatchPageActive() {
+        try {
+            synchronized (WATCH_ROOTS_ATTACHED) {
+                for (java.util.Map.Entry<View, Boolean> entry
+                        : WATCH_ROOTS_ATTACHED.entrySet()) {
+                    View view = entry.getKey();
+                    if (view != null && Boolean.TRUE.equals(entry.getValue())
+                            && view.isAttachedToWindow()) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static void attachRootObserver(final View root) {

@@ -29,6 +29,7 @@ import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
+import com.android.tools.smali.dexlib2.immutable.reference.ImmutableStringReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableTypeReference
 import dev.appforge.patcher.bytecode.BytecodeContext
 import dev.appforge.patcher.patch.BytecodePatch
@@ -590,25 +591,32 @@ class PlayerPatch : BytecodePatch() {
             totalParamWords += if (type.toString() == "J" || type.toString() == "D") 2 else 1
         }
         val thisReg = impl.registerCount - totalParamWords
+        val playMethodName = classDef.methods.firstOrNull { candidate ->
+            candidate.implementation?.instructions?.any {
+                instructionString(it) == "play() called when the player wasn't loaded."
+            } == true
+        }?.name ?: ""
+        if (localRegisterCount(method) < 1) return false
+        val nameReg = thisReg - 1
+        val hookInstructions = mutableListOf<BuilderInstruction>()
+        hookInstructions += BuilderInstruction21c(
+            Opcode.CONST_STRING,
+            nameReg,
+            ImmutableStringReference(playMethodName)
+        )
+        hookInstructions += invokeStaticRegisters(
+            listOf(nameReg, thisReg, stateReg),
+            helperRef(
+                "onPlayerPlaybackState",
+                listOf("Ljava/lang/String;", "Ljava/lang/Object;", "Ljava/lang/Object;"),
+                "V"
+            )
+        )
         applyInsertions(
             context,
             classDef,
             method,
-            listOf(
-                Insertion(
-                    0,
-                    listOf(
-                        invokeStaticRegisters(
-                            listOf(thisReg, stateReg),
-                            helperRef(
-                                "onPlayerPlaybackState",
-                                listOf("Ljava/lang/Object;", "Ljava/lang/Object;"),
-                                "V"
-                            )
-                        )
-                    )
-                )
-            )
+            listOf(Insertion(0, hookInstructions))
         )
         return true
     }

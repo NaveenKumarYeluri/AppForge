@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -861,5 +862,53 @@ public final class AppForgeFeed {
             Log.i(TAG, message);
         } catch (Throwable ignored) {
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Empty bottom-sheet menu handling
+    // ------------------------------------------------------------------
+
+    /**
+     * Called with the root view of MenuBottomSheetDialogFragment. When the
+     * decoded menu contains no supported items YouTube leaves a loading
+     * spinner on screen forever; dismiss that empty dialog instead.
+     */
+    public static void handleMenuSheetRoot(final Object fragment, View rootView) {
+        if (fragment == null || rootView == null) return;
+        try {
+            rootView.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (hasMenuListChildren(rootView)) return;
+                        Method dismiss = fragment.getClass().getMethod("dismiss");
+                        dismiss.setAccessible(true);
+                        dismiss.invoke(fragment);
+                        logAction("Dismissed empty menu sheet");
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, 300L);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean hasMenuListChildren(View view) {
+        if (view == null) return false;
+        try {
+            // Larjh.be() only returns a ListView/RecyclerView when the decoded
+            // menu contains at least one supported item; an empty menu leaves
+            // no list view in the content tree (PageFragment adds a spinner).
+            if (view instanceof android.widget.ListView) return true;
+            if (view.getClass().getName().contains("RecyclerView")) return true;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int index = 0; index < group.getChildCount(); index++) {
+                    if (hasMenuListChildren(group.getChildAt(index))) return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 }

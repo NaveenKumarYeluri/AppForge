@@ -91,7 +91,8 @@ class FeedPatch : BytecodePatch() {
             "doodles" to { hookDoodles(context) },
             "channel tabs" to { hookChannelTabs(context) },
             "feed flyout menu" to { hookFeedFlyoutMenu(context) },
-            "you may like" to { hookYouMayLikeSection(context) }
+            "you may like" to { hookYouMayLikeSection(context) },
+            "menu empty sheet" to { hookMenuEmptySheet(context) }
         )
         for ((name, step) in steps) {
             try {
@@ -730,6 +731,63 @@ class FeedPatch : BytecodePatch() {
                 )
                 return true
             }
+        }
+        return false
+    }
+
+    // ------------------------------------------------------------------
+    // Empty bottom-sheet menu handling
+    // ------------------------------------------------------------------
+
+    private fun hookMenuEmptySheet(context: BytecodeContext): Boolean {
+        val marker = "MenuBottomSheetDialogFragment"
+        for (dialogClass in context.classes) {
+            val hasMarker = dialogClass.methods.any { method ->
+                method.implementation?.instructions?.any {
+                    instructionString(it)?.contains(marker) == true
+                } == true
+            }
+            if (!hasMarker) continue
+            val superType = dialogClass.superclass ?: continue
+            val baseClass = context.findClassByType(superType) ?: continue
+            // The base bottom-sheet fragment creates the dialog content view here;
+            // Larjh/MenuBottomSheetDialogFragment overrides be() to supply the menu
+            // ListView (or Optional.empty when no item was supported).
+            val target = baseClass.methods.firstOrNull { method ->
+                method.returnType == "Landroid/view/View;" &&
+                    method.parameterTypes.map { it.toString() } == listOf(
+                        "Landroid/view/LayoutInflater;",
+                        "Landroid/view/ViewGroup;",
+                        "Landroid/os/Bundle;"
+                    )
+            } ?: continue
+            val implementation = target.implementation ?: continue
+            if ((target.accessFlags and AccessFlags.STATIC.value) != 0) continue
+            val instructions = implementation.instructions.toList()
+            val paramRegs = parameterRegisters(target)
+            val thisReg = implementation.registerCount - (1 + paramRegs.size)
+            if (thisReg < 0) continue
+            val insertions = mutableListOf<Insertion>()
+            for (index in instructions.indices) {
+                if (instructions[index].opcode != Opcode.RETURN_OBJECT) continue
+                val viewReg = (instructions[index] as OneRegisterInstruction).registerA
+                insertions += Insertion(
+                    index,
+                    listOf(
+                        invokeStaticRegisters(
+                            listOf(thisReg, viewReg),
+                            helperRef(
+                                "handleMenuSheetRoot",
+                                listOf("Ljava/lang/Object;", "Landroid/view/View;"),
+                                "V"
+                            )
+                        )
+                    )
+                )
+            }
+            if (insertions.isEmpty()) continue
+            applyInsertions(context, baseClass, target, insertions)
+            return true
         }
         return false
     }
