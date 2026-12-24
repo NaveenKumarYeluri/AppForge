@@ -128,17 +128,17 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `551b425` (General menu port: ReVanced Extended-style
-  Custom filter, Navigation buttons, Toolbar, start page, status bar/loading
-  screen, header logo, layout form factor, splash style, settings icon options
-  and Spoof app version target).
-- Latest published bundle: `1.9.20-patches13` on release `v1.9.20`
+- Latest code commit: `155fb39` (General follow-up: viewer discretion dialog
+  watcher and recursive loading-screen background styling; previous `551b425`
+  ported the General menu).
+- Latest published bundle: `1.9.20-patches14` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`).
 - Manager APK remains `1.9.20`.
 - Known open UI issues are tracked in `docs/known-issues.md` (General follow-ups:
-  viewer discretion/old settings menu hooks, settings search history, visual
-  status bar/gradient/splash checks, start-page category links, Spoof targets;
-  theme-only: community post Subscribe accent; external: Location resets to US;
-  Player follow-ups: quality selection application, exit-fullscreen-at-end test,
-  miniplayer visual and external downloader launch; Feed follow-ups such as
-  You may like, related/history filter bar and show more button visual checks).
+  viewer-discretion test video, old settings menu hook, settings search
+  history, visual status bar/gradient/splash checks, start-page category links,
+  Spoof targets; theme-only: community post Subscribe accent; external:
+  Location resets to US; Player follow-ups: quality selection application,
+  exit-fullscreen-at-end test, miniplayer visual and external downloader
+  launch; Feed follow-ups such as You may like, related/history filter bar and
+  show more button visual checks).

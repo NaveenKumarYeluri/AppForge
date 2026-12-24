@@ -321,15 +321,22 @@ Use this template when adding an issue:
   - Settings icon visibility/boldness options affect the AppForge Settings
     category rows.
 - Known limitations / follow-up:
-  - `Remove viewer discretion dialog` and `Restore old settings menus` are in
-    the menu but runtime hooks are not yet implemented/verified; no stable
-    target was found on 21.23.485 and the age-restricted dialog needs an
-    age-restricted test video.
+  - `Remove viewer discretion dialog` now uses a best-effort
+    `WindowManagerGlobal` dialog watcher that auto-clicks I understand /
+    Continue / Accept / OK when the dialog text mentions viewer discretion,
+    inappropriate video, age restriction or mature content. Verified
+    `AppForgeGeneral: Viewer discretion watcher active` on Android 9; actual
+    age-restricted dialog auto-accept still needs a test video.
+  - `Restore old settings menus` is in the menu but runtime hook is not yet
+    implemented/verified; no stable target was found on 21.23.485 (ReVanced
+    has also been removing this for newer YouTube versions).
   - `Show settings search history` is stored for menu parity; AppForge Settings
     has no search bar yet.
-  - `Disable translucent status bar`, gradient loading screen and Splash screen
-    style need a visual startup/status-bar verification pass; `Phone` and
-    `Automotive` form factors need visual verification.
+  - `Disable translucent status bar` is applied to the window; gradient and
+    Black-and-white loading-screen backgrounds are applied recursively to the
+    loading screen containers, but the visual startup pass still showed the
+    stock white loading skeleton, so gradient/splash styling needs more work.
+    `Phone` and `Automotive` form factors also need visual verification.
   - Category start-page routes that have no exact public YouTube URL (Courses,
     Fashion & Beauty, Live, Movies, News, Shopping, Sports, Virtual Reality,
     Notifications, Your clips) rely on YouTube deep links and may fall back or

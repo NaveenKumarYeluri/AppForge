@@ -4,13 +4,13 @@ Last updated: 2026-12-24
 
 ## Current release state
 
-- Latest source code commit on `main`: `551b425` — `feat(general): port ReVanced Extended General settings menu`
-- Latest published signed patch bundle: **`1.9.20-patches13`** on release
+- Latest source code commit on `main`: `155fb39` — `feat(general): wire viewer discretion auto-accept and loading background styles`
+- Latest published signed patch bundle: **`1.9.20-patches14`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
   `patch-bundle.json`, contains `General`, `FeedPatch` and `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches13`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches14`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
 
@@ -32,10 +32,16 @@ Using local test build `test-2123-general3` (General menu port):
 - Change start page `Subscriptions` opens the Subscriptions feed on launch
   (`Opening start page SUBSCRIPTIONS`).
 - Layout form factor `Tablet` applies a tablet configuration without crash.
+- Viewer discretion watcher is active on Android 9 (`Viewer discretion watcher
+  active` log) after enabling Remove viewer discretion dialog; gradient and
+  black-and-white loading-screen background hooks were added in `155fb39`
+  (`test-2123-general6`), but visual startup verification still showed the
+  stock white loading skeleton.
 - No `VerifyError`/crash; all 24 patches apply on 21.23.485.
-- General follow-ups are tracked in `docs/known-issues.md` (viewer discretion /
-  old settings menu hooks, settings search history, visual status bar/gradient/
-  splash checks, start-page category deep links, Spoof target list).
+- General follow-ups are tracked in `docs/known-issues.md` (viewer discretion
+  dialog auto-accept test video, old settings menu hook, settings search
+  history, visual status bar/gradient/splash checks, start-page category deep
+  links, Spoof target list).
 
 Using local test build `test-2123-known6` (includes the known-issues fixes from
 `693168c` / `1.9.20-patches12`):
