@@ -4,15 +4,32 @@ Last updated: 2026-12-24
 
 ## Current release state
 
-- Latest source commit on `main`: `5bfc50d` — `feat(feed): port ReVanced Feed settings options`
-- Latest published signed patch bundle: **`1.9.20-patches11`** on release `v1.9.20`
+- Latest source code commit on `main`: `693168c` — `fix(player,feed): fix empty menu spinner, related videos and loop playback`
+- Latest published signed patch bundle: **`1.9.20-patches12`** on release `v1.9.20`
   (verified via downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`,
   contains `FeedPatch` and `PlayerPatch`)
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches11`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches12`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-known6` (includes the known-issues fixes from
+`693168c` / `1.9.20-patches12`):
+- Empty bottom-sheet menu fix: the normal `MenuBottomSheetDialogFragment` video
+  action menu still opens and shows its items (no false dismissal); the empty
+  spinner-only path dismisses itself after 300 ms. The current logged-out feed
+  does not show the Shorts shelf header, so that exact empty-menu trigger was
+  not reproduced on device.
+- Player -> Hide related videos: watch-page related list is hidden
+  (`AppForgePlayer: Filtered player-related-videos` on
+  `video_lockup_with_attachment`); returning to Home still shows feed cards
+  (no Home filtering), and no crash/`VerifyError`.
+- Player -> Enable loop video: on "Me at the zoo" (19 s), each
+  `Playback reached ENDED` is followed by `Looped video` and playback repeats
+  every ~19-20 s without repeated seek/log spam.
+- All 23 patches apply on 21.23.485; no `VerifyError`/crash on launch, settings,
+  action menu, watch page or Home.
 
 Using local test build `test-2123-feed3` (includes the Feed options from
 `5bfc50d`):
@@ -127,7 +144,23 @@ options from `fefc86c`):
 
 ## Next steps
 
-1. Test the full ad blocker on real ad surfaces and verify on 21.47.483 when
+1. Remaining non-theme follow-ups:
+   - Exit fullscreen at end of video: needs a focused fullscreen playback test;
+     loop-video end-of-playback is verified.
+   - Player video quality overlay still opens an informational dialog rather
+     than changing YouTube's internal quality selection.
+   - Miniplayer style switching and External downloads launch need visual /
+     real downloader-package checks on device.
+   - Feed signed-in surfaces (You may like, related/history filter bars, show
+     more/album/Latest videos) and the search-bar suggestion keyword edge case
+     remain to be verified on a signed-in account.
+2. Remaining theme/UI item (explicitly excluded from the known-issues pass):
+   - Community post header "Subscribe" is Litho-rendered text (no TextView);
+     stale-theme-cache was ruled out. Find its RichText/component paint color or
+     drawable hook and map to accent.
+   - Keep Chandan White default and Disable layout updates ON on the local test
+     device between sessions.
+3. Test the full ad blocker on real ad surfaces and verify on 21.47.483 when
    available:
    - Feed/search promoted cards, shopping/merchandise shelves, Shorts ads,
      video preroll/midroll, fullscreen interstitials and Shorts paid-promotion
@@ -137,32 +170,22 @@ options from `fefc86c`):
      (`-Target settings`) and rebuild local APK.
    - Verify Shorts stays ad-free and the bottom nav remains 4 tabs (no
      Notifications tab).
-2. Continue the two remaining open theme/UI issues in `docs/known-issues.md`:
-   - Community post header "Subscribe" is Litho-rendered text (no TextView);
-     stale-theme-cache was ruled out. Find its RichText/component paint color or
-     drawable hook and map to accent.
-   - Shorts shelf header 3-dot menu opens `MenuBottomSheetDialogFragment` with a
-     spinner forever (also with Default White and layout-updates off). Trace
-     menu command/Cast loading or find a safe way to hide the dead control
-     without mutating a ComponentHost child.
-   - Do not leave runtime experiments uncommitted; keep Chandan White default
-     and Disable layout updates ON on the local test device between sessions.
-3. After Java helper edits run:
+4. After Java helper edits run:
    `powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1`.
-4. Run `gradle test jar` in `appforge-patches`, build local APK with
+5. Run `gradle test jar` in `appforge-patches`, build local APK with
    `scripts/build-local-apk.ps1`, install and verify on Android 9.
-5. Commit, push, publish next bundle with
-   `gh workflow run patch-bundle.yml -f bundleVersion=1.9.20-patches7 -f releaseTag=v1.9.20`
+6. Commit, push, publish next bundle with
+   `gh workflow run patch-bundle.yml -f bundleVersion=1.9.20-patches13 -f releaseTag=v1.9.20`
    (increment suffix for later releases).
-6. Update this file and `docs/known-issues.md`.
-7. Keep `%TEMP%` clean of obsolete screenshots/test build dirs.
+7. Update this file and `docs/known-issues.md`.
+8. Keep `%TEMP%` clean of obsolete screenshots/test build dirs.
 
 ## Pending decisions / context
 
 - Material You / Android 16 behaviour is unverified because no API 36 device is
   connected.
-- Location reset (`I18N_REGION`) is external to theme engine; explain to user or
-  leave documented.
+- Location reset (`I18N_REGION`) is external YouTube/microG behavior; documented
+  as external, not theme-related.
 - Download Button patch was removed in `8690310`; the stock watch Download
   action is now hidden at runtime by the AppForge UI pass.
 - Theme resource overrides are active at runtime, but some YouTube views use

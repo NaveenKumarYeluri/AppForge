@@ -73,10 +73,17 @@ Use this template when adding an issue:
 - Attempted runtime workaround hiding the dead trailing ImageView in the Shorts
   header failed: mutating a ComponentHost child caused remount to reset/hide the
   left Shorts logo too; reverted (Shelf logo fix from patches6 remains).
-- Next: trace MenuBottomSheetDialogFragment/menu command resolution (or Cast/
-  microG interaction) or hide the control without touching ComponentHost
-  children (e.g. safer wrapper/overlay approach).
-- Status: Open
+- Fix (`693168c` / `1.9.20-patches12`): `FeedPatch.hookMenuEmptySheet` hooks
+  `BaseBottomSheetDialogFragment`'s content-view creator; `AppForgeFeed.
+  handleMenuSheetRoot` checks the returned view tree after 300 ms and dismisses
+  the dialog when no `ListView`/`RecyclerView` menu content exists (the
+  spinner-only empty-menu path). Populated action menus are left untouched.
+- Verified Android 9 (`test-2123-known6`): normal `MenuBottomSheetDialogFragment`
+  video action menu still displays its items with no `Dismissed empty menu
+  sheet` log; verified no `VerifyError`/crash. The current logged-out feed no
+  longer shows the Shorts shelf header, so the empty-header path itself was not
+  re-triggered on device.
+- Status: **Fixed** in `693168c` / `1.9.20-patches12`
 
 ### Community post Subscribe link/button is black text on white (not accent)
 - Build/theme/device: patches6, Kumkum White (accent crimson), Android 9.
@@ -207,14 +214,20 @@ Use this template when adding an issue:
     timestamp copy log `AppForgePlayer: Copied URL ...` (timestamp includes
     `&t=NNs`); speed dialog selection logs `Playback speed set to 1.5`.
   - No `VerifyError`/crash on launch or video playback.
-- Known limitations / follow-up:
+- Known limitations / follow-up (updated in `693168c` / `1.9.20-patches12`):
   - Video quality overlay button opens an informational quality dialog; it
     does not yet apply a quality selection through YouTube internals.
-  - Hide related videos currently filters only `fullscreen_related_videos`
-    components; the watch-page related list item-count hook is not ported.
-  - Loop-video end-of-playback seek and Exit fullscreen at end were built and
-    hooks confirmed, but end-of-video behavior still needs a focused device
-    playback test on 21.23.485/21.47.483.
+  - Hide related videos now filters both fullscreen related components and the
+    watch-page related list (`video_lockup_with_attachment` scoped to attached
+    player roots); verified Android 9 (`test-2123-known6`) that the related list
+    is hidden (`Filtered player-related-videos`) while Home feed cards remain
+    visible after returning.
+  - Loop-video end-of-playback seek + play is now scheduled after `ENDED` with a
+    pending guard; verified Android 9 (`test-2123-known6`, "Me at the zoo" 19s):
+    each `Playback reached ENDED` is followed by one `Looped video` and playback
+    repeats about every 20s without repeated seek/log spam.
+  - Exit fullscreen at end still needs a separate fullscreen playback test on
+    21.23.485/21.47.483.
   - Miniplayer style switching and its view sub-options need visual verification
     on a real miniplayer transition; External downloads needs a real installed
     downloader package (e.g. Seal/YTDL) for end-to-end launch verification.
@@ -268,11 +281,12 @@ Use this template when adding an issue:
     component paths may remain; extend `HORIZONTAL_SHELF_PATTERNS` in
     `AppForgeFeed.java` if a specific shelf leaks.
 
-### Location resets to US
-- Status: External/stock YouTube + microG `SetClientSettingCommand: Failed to
-  update client setting: I18N_REGION` occurs even with Default White stock theme
-  and all AppForge toggles disabled. Not caused by theme engine; no robust
-  workaround found.
+### Location resets to US (external, not theme-related)
+- Status: Open / external. `SetClientSettingCommand: Failed to update client
+  setting: I18N_REGION` occurs even with Default White stock theme and all
+  AppForge toggles disabled. Not caused by theme engine; no robust workaround
+  found in AppForge. Tracked here so it is not mistaken for a theme regression;
+  requires a YouTube/microG client-setting fix.
 
 ## Fixed / Regression history
 

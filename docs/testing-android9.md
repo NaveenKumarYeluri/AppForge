@@ -73,8 +73,10 @@ not a stale build.
 - Filter bar appears at y228-372 with `Explore Menu` and chips ("All", "Music", ...).
 - Community post cards contain a "Subscribe" text button in the header.
 - Shorts shelf header has an icon ImageView at the left of "Shorts" text and a
-  3-dot ImageView on the right. Tapping the shelf 3-dot currently opens a dimmed
-  bottom sheet that spins indefinitely.
+  3-dot ImageView on the right. Tapping the shelf 3-dot previously opened a
+  dimmed bottom sheet with a spinner forever; `693168c` / `1.9.20-patches12`
+  dismisses empty `MenuBottomSheetDialogFragment` sheets after 300 ms while
+  keeping populated action menus intact.
 
 ### Watch / playback
 
@@ -90,7 +92,8 @@ not a stale build.
 
 - Shorts bottom tab (405,2120) opens Shorts player; top-right 3-dot at
   (1008,156) opens bottom sheet (Description/Clear Screen/Captions/Quality/Report/Send feedback).
-- Shorts shelf 3-dot on Home is a different menu (currently spinning).
+- Shorts shelf 3-dot on Home is a different menu (empty-sheet dismissal fix in
+  `693168c` / `1.9.20-patches12`).
 - AppForge Settings -> Shorts should list:
   - Shorts player (submenu with 32 component toggles: Like, Dislike, Comments,
     Share, Remix, Sound, Join, Subscribe, paused overlay buttons, Save music,
@@ -170,6 +173,12 @@ not a stale build.
   `AppForgePlayer: Copied URL https://www.youtube.com/watch?v=...` (timestamp
   includes `&t=NNs`), Speed opens a speed dialog and selecting 1.5x logs
   `Playback speed set to 1.5`.
+- Related videos/loop verification (`test-2123-known6`): enable Hide related
+  videos; watch page related list disappears (`AppForgePlayer: Filtered
+  player-related-videos` on `video_lockup_with_attachment`) while Home feed
+  cards remain visible after Back. Enable Enable loop video on a short video
+  ("Me at the zoo", 19 s); each `Playback reached ENDED` should log one
+  `Looped video` and playback repeats every ~20 s.
 - Haptic sub-toggles use the existing haptic controller fingerprints; each
   granular key is ORed with the existing master Disable haptic feedback key.
 - Miniplayer type/flags and view hooks are injected via stock feature-flag
