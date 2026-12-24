@@ -219,6 +219,47 @@ public final class AppForgeSettings {
     public static final String KEY_PLAYER_HIDE_DESCRIPTION_QUIZZES = "player_hide_description_quizzes";
     public static final String KEY_PLAYER_HIDE_DESCRIPTION_SUBSCRIBE_BUTTON = "player_hide_description_subscribe_button";
     public static final String KEY_PLAYER_HIDE_DESCRIPTION_TRANSCRIPT = "player_hide_description_transcript";
+    public static final String KEY_FEED_HIDE_ALBUM_CARDS = "feed_hide_album_cards";
+    public static final String KEY_FEED_HIDE_ARTIST_CARDS = "feed_hide_artist_cards";
+    public static final String KEY_FEED_HIDE_CHIPS_SHELF = "feed_hide_chips_shelf";
+    public static final String KEY_FEED_HIDE_COMMUNITY_POSTS = "feed_hide_community_posts";
+    public static final String KEY_FEED_HIDE_FLOATING_MICROPHONE_BUTTON = "feed_hide_floating_microphone_button";
+    public static final String KEY_FEED_HIDE_HORIZONTAL_SHELVES = "feed_hide_horizontal_shelves";
+    public static final String KEY_FEED_HIDE_IMAGE_SHELF = "feed_hide_image_shelf";
+    public static final String KEY_FEED_HIDE_LATEST_POSTS = "feed_hide_latest_posts";
+    public static final String KEY_FEED_HIDE_LATEST_VIDEOS_BUTTON = "feed_hide_latest_videos_button";
+    public static final String KEY_FEED_HIDE_MIX_PLAYLISTS = "feed_hide_mix_playlists";
+    public static final String KEY_FEED_HIDE_MOVIES_SECTION = "feed_hide_movies_section";
+    public static final String KEY_FEED_HIDE_NOTIFY_ME_BUTTON = "feed_hide_notify_me_button";
+    public static final String KEY_FEED_HIDE_SHOW_MORE_BUTTON = "feed_hide_show_more_button";
+    public static final String KEY_FEED_HIDE_SURVEYS = "feed_hide_surveys";
+    public static final String KEY_FEED_HIDE_TICKET_SHELF = "feed_hide_ticket_shelf";
+    public static final String KEY_FEED_HIDE_UPLOAD_TIME = "feed_hide_upload_time";
+    public static final String KEY_FEED_HIDE_VIDEO_RECOMMENDATION_LABELS = "feed_hide_video_recommendation_labels";
+    public static final String KEY_FEED_HIDE_VIEW_COUNT = "feed_hide_view_count";
+    public static final String KEY_FEED_HIDE_VISUAL_SPACER = "feed_hide_visual_spacer";
+    public static final String KEY_FEED_HIDE_YOU_MAY_LIKE_SECTION = "feed_hide_you_may_like_section";
+    public static final String KEY_FEED_HIDE_YOUTUBE_DOODLES = "feed_hide_youtube_doodles";
+    public static final String KEY_FEED_ENABLE_FEED_FLYOUT_MENU_FILTER = "feed_enable_feed_flyout_menu_filter";
+    public static final String KEY_FEED_FLYOUT_MENU_FILTER = "feed_flyout_menu_filter";
+    public static final String KEY_FEED_ENABLE_CHANNEL_TAB_FILTER = "feed_enable_channel_tab_filter";
+    public static final String KEY_FEED_CHANNEL_TAB_FILTER = "feed_channel_tab_filter";
+    public static final String KEY_FEED_HIDE_CHANNEL_COMMUNITY_BUTTON = "feed_hide_channel_community_button";
+    public static final String KEY_FEED_HIDE_CHANNEL_FOR_YOU_SHELF = "feed_hide_channel_for_you_shelf";
+    public static final String KEY_FEED_HIDE_CHANNEL_JOIN_BUTTON = "feed_hide_channel_join_button";
+    public static final String KEY_FEED_HIDE_CHANNEL_LINKS_PREVIEW = "feed_hide_channel_links_preview";
+    public static final String KEY_FEED_HIDE_CHANNEL_MEMBERS_SHELF = "feed_hide_channel_members_shelf";
+    public static final String KEY_FEED_HIDE_CHANNEL_STORE_BUTTON = "feed_hide_channel_store_button";
+    public static final String KEY_FEED_HIDE_CHANNEL_SUBSCRIBE_BUTTON = "feed_hide_channel_subscribe_button";
+    public static final String KEY_FEED_FILTER_BAR_HIDE_IN_FEEDS = "feed_filter_bar_hide_in_feeds";
+    public static final String KEY_FEED_FILTER_BAR_HIDE_IN_RELATED_VIDEOS = "feed_filter_bar_hide_in_related_videos";
+    public static final String KEY_FEED_FILTER_BAR_HIDE_IN_SEARCH_RESULTS = "feed_filter_bar_hide_in_search_results";
+    public static final String KEY_FEED_FILTER_BAR_HIDE_IN_WATCH_HISTORY = "feed_filter_bar_hide_in_watch_history";
+    public static final String KEY_FEED_KEYWORD_HIDE_HOME = "feed_keyword_hide_home";
+    public static final String KEY_FEED_KEYWORD_HIDE_SUBSCRIPTIONS = "feed_keyword_hide_subscriptions";
+    public static final String KEY_FEED_KEYWORD_HIDE_SEARCH = "feed_keyword_hide_search";
+    public static final String KEY_FEED_KEYWORD_LIST = "feed_keyword_list";
+    public static final String KEY_FEED_KEYWORD_MATCH_WHOLE_WORDS = "feed_keyword_match_whole_words";
     public static final String PLAYER_MINIPLAYER_TYPE_DEFAULT = "DEFAULT";
     public static final String PLAYER_MINIPLAYER_TYPE_DISABLED = "DISABLED";
     public static final String PLAYER_MINIPLAYER_TYPE_MINIMAL = "MINIMAL";
@@ -386,6 +427,50 @@ public final class AppForgeSettings {
         DEFAULTS.put(KEY_PLAYER_MINIPLAYER_TYPE, PLAYER_MINIPLAYER_TYPE_DEFAULT);
         DEFAULTS.put(KEY_PLAYER_MINIPLAYER_INITIAL_SIZE, "192");
         DEFAULTS.put(KEY_PLAYER_MINIPLAYER_OPACITY, "100");
+        String[] feedOffByDefault = new String[] {
+                KEY_FEED_HIDE_ALBUM_CARDS,
+                KEY_FEED_HIDE_ARTIST_CARDS,
+                KEY_FEED_HIDE_CHIPS_SHELF,
+                KEY_FEED_HIDE_COMMUNITY_POSTS,
+                KEY_FEED_HIDE_FLOATING_MICROPHONE_BUTTON,
+                KEY_FEED_HIDE_HORIZONTAL_SHELVES,
+                KEY_FEED_HIDE_IMAGE_SHELF,
+                KEY_FEED_HIDE_LATEST_POSTS,
+                KEY_FEED_HIDE_LATEST_VIDEOS_BUTTON,
+                KEY_FEED_HIDE_MIX_PLAYLISTS,
+                KEY_FEED_HIDE_MOVIES_SECTION,
+                KEY_FEED_HIDE_NOTIFY_ME_BUTTON,
+                KEY_FEED_HIDE_SHOW_MORE_BUTTON,
+                KEY_FEED_HIDE_SURVEYS,
+                KEY_FEED_HIDE_TICKET_SHELF,
+                KEY_FEED_HIDE_UPLOAD_TIME,
+                KEY_FEED_HIDE_VIDEO_RECOMMENDATION_LABELS,
+                KEY_FEED_HIDE_VIEW_COUNT,
+                KEY_FEED_HIDE_VISUAL_SPACER,
+                KEY_FEED_HIDE_YOU_MAY_LIKE_SECTION,
+                KEY_FEED_HIDE_YOUTUBE_DOODLES,
+                KEY_FEED_ENABLE_FEED_FLYOUT_MENU_FILTER,
+                KEY_FEED_ENABLE_CHANNEL_TAB_FILTER,
+                KEY_FEED_HIDE_CHANNEL_COMMUNITY_BUTTON,
+                KEY_FEED_HIDE_CHANNEL_FOR_YOU_SHELF,
+                KEY_FEED_HIDE_CHANNEL_JOIN_BUTTON,
+                KEY_FEED_HIDE_CHANNEL_LINKS_PREVIEW,
+                KEY_FEED_HIDE_CHANNEL_MEMBERS_SHELF,
+                KEY_FEED_HIDE_CHANNEL_STORE_BUTTON,
+                KEY_FEED_HIDE_CHANNEL_SUBSCRIBE_BUTTON,
+                KEY_FEED_FILTER_BAR_HIDE_IN_FEEDS,
+                KEY_FEED_FILTER_BAR_HIDE_IN_RELATED_VIDEOS,
+                KEY_FEED_FILTER_BAR_HIDE_IN_SEARCH_RESULTS,
+                KEY_FEED_FILTER_BAR_HIDE_IN_WATCH_HISTORY,
+                KEY_FEED_KEYWORD_HIDE_HOME,
+                KEY_FEED_KEYWORD_HIDE_SUBSCRIPTIONS,
+                KEY_FEED_KEYWORD_HIDE_SEARCH,
+                KEY_FEED_KEYWORD_MATCH_WHOLE_WORDS
+        };
+        for (String key : feedOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_FEED_FLYOUT_MENU_FILTER, "");
+        DEFAULTS.put(KEY_FEED_CHANNEL_TAB_FILTER, "");
+        DEFAULTS.put(KEY_FEED_KEYWORD_LIST, "");
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;

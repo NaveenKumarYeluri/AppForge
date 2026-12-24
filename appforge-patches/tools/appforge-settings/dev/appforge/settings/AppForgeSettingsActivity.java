@@ -5,7 +5,9 @@ import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -57,6 +59,10 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_PLAYER_MINIPLAYER = 19;
     private static final int PAGE_PLAYER_VIDEO_DESCRIPTION = 20;
     private static final int PAGE_PLAYER_MINIPLAYER_TYPE = 21;
+    private static final int PAGE_FEED = 22;
+    private static final int PAGE_FEED_CHANNEL = 23;
+    private static final int PAGE_FEED_FILTER_BAR = 24;
+    private static final int PAGE_FEED_KEYWORDS = 25;
 
     private int colorBg;
     private int colorSurface;
@@ -278,7 +284,9 @@ public class AppForgeSettingsActivity extends Activity {
         if (page == PAGE_THEMES_NORMAL || page == PAGE_THEMES_MATERIAL_YOU) return PAGE_THEMES;
         if (page == PAGE_SHORTS_PLAYER || page == PAGE_SHORTS_OPEN_WITH) return PAGE_SHORTS;
         if (page == PAGE_PLAYER_MINIPLAYER_TYPE) return PAGE_PLAYER_MINIPLAYER;
-        if (page >= PAGE_PLAYER && page <= PAGE_PLAYER_VIDEO_DESCRIPTION) return PAGE_PLAYER;
+        if (page > PAGE_PLAYER && page <= PAGE_PLAYER_VIDEO_DESCRIPTION) return PAGE_PLAYER;
+        if (page == PAGE_FEED_CHANNEL || page == PAGE_FEED_FILTER_BAR
+                || page == PAGE_FEED_KEYWORDS) return PAGE_FEED;
         return PAGE_HOME;
     }
 
@@ -315,6 +323,14 @@ public class AppForgeSettingsActivity extends Activity {
             buildEntryPage(playerVideoDescriptionEntries(), false);
         } else if (currentPage == PAGE_PLAYER_MINIPLAYER_TYPE) {
             buildPlayerMiniplayerTypePage();
+        } else if (currentPage == PAGE_FEED) {
+            buildFeedPage();
+        } else if (currentPage == PAGE_FEED_CHANNEL) {
+            buildFeedChannelPage();
+        } else if (currentPage == PAGE_FEED_FILTER_BAR) {
+            buildEntryPage(feedFilterBarEntries(), false);
+        } else if (currentPage == PAGE_FEED_KEYWORDS) {
+            buildFeedKeywordsPage();
         } else if (currentPage == PAGE_INTERFACE) {
             buildEntryPage(interfaceEntries(), false);
         } else if (currentPage == PAGE_NETWORK) {
@@ -354,6 +370,10 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_PLAYER_MINIPLAYER: return "Miniplayer";
             case PAGE_PLAYER_VIDEO_DESCRIPTION: return "Video description";
             case PAGE_PLAYER_MINIPLAYER_TYPE: return "Miniplayer type";
+            case PAGE_FEED: return "Feed";
+            case PAGE_FEED_CHANNEL: return "Channel page";
+            case PAGE_FEED_FILTER_BAR: return "Filter bar";
+            case PAGE_FEED_KEYWORDS: return "Hide keyword content";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -383,8 +403,14 @@ public class AppForgeSettingsActivity extends Activity {
         List<Entry> player = visibleEntries(playerEntries());
         if (!player.isEmpty()) {
             addMenuCard("\u25B9", "Player",
-                    "Player buttons, components, flyout, haptics, miniplayer and feed surfaces",
+                    "Player buttons, components, flyout, haptics and miniplayer",
                     PAGE_PLAYER, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_FEED_HIDE_ALBUM_CARDS)) {
+            addMenuCard("\u2261", "Feed",
+                    "Feed components, channel page, filter bar, keywords and flyout filters",
+                    PAGE_FEED, true);
             categories++;
         }
         List<Entry> iface = visibleEntries(interfaceEntries());
@@ -1781,6 +1807,234 @@ public class AppForgeSettingsActivity extends Activity {
                 new Entry(AppForgeSettings.KEY_PLAYER_HIDE_DESCRIPTION_TRANSCRIPT,
                         "Hide Transcript",
                         "Hide the Transcript section.")
+        };
+    }
+
+    private void buildFeedPage() {
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_FEED_HIDE_ALBUM_CARDS)) {
+            addMenuCard("\u25A4", "Channel page",
+                    "Hide or show channel page components",
+                    PAGE_FEED_CHANNEL, true);
+            addMenuCard("\u2630", "Filter bar",
+                    "Hide or show the filter bar in feeds, related videos, search results and watch history",
+                    PAGE_FEED_FILTER_BAR, true);
+            addMenuCard("\u2315", "Hide keyword content",
+                    "Hide feed and search videos using keyword filters",
+                    PAGE_FEED_KEYWORDS, true);
+            addToggleRow(new Entry(AppForgeSettings.KEY_FEED_ENABLE_FEED_FLYOUT_MENU_FILTER,
+                    "Enable feed flyout menu filter",
+                    "Enable filtering items from feed video overflow menus."));
+            addMultilineTextInputRow(AppForgeSettings.KEY_FEED_FLYOUT_MENU_FILTER,
+                    "Feed flyout menu filter",
+                    "Enter the flyout menu names to filter by, one per line");
+        }
+        for (final Entry entry : visibleEntries(feedMainEntries())) {
+            addToggleRow(entry);
+        }
+    }
+
+    private void buildFeedChannelPage() {
+        for (final Entry entry : visibleEntries(feedChannelEntries())) {
+            if (AppForgeSettings.KEY_FEED_ENABLE_CHANNEL_TAB_FILTER.equals(entry.key)) {
+                addToggleRow(entry);
+                if (AppForgeSettings.isApplied(AppForgeSettings.KEY_FEED_CHANNEL_TAB_FILTER)) {
+                    addMultilineTextInputRow(AppForgeSettings.KEY_FEED_CHANNEL_TAB_FILTER,
+                            "Channel tab filter",
+                            "Enter the channel tab names to filter by, one per line");
+                }
+            } else {
+                addToggleRow(entry);
+            }
+        }
+    }
+
+    private void buildFeedKeywordsPage() {
+        for (final Entry entry : visibleEntries(feedKeywordEntries())) {
+            if (AppForgeSettings.KEY_FEED_KEYWORD_LIST.equals(entry.key)) {
+                addMultilineTextInputRow(AppForgeSettings.KEY_FEED_KEYWORD_LIST,
+                        "Keywords to hide",
+                        "Keywords and phrases to hide, separated by new lines");
+            } else {
+                addToggleRow(entry);
+            }
+        }
+    }
+
+    private void addMultilineTextInputRow(final String key, String title, String description) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(colorText);
+        titleView.setTextSize(16f);
+        row.addView(titleView);
+        TextView descView = new TextView(this);
+        descView.setText(description);
+        descView.setTextColor(colorSubtle);
+        descView.setTextSize(12f);
+        descView.setPadding(0, dp(2), 0, dp(4));
+        row.addView(descView);
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setTextColor(colorText);
+        input.setTextSize(15f);
+        input.setSingleLine(false);
+        input.setMinLines(3);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setText(AppForgeSettings.getString(key, ""));
+        input.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                AppForgeSettings.setString(AppForgeSettingsActivity.this, key,
+                        s == null ? "" : s.toString());
+            }
+        });
+        row.addView(input);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private Entry[] feedMainEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_ALBUM_CARDS,
+                        "Hide album cards",
+                        "Album cards are hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_ARTIST_CARDS,
+                        "Hide artist cards",
+                        "Artist cards are hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHIPS_SHELF,
+                        "Hide chips shelf",
+                        "Chips shelf is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_COMMUNITY_POSTS,
+                        "Hide community posts",
+                        "Community posts are hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_FLOATING_MICROPHONE_BUTTON,
+                        "Hide floating microphone button",
+                        "Floating microphone button in search is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_HORIZONTAL_SHELVES,
+                        "Hide horizontal shelves",
+                        "Horizontal shelves are hidden, such as Breaking news, Continue watching, Explore more channels, Most relevant, Shopping and Watch it again."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_IMAGE_SHELF,
+                        "Hide image shelf",
+                        "Image shelf in search results is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_LATEST_POSTS,
+                        "Hide latest posts",
+                        "Latest posts are hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_LATEST_VIDEOS_BUTTON,
+                        "Hide 'Latest videos' button",
+                        "Latest videos button is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_MIX_PLAYLISTS,
+                        "Hide mix playlists",
+                        "Mix playlists are hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_MOVIES_SECTION,
+                        "Hide movies section",
+                        "Movies section is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_NOTIFY_ME_BUTTON,
+                        "Hide 'Notify me' button",
+                        "Notify me button is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_SHOW_MORE_BUTTON,
+                        "Hide show more button",
+                        "Show more button in search results is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_SURVEYS,
+                        "Hide surveys",
+                        "Surveys are hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_TICKET_SHELF,
+                        "Hide ticket shelf",
+                        "Ticket shelf is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_UPLOAD_TIME,
+                        "Hide upload time",
+                        "Upload time is hidden in feed and search results."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_VIDEO_RECOMMENDATION_LABELS,
+                        "Hide video recommendation labels",
+                        "'People also watched' and 'You might also like' labels in search results are hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_VIEW_COUNT,
+                        "Hide view count",
+                        "View count is hidden in feed and search results."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_VISUAL_SPACER,
+                        "Hide visual spacer",
+                        "Visual spacer is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_YOU_MAY_LIKE_SECTION,
+                        "Hide 'You may like' section",
+                        "'You may like' section is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_YOUTUBE_DOODLES,
+                        "Hide YouTube Doodles",
+                        "YouTube Doodles animation on the logo is hidden.")
+        };
+    }
+
+    private Entry[] feedChannelEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_FEED_ENABLE_CHANNEL_TAB_FILTER,
+                        "Enable channel tab filter",
+                        "Enable filtering channel tabs by name."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHANNEL_COMMUNITY_BUTTON,
+                        "Hide Community button",
+                        "Community button is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHANNEL_FOR_YOU_SHELF,
+                        "Hide 'For You' shelf",
+                        "'For You' shelf is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHANNEL_JOIN_BUTTON,
+                        "Hide Join button",
+                        "Join button is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHANNEL_LINKS_PREVIEW,
+                        "Hide links preview",
+                        "Links preview is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHANNEL_MEMBERS_SHELF,
+                        "Hide members shelf",
+                        "Members shelf is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHANNEL_STORE_BUTTON,
+                        "Hide Store button",
+                        "Store button is hidden."),
+                new Entry(AppForgeSettings.KEY_FEED_HIDE_CHANNEL_SUBSCRIBE_BUTTON,
+                        "Hide Subscribe button",
+                        "Subscribe button is hidden.")
+        };
+    }
+
+    private Entry[] feedFilterBarEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_FEED_FILTER_BAR_HIDE_IN_FEEDS,
+                        "Hide in feeds",
+                        "Hidden in feeds."),
+                new Entry(AppForgeSettings.KEY_FEED_FILTER_BAR_HIDE_IN_RELATED_VIDEOS,
+                        "Hide in related videos",
+                        "Hidden in related videos."),
+                new Entry(AppForgeSettings.KEY_FEED_FILTER_BAR_HIDE_IN_SEARCH_RESULTS,
+                        "Hide in search results",
+                        "Hidden in search results."),
+                new Entry(AppForgeSettings.KEY_FEED_FILTER_BAR_HIDE_IN_WATCH_HISTORY,
+                        "Hide in watch history",
+                        "Hidden in watch history.")
+        };
+    }
+
+    private Entry[] feedKeywordEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_FEED_KEYWORD_HIDE_HOME,
+                        "Hide Home videos by keywords",
+                        "Videos in the Home tab are filtered by keywords."),
+                new Entry(AppForgeSettings.KEY_FEED_KEYWORD_HIDE_SUBSCRIPTIONS,
+                        "Hide Subscriptions videos by keywords",
+                        "Videos in the Subscriptions tab are filtered by keywords."),
+                new Entry(AppForgeSettings.KEY_FEED_KEYWORD_HIDE_SEARCH,
+                        "Hide search results by keywords",
+                        "Search results are filtered by keywords."),
+                new Entry(AppForgeSettings.KEY_FEED_KEYWORD_LIST,
+                        "Keywords to hide",
+                        "Keywords and phrases to hide, separated by new lines"),
+                new Entry(AppForgeSettings.KEY_FEED_KEYWORD_MATCH_WHOLE_WORDS,
+                        "Match whole words",
+                        "Match only whole words in video titles and channel names. Surrounding a keyword/phrase with double-quotes also requires whole-word matching.")
         };
     }
 

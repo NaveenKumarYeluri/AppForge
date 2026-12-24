@@ -199,6 +199,16 @@ public final class AppForgeShorts {
     private AppForgeShorts() {
     }
 
+    /** Current bottom-navigation tab key: HOME, SUBSCRIPTIONS, LIBRARY, etc. */
+    public static String currentNavigationTab() {
+        return currentTab;
+    }
+
+    /** Whether the SearchResultsFragment hook marked search as active. */
+    public static boolean isSearchActive() {
+        return searchActive;
+    }
+
     /**
      * Called from the Elements component converter through AppForgeAds before
      * returning a component. Returns true when the component should be replaced
