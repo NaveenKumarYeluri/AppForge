@@ -179,6 +179,41 @@ not a stale build.
 
 ### Player
 
+### SponsorBlock (ReVanced Extended-style)
+
+- AppForge Settings -> SponsorBlock should show: Enable SponsorBlock,
+  Appearance (Show voting button, Use compact Skip button, Automatically hide
+  Skip button, Skip button duration, Show undo skip toast, Skip toast duration,
+  Show video length without segments, Use square layout), Change segment
+  behavior with 10 categories (Sponsor, Unpaid / Self Promotion, Interaction
+  Reminder (Subscribe), Highlight, Intermission / Intro Animation, Endcards /
+  Credits, Preview / Recap, Hook / Greetings, Tangent / Jokes, Music: Non-Music
+  Section) with descriptions/behavior/color, Creating new segments (Show Create
+  new segment button, Adjust new segment step 150, View guidelines), General
+  (Show API toast, Enable skip count tracking, Minimum segment duration 0.0,
+  Your private user id, Change API URL https://sponsor.ajay.app, Import /
+  Export settings), Stats and About.
+- Category tap opens behavior dialog with Skip automatically, Skip automatically
+  once, Show a Skip button, Show in seekbar, Disable, color hex editor and
+  Reset color/Cancel/OK; changing behavior updates the row summary.
+- Skip button duration / Skip toast duration open 1-10 seconds choice pages;
+  Back returns to SponsorBlock.
+- Import / Export settings opens JSON editor with categories behaviors/colors;
+  Copy copies JSON, Import parses SponsorBlock JSON.
+- Runtime check: enable SponsorBlock, open Despacito
+  (`https://www.youtube.com/watch?v=kJQP7kiw5Fk`) and check logcat for
+  `AppForgeSponsorBlock: Loaded ... segments` and
+  `Skipped music_offtopic 0:00-0:21 behavior=skip`. Open SponsorBlock Stats to
+  see skipped segments/time increase.
+- With Music: Non-Music Section behavior set to Show a Skip button, reopening
+  Despacito should log `Showing skip button for music_offtopic` and show the
+  Skip overlay button near player controls.
+- Remaining SponsorBlock follow-ups are tracked in `docs/known-issues.md`
+  (seekbar color markers, voting/square/length/create-segment UI, leaderboard
+  tracking, undo visual check, mute/full actions, external JSON compatibility,
+  numeric/URL dialogs, GMS ClassValue stack trace noise, refetch after settings
+  change).
+
 ### Miscellaneous (ReVanced Extended-style)
 
 - AppForge Settings -> Miscellaneous should show: Debugging, GmsCore, Spoof

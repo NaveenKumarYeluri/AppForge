@@ -476,6 +476,113 @@ Use this template when adding an issue:
   - Default client list adds `Default (AppForge)` at the top so default
     playback keeps IOS_PRODUCER instead of switching to Android VR; exact
     ReVanced client option behavior differs.
+- Follow-up tasks (for a later session):
+  1. Bypass image region restrictions: inject a stock image-URL hook (e.g.
+     ImageView/loader URL or network request URL rewrite) that calls
+     `AppForgeMisc.rewriteImageHost` and verify yt3/lh3 -> yt4.ggpht.com images.
+  2. Bypass URL redirects: locate YouTube's redirect URL/intent path and unwrap
+     `youtube.com/redirect?q=` when the toggle is enabled.
+  3. Debug toggles: gate AppForge `Log.i` output behind Debug logging, include
+     proto buffer summaries when Log protocol buffer is on, include stack
+     traces when enabled, and show a toast on caught AppForge exceptions when
+     Show toast on error is on.
+  4. Feature flags manager: build a boolean feature-flag list/editor page backed
+     by AppForge settings or YouTube's flag overrides.
+  5. GmsCore updates: implement Check for GmsCore updates (launch microG updater
+     page or check release API) and verify.
+  6. Stats for nerds: inject selected spoof client name into YouTube's Stats for
+     nerds panel when enabled.
+  7. Android Studio client: verify whether the `ANDROID_STUDIO` request is
+     accepted on 21.23.485/21.47.483 and tune client id/version or map it to an
+     existing working client with a clear label.
+  8. App language: translate AppForge Settings labels/descriptions for English
+     and Default (system) language.
+  9. Sanitize sharing links: hook YouTube's share-sheet intent text URL (not just
+     AppForge copy URL) to remove `si`/tracking query parameters.
+  10. Spoof device dimensions: apply display metrics/configuration overrides and
+      verify higher quality options unlock.
+  11. Sign in to TV popup: test on a real Sign in to TV prompt to confirm
+      auto-dismiss root/button matching.
+
+### SponsorBlock (ReVanced-style options)
+- Status: **Implemented** (local test build `test-2123-sb1`, Android 9,
+  commit `a49f099`, bundle `1.9.20-patches17`).
+- Settings: AppForge Settings -> SponsorBlock mirrors ReVanced Extended's
+  SponsorBlock page: Enable SponsorBlock; Appearance (Show voting button, Use
+  compact Skip button, Automatically hide Skip button, Skip button duration
+  1-10 seconds, Show undo skip toast, Skip toast duration 1-10 seconds, Show
+  video length without segments, Use square layout); Change segment behavior
+  with the 10 SponsorBlock categories (Sponsor, Unpaid / Self Promotion,
+  Interaction Reminder (Subscribe), Highlight, Intermission / Intro Animation,
+  Endcards / Credits, Preview / Recap, Hook / Greetings, Tangent / Jokes,
+  Music: Non-Music Section) each with behavior dialog (Skip automatically, Skip
+  automatically once, Show a Skip button, Show in seekbar, Disable) and segment
+  color hex editor/reset; Creating new segments (Show Create new segment
+  button, Adjust new segment step ms, View guidelines); General (Show a toast
+  if API is not available, Enable skip count tracking, Minimum segment
+  duration, Your private user id, Change API URL, Import / Export settings);
+  Stats (persisted skipped segment count and saved time); About
+  (sponsor.ajay.app).
+- Implementation: `SponsorBlockPatch.kt` marks all 36 SponsorBlock keys
+  applied; `AppForgeSponsorBlock.java` fetches from the SponsorBlock
+  `skipSegments` API with categories/user id, parses either `segment`
+  start/end arrays or legacy `startTime`/`endTime`, filters by category
+  behavior/min duration, polls playback position through `AppForgePlayer`,
+  auto-skips/once-skips via reflective `seekTo`, shows overlay Skip/Undo
+  buttons in the player overlay bar, persists stats, and provides SponsorBlock
+  JSON export/import. `AppForgePlayer` adds video-id/playback-state hooks,
+  `seekPlayerToMs`, quiet playback-time lookup and SponsorBlock overlay button
+  refresh. `AppForgeSettingsActivity` adds the SponsorBlock category, pages,
+  category dialog, duration pickers, text inputs, stats and external links.
+  `scripts/build-helper-dex.ps1` now consolidates class files into a temporary
+  jar for d8 to avoid Windows command-line length limits.
+- Verified Android 9 (`test-2123-sb1`):
+  - Home shows SponsorBlock; page renders Enable SponsorBlock, Appearance rows,
+    duration cards ("5 seconds"), all 10 category rows with descriptions,
+    behavior and color, Creating new segments, General, Stats and About.
+  - Category dialog renders all 5 behaviors, color editor (`#00D400`), Reset
+    color/Cancel/OK; changing Music: Non-Music Section to "Show a Skip button"
+    persisted and page updated (`Behavior: Show a Skip button · #FF9900`).
+  - Skip button duration and skip toast duration pickers are wired to 1-10
+    second choice pages; Adjust new segment step (150), Minimum segment
+    duration (0.0), private user id, API URL (`https://sponsor.ajay.app`) and
+    Import / Export dialog render; SponsorBlock export JSON opens with
+    `"enabled": true`, categories behaviors/colors and Copy/Cancel/Import.
+  - Enabling SponsorBlock and opening Despacito (`kJQP7kiw5Fk`) fetched
+    segments (`AppForgeSponsorBlock: Loaded 3 segments for kJQP7kiw5Fk`) and
+    auto-skipped `music_offtopic 0:00-0:21 behavior=skip`; Stats updated to
+    `You've skipped 1 segment` / `That's 21 seconds`.
+  - With Music: Non-Music Section set to Show a Skip button, the same video
+    logged `AppForgeSponsorBlock: Showing skip button for music_offtopic`.
+  - All 27 patches apply on 21.23.485; no `VerifyError`/crash.
+- Known limitations / follow-up:
+  - Seekbar segment colors (`#RRGGBB` per category) are stored/editable in the
+    category dialog but not yet rendered as colored markers on YouTube's
+    seekbar; `Show in seekbar` behavior currently does not skip or draw.
+  - Show voting button, Use square layout, Show video length without segments
+    and Show Create new segment button are stored UI toggles; runtime voting
+    buttons, square layout styling, length display and segment-creation UI are
+    not implemented yet.
+  - Enable skip count tracking is stored only; SponsorBlock leaderboard skip
+    submission is not sent yet.
+  - Auto-skip/once-skip and overlay Skip button paths are implemented; overlay
+    Skip/Undo button visual placement and Undo tap were not visually verified
+    (log verified showing skip button; undo path pending a focused test).
+  - `actionType` mute/full segments from the API are ignored instead of muted;
+    mute/full playback action hooks need implementation.
+  - SponsorBlock import/export uses AppForge's own JSON field names/partial
+    ReVanced-style layout; full bidirectional compatibility with ReVanced and
+    other SponsorBlock platform JSON configs still needs mapping/verification.
+  - `Adjust new segment step` and `Your private user id`/API URL are text inputs
+    rather than ReVanced-style numeric/URL dialogs; user id is sent to the API
+    as `userID` when fetching, but leaderboard/voting APIs are not wired.
+  - API fetch logs a noisy GMS `DynamiteContext` ClassValue stack trace on
+    Android 9 (microG/okhttp loader); request still succeeds. Consider using a
+    quieter HTTP client or suppressing that tag if it becomes problematic.
+  - Minimum segment duration and API URL are applied when segments are fetched;
+    changing them requires opening a new video (or cache refresh) to refetch.
+  - Stats and category settings persist across app restarts; reset stats action
+    is not present (matches ReVanced menu).
 
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client

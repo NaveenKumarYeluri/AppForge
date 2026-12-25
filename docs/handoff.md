@@ -4,16 +4,39 @@ Last updated: 2026-12-25
 
 ## Current release state
 
-- Latest source code commit on `main`: `cf0aef3` — `feat(misc): port ReVanced Extended Miscellaneous settings menu`
-- Latest published signed patch bundle: **`1.9.20-patches16`** on release
+- Latest source code commit on `main`: `a49f099` — `feat(sponsorblock): port ReVanced Extended SponsorBlock settings menu`
+- Latest published signed patch bundle: **`1.9.20-patches17`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json`, contains `Miscellaneous`, `Video`, `General`,
-  `FeedPatch` and `PlayerPatch`).
+  `patch-bundle.json`, contains `SponsorBlock`, `Miscellaneous`, `Video`,
+  `General`, `FeedPatch` and `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches16`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches17`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-sb1` (SponsorBlock menu port, `a49f099`):
+- AppForge Settings home shows SponsorBlock; SponsorBlock page renders Enable
+  SponsorBlock, Appearance rows, duration cards (`5 seconds`), all 10 category
+  rows with descriptions/behavior/color, Creating new segments, General, Stats
+  and About.
+- Category dialog renders five behaviors, color editor `#00D400`, Reset color/
+  Cancel/OK; changing Music: Non-Music Section to `Show a Skip button`
+  persisted and updated row summary to
+  `Behavior: Show a Skip button · #FF9900`.
+- SponsorBlock Import / Export dialog opens JSON (`"enabled": true`, category
+  behaviors/colors) with Copy/Cancel/Import.
+- Enabling SponsorBlock and opening Despacito (`kJQP7kiw5Fk`) loaded 3 segments
+  (`AppForgeSponsorBlock: Loaded 3 segments for kJQP7kiw5Fk`) and auto-skipped
+  `music_offtopic 0:00-0:21 behavior=skip`; Stats updated to
+  `You've skipped 1 segment` / `That's 21 seconds`.
+- With Music: Non-Music Section set to Show a Skip button, Despacito logged
+  `AppForgeSponsorBlock: Showing skip button for music_offtopic`.
+- All 27 patches apply on 21.23.485; no `VerifyError`/crash. Remaining
+  SponsorBlock follow-ups are tracked in `docs/known-issues.md` (seekbar color
+  markers, voting/square/length/create-segment UI, leaderboard tracking, undo
+  visual test, mute/full actions, external JSON compatibility, numeric/URL
+  dialogs, GMS ClassValue stack trace noise, refetch after settings change).
 
 Using local test build `test-2123-misc2` (Miscellaneous menu port, `cf0aef3`):
 - AppForge Settings home shows Miscellaneous; page renders Debugging, GmsCore,

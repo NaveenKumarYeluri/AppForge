@@ -49,6 +49,7 @@ with a selectable theme engine and an in-app AppForge Settings screen.
   - `.../general/GeneralPatch.kt` — General menu keys/custom filter wiring.
   - `.../video/VideoPatch.kt` — Video menu keys and playback speed setter hook.
   - `.../misc/MiscPatch.kt` — Miscellaneous menu keys and runtime registration.
+  - `.../sponsorblock/SponsorBlockPatch.kt` — SponsorBlock menu keys and runtime registration.
   - `.../spoof/SpoofVideoStreamsPatch.kt` — playback hook wiring.
   - `.../settings/AppForgeSettingsDex.kt` — generated Base64 helper DEX.
   - `.../spoof/SpoofStreamsDex.kt` — generated Base64 helper DEX.
@@ -59,7 +60,10 @@ with a selectable theme engine and an in-app AppForge Settings screen.
     and dialog/Shorts runtime hooks), `AppForgeGeneral.java` (General menu
     runtime: custom filters, toolbar/navigation tweaks, header logo, start page,
     window/splash styling, form factor), `AppForgeVideo.java` (Video menu
-    runtime: playback speed, quality/speed filters), `AppForgeMisc.java`
+    runtime: playback speed, quality/speed filters), `AppForgeSponsorBlock.java`
+    (SponsorBlock menu runtime: public API fetching, playback polling,
+    auto-skip/once-skip, overlay Skip/Undo, stats and JSON import/export),
+    `AppForgeMisc.java`
     (Miscellaneous menu runtime: GmsCore launch, debug actions, Sign in to TV
     watcher, sharing URL sanitisation).
   - `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` — playback
@@ -133,25 +137,30 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `cf0aef3` (Miscellaneous menu port: ReVanced
-  Extended-style Debugging/GmsCore/Spoof video streams/Import-Export/language/
-  sharing/device options, GmsCore launch, debug actions, Sign in to TV watcher,
-  preferred spoof client ordering, copied URL sanitisation; previous `b85e8de`
-  ported the Video menu and `155fb39` added General follow-ups).
-- Latest published bundle: `1.9.20-patches16` on release `v1.9.20`
+- Latest code commit: `a49f099` (SponsorBlock menu port: ReVanced
+  Extended-style enable/appearance/durations, ten segment categories with
+  behavior and color dialogs, segment creation/API/user settings, JSON
+  import/export, stats/about, SponsorBlock API fetching, playback polling,
+  auto/once-skip, overlay Skip/Undo, stats persistence; previous `cf0aef3`
+  ported Miscellaneous, `b85e8de` ported Video and `155fb39` added General
+  follow-ups).
+- Latest published bundle: `1.9.20-patches17` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`).
 - Manager APK remains `1.9.20`.
-- Known open UI issues are tracked in `docs/known-issues.md` (Miscellaneous
-  follow-ups: image-host/URL-redirect hooks, debug toggle gating/proto logging,
-  feature-flag editor, GmsCore update check, stats client label, Android Studio
-  client verification, App language translation, share-sheet sanitisation,
-  device-dimension spoofing, real Sign in to TV popup test; Video follow-ups:
-  Shorts quality runtime, quality hint/menu/audio-language hooks, custom
-  tap-hold/old speed menu hooks, native speed menu customisation; General
-  follow-ups: viewer-discretion test video, old settings menu hook, settings
-  search history, visual status bar/gradient/splash checks, start-page category
-  links, Spoof targets; theme-only: community post Subscribe accent; external:
-  Location resets to US; Player follow-ups: quality selection application,
-  exit-fullscreen-at-end test, miniplayer visual and external downloader
-  launch; Feed follow-ups such as You may like, related/history filter bar and
-  show more button visual checks).
+- Known open UI issues are tracked in `docs/known-issues.md` (SponsorBlock
+  follow-ups: seekbar segment colors/markers, voting/square/length/create
+  segment UI, leaderboard skip submission, undo visual test, mute/full
+  action types, external SponsorBlock JSON compatibility, numeric dialogs;
+  Miscellaneous follow-ups: image-host/URL-redirect hooks, debug toggle
+  gating/proto logging, feature-flag editor, GmsCore update check, stats client
+  label, Android Studio client verification, App language translation,
+  share-sheet sanitisation, device-dimension spoofing, real Sign in to TV popup
+  test; Video follow-ups: Shorts quality runtime, quality hint/menu/
+  audio-language hooks, custom tap-hold/old speed menu hooks, native speed menu
+  customisation; General follow-ups: viewer-discretion test video, old settings
+  menu hook, settings search history, visual status bar/gradient/splash checks,
+  start-page category links, Spoof targets; theme-only: community post Subscribe
+  accent; external: Location resets to US; Player follow-ups: quality selection
+  application, exit-fullscreen-at-end test, miniplayer visual and external
+  downloader launch; Feed follow-ups such as You may like, related/history
+  filter bar and show more button visual checks).
