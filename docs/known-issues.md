@@ -583,6 +583,74 @@ Use this template when adding an issue:
     changing them requires opening a new video (or cache refresh) to refetch.
   - Stats and category settings persist across app restarts; reset stats action
     is not present (matches ReVanced menu).
+  - Overlay bar fallback container resolution added in `be66c76` (RYD port)
+    because the hooked bottom UI container was not always available; SponsorBlock
+    Skip/Undo buttons should now render through the same overlay bar, but a
+    focused visual check is still pending.
+
+### Return YouTube Dislike (ReVanced-style options)
+- Status: **Implemented** (local test build `test-2123-ryd3`, Android 9,
+  commit `be66c76`, bundle `1.9.20-patches18`).
+- API assessment before porting: `https://returnyoutubedislikeapi.com/votes?videoId=...`
+  was tested from the workstation for multiple videos and returned HTTP 200
+  with valid likes/dislikes/rating/viewCount JSON in ~100-2200 ms; a missing-video
+  probe returned HTTP 200 with zero counts. The Android 9 clone later fetched
+  `dQw4w9WgXcQ` successfully (`likes=19599733 dislikes=524443`). API calls are
+  cached in memory per video, run on a background executor with 8 s connect/read
+  timeouts, retry once on HTTP 429/5xx, and surface an optional toast if the API
+  is unavailable. Limitation remains: RYD data may be unavailable in incognito
+  mode and depends on the external public API.
+- Settings: AppForge Settings -> Return YouTube Dislike mirrors ReVanced
+  Extended's page: Return YouTube Dislike (enable), Show dislikes on Shorts,
+  Limitation: Dislikes may not appear in incognito mode, Dislikes as percentage,
+  Compact Like button, Show estimated likes, Show a toast if API is not
+  available, and ReturnYouTubeDislike.com about link.
+- Implementation: `ReturnYouTubeDislikePatch.kt` marks all 6 RYD keys applied;
+  `AppForgeReturnYouTubeDislike.java` fetches/caches RYD data, handles
+  video-id/playback-state hooks, formats count/percentage and optional estimated
+  likes, and provides overlay bar text. `AppForgePlayer` adds RYD overlay label
+  signature/status TextView updates, plus fallback overlay container resolution
+  from the current Activity's `bottom_ui_container` when the hooked container is
+  unavailable (also used by SponsorBlock overlay actions).
+- Verified Android 9 (`test-2123-ryd3`):
+  - Home shows Return YouTube Dislike; page renders all 7 rows plus
+    ReturnYouTubeDislike.com about link with matching descriptions.
+  - Enabling RYD and opening `dQw4w9WgXcQ` loaded RYD data from the device and
+    logged `AppForgeRYD: Loaded likes=19599733 dislikes=524443 ... for
+    dQw4w9WgXcQ`; the overlay bar rendered `Dislikes: 524K` (OCR at top-right).
+  - All 28 patches apply on 21.23.485; no `VerifyError`/crash.
+  - API fetch/load for a sidebar video (`wP7SJogt1Ic`) also succeeded
+    (`likes=732117 dislikes=11727`), showing cache/video-change handling.
+- Known limitations / follow-up:
+  - Dislikes are shown in the AppForge player overlay bar (top-right) rather
+    than injected into YouTube's native Like/Dislike button text; native
+    Like/Dislike button injection (and styling for `Compact Like button`) is
+    not implemented yet.
+  - Show dislikes on Shorts is stored as a UI toggle; current overlay display
+    does not reliably distinguish Shorts vs regular watch page, so dislike text
+    may show on both surfaces (pending Shorts-specific surface detection).
+  - Compact Like button is stored only (no native like-button compact layout
+    change); Dislikes as percentage and Show estimated likes are wired to the
+    overlay label format but the device verification focused on the default
+    count label. Verify percentage/estimated-likes toggles visually.
+  - API results are cached only in memory (cleared on app restart); no
+    persistent cache or offline stale fallback yet. Rate-limit/429 retry is
+    basic (one retry after 700 ms).
+  - RYD public API uptime/latency is external; if it becomes unavailable,
+    dislikes disappear and the optional toast fires when enabled. Native
+    Like/Dislike counts/metadata are unaffected.
+  - Incognito-mode limitation matches ReVanced note; no workaround attempted.
+- Follow-up tasks (for a later session):
+  1. Inject dislikes into YouTube's native Like/Dislike button text/Litho
+     converter (and implement Compact Like button styling) after inspecting
+     `segmented_like_dislike_button` elements/Android 9 view tree.
+  2. Detect Shorts player surface reliably and honor Show dislikes on Shorts.
+  3. Verify Dislikes as percentage and Show estimated likes visually on device,
+     including videos with hidden/disabled likes.
+  4. Add persistent/offline cache and configurable retry/backoff for RYD API
+     errors; optionally allow custom API endpoint if needed.
+  5. Verify 404/zero-data and timeout toast behavior with network disabled or
+     API unavailable.
 
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client

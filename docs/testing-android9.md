@@ -179,6 +179,27 @@ not a stale build.
 
 ### Player
 
+### Return YouTube Dislike (ReVanced Extended-style)
+
+- AppForge Settings -> Return YouTube Dislike should show: Return YouTube
+  Dislike (enable), Show dislikes on Shorts, Limitation / Dislikes may not
+  appear in incognito mode, Dislikes as percentage, Compact Like button, Show
+  estimated likes, Show a toast if API is not available, and ReturnYouTubeDislike.com
+  about link.
+- API check: `https://returnyoutubedislikeapi.com/votes?videoId=dQw4w9WgXcQ`
+  returns HTTP 200 JSON; enable RYD, open the video and check logcat for
+  `AppForgeRYD: Loaded likes=... dislikes=... for dQw4w9WgXcQ` and
+  `AppForgePlayer: Overlay bar ryd:Dislikes: ...`.
+- Overlay bar should show `Dislikes: 524K` at the top-right for dQw4w9WgXcQ on
+  Android 9 (verified with `test-2123-ryd3`).
+- Toggles for Dislikes as percentage / Show estimated likes change the label
+  format (`Dislikes: 2.6%`, `Likes: 20M  Dislikes: 524K`); verify visually.
+- API failures should not crash; with Show a toast if API is not available on,
+  a toast should appear; logcat logs `AppForgeRYD: API not available for ...`.
+- Remaining RYD follow-ups are tracked in `docs/known-issues.md` (native
+  Like/Dislike button injection/compact styling, Shorts surface detection,
+  percentage/estimated-likes visual checks, persistent cache/API error UX).
+
 ### SponsorBlock (ReVanced Extended-style)
 
 - AppForge Settings -> SponsorBlock should show: Enable SponsorBlock,

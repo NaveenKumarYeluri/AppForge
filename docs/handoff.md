@@ -4,16 +4,34 @@ Last updated: 2026-12-25
 
 ## Current release state
 
-- Latest source code commit on `main`: `a49f099` — `feat(sponsorblock): port ReVanced Extended SponsorBlock settings menu`
-- Latest published signed patch bundle: **`1.9.20-patches17`** on release
+- Latest source code commit on `main`: `be66c76` — `feat(ryd): port ReVanced Extended Return YouTube Dislike settings menu`
+- Latest published signed patch bundle: **`1.9.20-patches18`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json`, contains `SponsorBlock`, `Miscellaneous`, `Video`,
-  `General`, `FeedPatch` and `PlayerPatch`).
+  `patch-bundle.json`, contains `Return YouTube Dislike`, `SponsorBlock`,
+  `Miscellaneous`, `Video`, `General`, `FeedPatch` and `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches17`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches18`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-ryd3` (Return YouTube Dislike menu port,
+`be66c76`):
+- AppForge Settings home shows Return YouTube Dislike; page renders enable,
+  Show dislikes on Shorts, incognito limitation, Dislikes as percentage,
+  Compact Like button, Show estimated likes, Show API toast and
+  ReturnYouTubeDislike.com about link.
+- RYD API was probed before porting from Windows and later on-device: HTTP 200
+  JSON for multiple videos; `dQw4w9WgXcQ` loaded
+  `likes=19599733 dislikes=524443 rating=4.8957... views=1849346995`.
+- Enabling RYD and opening `dQw4w9WgXcQ` logged
+  `AppForgeRYD: Loaded likes=19599733 dislikes=524443 ...` and
+  `AppForgePlayer: Overlay bar ryd:Dislikes: 524K`; OCR confirmed the
+  `Dislikes: 524K` overlay label rendered at the top-right of the watch page.
+- All 28 patches apply on 21.23.485; no `VerifyError`/crash. Remaining RYD
+  follow-ups are tracked in `docs/known-issues.md` (native Like/Dislike button
+  injection/compact styling, Shorts surface detection, percentage/estimated
+  likes visual checks, persistent cache/API error UX).
 
 Using local test build `test-2123-sb1` (SponsorBlock menu port, `a49f099`):
 - AppForge Settings home shows SponsorBlock; SponsorBlock page renders Enable
