@@ -385,6 +385,97 @@ Use this template when adding an issue:
   - Custom playback speed menu currently affects the AppForge overlay Speed
     dialog (not YouTube's native speed menu); the speed change hook is injected
     but user-menu speed change/remember verification is still pending.
+- Follow-up tasks (for a later session):
+  1. Shorts quality runtime: track the Shorts player/stream quality picker,
+     apply `video_default_shorts_quality_mobile`/`_wifi` height filtering in
+     `SpoofStreams` (or a Shorts-specific filter hook), and verify remembered
+     Shorts quality across Shorts.
+  2. Wire `Remember video quality changes`, `Show toast on video quality
+     changes`, `Show advanced video quality menu` and `Hide Premium quality
+     options` to the native YouTube quality menu/selection callbacks (find
+     stable quality-picker/format selection methods on 21.23.485 and
+     21.47.483; log quality changes and persist chosen height per network).
+  3. Force original audio language: pick the original/default audio track in
+     the parsed streamingData/audio format list (inspect format fields and
+     audioTrack metadata reflectively, then verify multi-language videos).
+  4. Custom tap-and-hold speed and Restore old playback speed menu: find the
+     player tap-and-hold speed callback and the old/native speed menu entry
+     points; route them through `AppForgeVideo` and test hold-to-2x.
+  5. Native playback speed menu customisation: expose custom speeds/old menu in
+     YouTube's own speed menu/sheet, not only the AppForge overlay dialog, and
+     verify `Remember playback speed changes` after a native menu choice.
+  6. Stream filter verification: test Force AVC / Disable HDR / max quality on
+     streams that actually contain VP9/AV1/HDR and on both Wi-Fi/mobile network
+     paths; confirm no playback regression and correct fallback.
+  7. Real quality toast visual verification and default quality behavior for
+     Audio/1080p Premium tracks after Hide Premium is implemented.
+
+### Miscellaneous (ReVanced-style options)
+- Status: **Implemented** (local test build `test-2123-misc2`, Android 9,
+  commit `cf0aef3`, bundle `1.9.20-patches16`).
+- Settings: AppForge Settings -> Miscellaneous mirrors ReVanced Extended's
+  Miscellaneous page: Debugging (Debug logging, Log protocol buffer, Log stack
+  traces, Show toast on AppForge error, Export debug logs, Clear debug logs,
+  Feature flags manager), GmsCore (Open GmsCore Settings, Check for GmsCore
+  updates), Spoof video streams (Spoof video streams, Default client with
+  Default (AppForge)/Android Reel/Android Reel (no auth)/Android Studio/Android
+  VR/visionOS, side-effects info, Allow Android VR AV1, Show in Stats for
+  nerds), Bypass image region restrictions, Bypass URL redirects, Disable
+  'Sign in to TV' popup, Import / Export, Open links in browser, App language
+  (Default/English), Sanitize sharing links and Spoof device dimensions.
+- Implementation: `MiscPatch.kt` marks all 14 Miscellaneous keys applied;
+  `AppForgeMisc.java` implements GmsCore settings launch, debug snapshot
+  export/clear actions, feature-flags info action, Sign in to TV dialog
+  watcher, shared URL sanitisation and image-host/preferred-client helpers;
+  `AppForgeSettings` provides settings JSON export/import; `SpoofStreams`
+  honours the preferred spoof client (default AppForge keeps IOS_PRODUCER,
+  selectable clients tried first with fallback to IOS_PRODUCER/visionOS/IOS/TV/
+  Reel/VR) and filters Android VR AV1 when disabled; `AppForgeTheme` runs the
+  Sign in to TV watcher on activity UI; `AppForgePlayer` sanitises copied watch
+  URLs; existing Open links externally toggle is surfaced here too.
+- Verified Android 9 (`test-2123-misc2` / `test-2123-misc1`):
+  - Home shows Miscellaneous; page and subpages render all matching entries,
+    toggles, info rows, client picker, language picker.
+  - Back from Default client returns to Spoof video streams (parent page fix).
+  - GmsCore -> Open GmsCore Settings launches microG settings activity
+    (`app.revanced.android.gms/org.microg.gms.ui.SettingsActivity`).
+  - Export debug logs copies snapshot (`AppForgeMisc: Exported debug snapshot
+    to clipboard`), Clear debug logs logs/toasts, Feature flags manager shows
+    info toast; Import / Export dialog Copy writes clipboard and Import parses
+    JSON via `AppForgeSettings.importSettingsJson`.
+  - Enabling Disable 'Sign in to TV' popup logs `AppForgeMisc: Sign in to TV
+    watcher active` on launch/watch; default Spoof video streams still fetches
+    IOS_PRODUCER; selecting Android Reel as Default client logs
+    `Fetched preferred ANDROID_REEL streams` and stays playable.
+  - All 26 patches apply on 21.23.485; no `VerifyError`/crash.
+- Known limitations / follow-up:
+  - Bypass image region restrictions: `AppForgeMisc.rewriteImageHost` exists
+    (yt3/lh3 -> yt4.ggpht.com) but no stock image-loader hook is injected yet;
+    toggle is stored and currently UI-only.
+  - Bypass URL redirects is stored; hooking YouTube's redirect URLs/intents is
+    not wired yet.
+  - Debug logging/protocol buffer/stack traces/show-toast-on-error are stored
+    toggles; AppForge logging still logs at its normal info level and does not
+    yet gate/serialize proto buffers into exported snapshots.
+  - Feature flags manager is an informational action; boolean feature-flag
+    editing UI is not implemented.
+  - Check for GmsCore updates is a stored toggle only (no update check intent).
+  - Show in Stats for nerds is stored only; client name is not injected into
+    YouTube's stats panel.
+  - Android Studio preferred client uses a best-effort `ANDROID_STUDIO` client
+    request and falls back to AppForge's default clients if it fails; verify.
+  - App language is stored only (Default/English); AppForge Settings UI is not
+    translated yet.
+  - Sanitize sharing links currently covers AppForge's copied watch URL; it is
+    not yet wired into YouTube's share-sheet intent text.
+  - Spoof device dimensions is stored only; display metrics/configuration
+    spoofing is not implemented yet.
+  - Sign in to TV watcher auto-dismisses matching popup roots best-effort; needs
+    a real Sign in to TV prompt to verify (Android 9 run only confirmed watcher
+    active).
+  - Default client list adds `Default (AppForge)` at the top so default
+    playback keeps IOS_PRODUCER instead of switching to Android VR; exact
+    ReVanced client option behavior differs.
 
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client

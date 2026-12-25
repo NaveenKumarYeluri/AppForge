@@ -1,19 +1,46 @@
 # Session Handoff
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Current release state
 
-- Latest source code commit on `main`: `b85e8de` — `feat(video): port ReVanced Extended Video settings menu`
-- Latest published signed patch bundle: **`1.9.20-patches15`** on release
+- Latest source code commit on `main`: `cf0aef3` — `feat(misc): port ReVanced Extended Miscellaneous settings menu`
+- Latest published signed patch bundle: **`1.9.20-patches16`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json`, contains `Video`, `General`, `FeedPatch` and
-  `PlayerPatch`).
+  `patch-bundle.json`, contains `Miscellaneous`, `Video`, `General`,
+  `FeedPatch` and `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches15`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches16`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-misc2` (Miscellaneous menu port, `cf0aef3`):
+- AppForge Settings home shows Miscellaneous; page renders Debugging, GmsCore,
+  Spoof video streams, Bypass image region restrictions, Bypass URL redirects,
+  Disable 'Sign in to TV' popup, Import / Export, Open links in browser,
+  App language, Sanitize sharing links and Spoof device dimensions.
+- Debugging page renders all 7 entries; Export debug logs copies snapshot
+  (`AppForgeMisc: Exported debug snapshot to clipboard`), Clear debug logs
+  logs/toasts, Feature flags manager shows info toast.
+- GmsCore page: Open GmsCore Settings launches microG settings activity;
+  Check for GmsCore updates toggle renders.
+- Spoof video streams page renders toggle, Default client (Default (AppForge)/
+  Android Reel/Android Reel (no auth)/Android Studio/Android VR/visionOS),
+  side-effects info, Allow Android VR AV1 and Show in Stats for nerds. Back from
+  Default client returns to Spoof video streams.
+- Import / Export dialog opens with JSON, Copy copies to clipboard; App
+  language page shows Default/English.
+- Enabling Disable 'Sign in to TV' popup logs `AppForgeMisc: Sign in to TV
+  watcher active` on launch; default spoof stream fetch still uses IOS_PRODUCER
+  (`Fetched IOS_PRODUCER streams`); selecting Android Reel logs
+  `Fetched preferred ANDROID_REEL streams` and remains playable.
+- All 26 patches apply on 21.23.485; no `VerifyError`/crash. Remaining
+  Miscellaneous follow-ups are tracked in `docs/known-issues.md` (image-host/
+  URL-redirect hooks, debug log gating/proto logging, feature flag editor,
+  GmsCore update check, Stats client label, Android Studio client verification,
+  App language translation, share-sheet sanitisation, device-dimension spoofing,
+  real Sign in to TV popup).
 
 Using local test build `test-2123-video1` (Video menu port, `b85e8de`):
 - AppForge Settings home shows Video; Video page renders all 19 options with

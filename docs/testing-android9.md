@@ -179,6 +179,38 @@ not a stale build.
 
 ### Player
 
+### Miscellaneous (ReVanced Extended-style)
+
+- AppForge Settings -> Miscellaneous should show: Debugging, GmsCore, Spoof
+  video streams, Bypass image region restrictions, Bypass URL redirects,
+  Disable 'Sign in to TV' popup, Import / Export, Open links in browser,
+  App language, Sanitize sharing links, Spoof device dimensions.
+- Debugging submenu: Debug logging, Log protocol buffer, Log stack traces,
+  Show toast on AppForge error, Export debug logs, Clear debug logs, Feature
+  flags manager. Export should toast `AppForge debug snapshot copied` and log
+  `AppForgeMisc: Exported debug snapshot to clipboard`; Clear logs
+  `Debug logs cleared`; Feature flags manager shows info toast.
+- GmsCore submenu: Open GmsCore Settings launches microG settings
+  (`app.revanced.android.gms/org.microg.gms.ui.SettingsActivity`); Check for
+  GmsCore updates toggle is stored.
+- Spoof video streams submenu: Spoof video streams toggle (same key as
+  Fix video playback), Default client picker (Default (AppForge), Android Reel,
+  Android Reel (no auth), Android Studio, Android VR, visionOS), side-effects
+  info, Allow Android VR AV1 and Show in Stats for nerds. Back from Default
+  client must return to Spoof video streams.
+  - Default/AppForge client logs `Fetched IOS_PRODUCER streams` on watch.
+  - Selecting Android Reel logs `Fetched preferred ANDROID_REEL streams`.
+- Import / Export dialog: Copy copies JSON to clipboard (`AppForge settings
+  copied`), Import validates JSON and toasts `Imported N settings`.
+- Disable 'Sign in to TV' popup: enable and launch a video; check
+  `AppForgeMisc: Sign in to TV watcher active` in logcat. Real popup dismissal
+  still needs a prompt to verify.
+- App language picker: Default/English.
+- Remaining Miscellaneous follow-ups are tracked in `docs/known-issues.md`
+  (image-region/URL-redirect hooks, debug logging gates, feature flag editor,
+  GmsCore update check, Stats client label, Android Studio client, language
+  translation, share-sheet sanitisation, device-dimension spoofing).
+
 - AppForge Settings → Player should list the seven submenus (Action buttons,
   Comments, External downloads, Flyout menu, Haptic feedback, Miniplayer,
   Video description) and the main Player options: Disable Ambient mode in
