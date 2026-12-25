@@ -24,6 +24,7 @@ import dev.appforge.patches.youtube.feed.FeedPatch
 import dev.appforge.patches.youtube.general.GeneralPatch
 import dev.appforge.patches.youtube.player.PlayerPatch
 import dev.appforge.patches.youtube.theme.ThemePatch
+import dev.appforge.patches.youtube.video.VideoPatch
 
 /**
  * Patch bundle for YouTube.
@@ -67,6 +68,7 @@ object YouTubePatches : AppPatchBundle {
         PlayerPatch::class.java,
         FeedPatch::class.java,
         GeneralPatch::class.java,
+        VideoPatch::class.java,
         DisableLayoutUpdatesPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         ThemePatch::class.java
@@ -127,6 +129,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> GeneralPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> VideoPatch() }
         ),
         patchDescription(
             defaultEnabled = true,

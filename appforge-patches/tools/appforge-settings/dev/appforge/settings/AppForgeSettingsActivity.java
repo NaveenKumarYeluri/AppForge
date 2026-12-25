@@ -73,6 +73,12 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_GENERAL_LAYOUT_FORM_FACTOR = 32;
     private static final int PAGE_GENERAL_SPLASH_STYLE = 33;
     private static final int PAGE_GENERAL_SPOOF_TARGET = 34;
+    private static final int PAGE_VIDEO = 35;
+    private static final int PAGE_VIDEO_QUALITY_MOBILE = 36;
+    private static final int PAGE_VIDEO_QUALITY_WIFI = 37;
+    private static final int PAGE_VIDEO_SHORTS_QUALITY_MOBILE = 38;
+    private static final int PAGE_VIDEO_SHORTS_QUALITY_WIFI = 39;
+    private static final int PAGE_VIDEO_DEFAULT_SPEED = 40;
 
     private int colorBg;
     private int colorSurface;
@@ -298,6 +304,7 @@ public class AppForgeSettingsActivity extends Activity {
         if (page == PAGE_FEED_CHANNEL || page == PAGE_FEED_FILTER_BAR
                 || page == PAGE_FEED_KEYWORDS) return PAGE_FEED;
         if (page > PAGE_GENERAL && page <= PAGE_GENERAL_SPOOF_TARGET) return PAGE_GENERAL;
+        if (page > PAGE_VIDEO && page <= PAGE_VIDEO_DEFAULT_SPEED) return PAGE_VIDEO;
         return PAGE_HOME;
     }
 
@@ -334,6 +341,18 @@ public class AppForgeSettingsActivity extends Activity {
             buildGeneralSplashStylePage();
         } else if (currentPage == PAGE_GENERAL_SPOOF_TARGET) {
             buildGeneralSpoofTargetPage();
+        } else if (currentPage == PAGE_VIDEO) {
+            buildVideoPage();
+        } else if (currentPage == PAGE_VIDEO_QUALITY_MOBILE) {
+            buildVideoQualityPage(AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_MOBILE);
+        } else if (currentPage == PAGE_VIDEO_QUALITY_WIFI) {
+            buildVideoQualityPage(AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_WIFI);
+        } else if (currentPage == PAGE_VIDEO_SHORTS_QUALITY_MOBILE) {
+            buildVideoQualityPage(AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_MOBILE);
+        } else if (currentPage == PAGE_VIDEO_SHORTS_QUALITY_WIFI) {
+            buildVideoQualityPage(AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_WIFI);
+        } else if (currentPage == PAGE_VIDEO_DEFAULT_SPEED) {
+            buildVideoDefaultSpeedPage();
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -412,6 +431,12 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_GENERAL_LAYOUT_FORM_FACTOR: return "Layout form factor";
             case PAGE_GENERAL_SPLASH_STYLE: return "Splash screen style";
             case PAGE_GENERAL_SPOOF_TARGET: return "Spoof app version target";
+            case PAGE_VIDEO: return "Video";
+            case PAGE_VIDEO_QUALITY_MOBILE: return "Default video quality on mobile network";
+            case PAGE_VIDEO_QUALITY_WIFI: return "Default video quality on Wi-Fi network";
+            case PAGE_VIDEO_SHORTS_QUALITY_MOBILE: return "Default Shorts quality on mobile network";
+            case PAGE_VIDEO_SHORTS_QUALITY_WIFI: return "Default Shorts quality on Wi-Fi network";
+            case PAGE_VIDEO_DEFAULT_SPEED: return "Default playback speed";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -444,6 +469,13 @@ public class AppForgeSettingsActivity extends Activity {
                     general.isEmpty() ? "General layout and navigation options"
                             : summary(general.size(), "general option"),
                     PAGE_GENERAL, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_MOBILE)) {
+            List<Entry> video = visibleEntries(videoEntries());
+            addMenuCard("\u25B6", "Video",
+                    summary(video.size(), "video option"),
+                    PAGE_VIDEO, true);
             categories++;
         }
         List<Entry> player = visibleEntries(playerEntries());
@@ -1501,6 +1533,218 @@ public class AppForgeSettingsActivity extends Activity {
                 new Entry(AppForgeSettings.KEY_GENERAL_TOOLBAR_HIDE_SEARCH,
                         "Hide Search button",
                         "Search button is shown or hidden.")
+        };
+    }
+
+    private void addVideoToggle(String key, String title, String description) {
+        if (AppForgeSettings.isApplied(key)) {
+            addToggleRow(new Entry(key, title, description));
+        }
+    }
+
+    private void buildVideoPage() {
+        addVideoQualityCard(AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_MOBILE,
+                "Default video quality on mobile network",
+                PAGE_VIDEO_QUALITY_MOBILE);
+        addVideoQualityCard(AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_WIFI,
+                "Default video quality on Wi-Fi network",
+                PAGE_VIDEO_QUALITY_WIFI);
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_REMEMBER_QUALITY_CHANGES,
+                "Remember video quality changes",
+                "Quality changes only apply to the current video.");
+        addVideoQualityCard(AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_MOBILE,
+                "Default Shorts quality on mobile network",
+                PAGE_VIDEO_SHORTS_QUALITY_MOBILE);
+        addVideoQualityCard(AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_WIFI,
+                "Default Shorts quality on Wi-Fi network",
+                PAGE_VIDEO_SHORTS_QUALITY_WIFI);
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_REMEMBER_SHORTS_QUALITY_CHANGES,
+                "Remember Shorts quality changes",
+                "Quality changes only apply to the current Short.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_SHOW_TOAST_QUALITY_CHANGES,
+                "Show toast on video quality changes",
+                "A toast is shown when the default video quality is changed.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_SHOW_ADVANCED_QUALITY_MENU,
+                "Show advanced video quality menu",
+                "Advanced video quality menu is shown.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_HIDE_PREMIUM_QUALITY_OPTIONS,
+                "Hide Premium quality options",
+                "Premium quality options are hidden.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_DISABLE_HDR,
+                "Disable HDR video",
+                "HDR video is disabled.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_FORCE_AVC,
+                "Force AVC (H.264)",
+                "Force the AVC (H.264) video codec when available.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_FORCE_ORIGINAL_AUDIO_LANGUAGE,
+                "Force original audio language",
+                "Prefer the original audio track language.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_CUSTOM_PLAYBACK_SPEED_MENU,
+                "Custom playback speed menu",
+                "Use custom playback speeds in the speed dialog.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_RESTORE_OLD_SPEED_MENU,
+                "Restore old playback speed menu",
+                "Use the classic playback speed menu.");
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_VIDEO_CUSTOM_PLAYBACK_SPEEDS)) {
+            addTextInputRow(AppForgeSettings.KEY_VIDEO_CUSTOM_PLAYBACK_SPEEDS,
+                    "Custom playback speeds",
+                    "Add or change the custom playback speeds (comma separated)",
+                    "0.25,0.5,0.75,1.0,1.25,1.5,1.75,2.0,2.5,3.0,4.0,5.0,6.0,7.0,8.0");
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_VIDEO_CUSTOM_TAP_AND_HOLD_SPEED)) {
+            addTextInputRow(AppForgeSettings.KEY_VIDEO_CUSTOM_TAP_AND_HOLD_SPEED,
+                    "Custom tap and hold speed",
+                    "Playback speed between 0-8 used while tapping and holding",
+                    "2.0");
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_VIDEO_DEFAULT_PLAYBACK_SPEED)) {
+            addMenuCard("\u25B6", "Default playback speed",
+                    videoSpeedLabel(AppForgeSettings.getString(
+                            AppForgeSettings.KEY_VIDEO_DEFAULT_PLAYBACK_SPEED,
+                            AppForgeSettings.PLAYBACK_SPEED_AUTO)),
+                    PAGE_VIDEO_DEFAULT_SPEED, true);
+        }
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_REMEMBER_PLAYBACK_SPEED_CHANGES,
+                "Remember playback speed changes",
+                "Playback speed changes apply to future videos.");
+        addVideoToggle(AppForgeSettings.KEY_VIDEO_SHOW_TOAST_PLAYBACK_SPEED_CHANGES,
+                "Show toast on playback speed changes",
+                "A toast is shown when the default playback speed is changed.");
+    }
+
+    private void addVideoQualityCard(String key, String title, int page) {
+        if (!AppForgeSettings.isApplied(key)) return;
+        addMenuCard("\u25A3", title,
+                videoQualityLabel(AppForgeSettings.getString(
+                        key, AppForgeSettings.QUALITY_AUTO)),
+                page, true);
+    }
+
+    private void buildVideoQualityPage(String key) {
+        buildChoicePage(
+                key,
+                AppForgeSettings.QUALITY_AUTO,
+                new String[] {
+                        AppForgeSettings.QUALITY_AUTO,
+                        "2160p", "1440p", "1080p", "720p", "480p", "360p", "240p", "144p"
+                },
+                new String[] {
+                        "Auto", "2160p", "1440p", "1080p", "720p", "480p", "360p", "240p", "144p"
+                },
+                new String[] {
+                        "Let YouTube choose the quality automatically.",
+                        "Prefer 2160p when available.",
+                        "Prefer 1440p when available.",
+                        "Prefer 1080p when available.",
+                        "Prefer 720p when available.",
+                        "Prefer 480p when available.",
+                        "Prefer 360p when available.",
+                        "Prefer 240p when available.",
+                        "Prefer 144p when available."
+                });
+    }
+
+    private void buildVideoDefaultSpeedPage() {
+        java.util.List<Float> speeds = AppForgeVideo.parseSpeedList(
+                AppForgeSettings.getString(AppForgeSettings.KEY_VIDEO_CUSTOM_PLAYBACK_SPEEDS, ""));
+        if (speeds.isEmpty()) {
+            speeds = java.util.Arrays.asList(
+                    0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f);
+        }
+        String[] values = new String[speeds.size() + 1];
+        String[] labels = new String[speeds.size() + 1];
+        String[] descriptions = new String[speeds.size() + 1];
+        values[0] = AppForgeSettings.PLAYBACK_SPEED_AUTO;
+        labels[0] = "Auto";
+        descriptions[0] = "Use YouTube's default playback speed.";
+        for (int i = 0; i < speeds.size(); i++) {
+            float speed = speeds.get(i).floatValue();
+            values[i + 1] = AppForgeVideo.formatSpeedLabel(speed);
+            labels[i + 1] = AppForgeVideo.formatSpeedLabel(speed);
+            descriptions[i + 1] = "Use " + AppForgeVideo.formatSpeedLabel(speed)
+                    + " by default for new videos.";
+        }
+        buildChoicePage(
+                AppForgeSettings.KEY_VIDEO_DEFAULT_PLAYBACK_SPEED,
+                AppForgeSettings.PLAYBACK_SPEED_AUTO,
+                values, labels, descriptions);
+    }
+
+    private static String videoQualityLabel(String value) {
+        if (value == null || value.isEmpty()
+                || AppForgeSettings.QUALITY_AUTO.equalsIgnoreCase(value)) {
+            return "Auto";
+        }
+        return value;
+    }
+
+    private static String videoSpeedLabel(String value) {
+        if (value == null || value.isEmpty()
+                || AppForgeSettings.PLAYBACK_SPEED_AUTO.equalsIgnoreCase(value)) {
+            return "Auto";
+        }
+        return value.endsWith("x") ? value : value + "x";
+    }
+
+    private Entry[] videoEntries() {
+        return new Entry[] {
+                new Entry(AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_MOBILE,
+                        "Default video quality on mobile network",
+                        "Prefer the selected video quality on mobile networks."),
+                new Entry(AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_WIFI,
+                        "Default video quality on Wi-Fi network",
+                        "Prefer the selected video quality on Wi-Fi networks."),
+                new Entry(AppForgeSettings.KEY_VIDEO_REMEMBER_QUALITY_CHANGES,
+                        "Remember video quality changes",
+                        "Quality changes apply to future videos."),
+                new Entry(AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_MOBILE,
+                        "Default Shorts quality on mobile network",
+                        "Prefer the selected Shorts quality on mobile networks."),
+                new Entry(AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_WIFI,
+                        "Default Shorts quality on Wi-Fi network",
+                        "Prefer the selected Shorts quality on Wi-Fi networks."),
+                new Entry(AppForgeSettings.KEY_VIDEO_REMEMBER_SHORTS_QUALITY_CHANGES,
+                        "Remember Shorts quality changes",
+                        "Shorts quality changes apply to future Shorts."),
+                new Entry(AppForgeSettings.KEY_VIDEO_SHOW_TOAST_QUALITY_CHANGES,
+                        "Show toast on video quality changes",
+                        "Show a toast when the default video quality changes."),
+                new Entry(AppForgeSettings.KEY_VIDEO_SHOW_ADVANCED_QUALITY_MENU,
+                        "Show advanced video quality menu",
+                        "Show the advanced video quality menu."),
+                new Entry(AppForgeSettings.KEY_VIDEO_HIDE_PREMIUM_QUALITY_OPTIONS,
+                        "Hide Premium quality options",
+                        "Hide Premium quality options."),
+                new Entry(AppForgeSettings.KEY_VIDEO_DISABLE_HDR,
+                        "Disable HDR video",
+                        "Disable HDR video streams."),
+                new Entry(AppForgeSettings.KEY_VIDEO_FORCE_AVC,
+                        "Force AVC (H.264)",
+                        "Prefer AVC (H.264) video formats."),
+                new Entry(AppForgeSettings.KEY_VIDEO_FORCE_ORIGINAL_AUDIO_LANGUAGE,
+                        "Force original audio language",
+                        "Prefer original audio language tracks."),
+                new Entry(AppForgeSettings.KEY_VIDEO_CUSTOM_PLAYBACK_SPEED_MENU,
+                        "Custom playback speed menu",
+                        "Use custom speeds in the speed menu."),
+                new Entry(AppForgeSettings.KEY_VIDEO_RESTORE_OLD_SPEED_MENU,
+                        "Restore old playback speed menu",
+                        "Use the old playback speed menu."),
+                new Entry(AppForgeSettings.KEY_VIDEO_CUSTOM_PLAYBACK_SPEEDS,
+                        "Custom playback speeds",
+                        "Custom playback speed list."),
+                new Entry(AppForgeSettings.KEY_VIDEO_CUSTOM_TAP_AND_HOLD_SPEED,
+                        "Custom tap and hold speed",
+                        "Speed used while tapping and holding."),
+                new Entry(AppForgeSettings.KEY_VIDEO_DEFAULT_PLAYBACK_SPEED,
+                        "Default playback speed",
+                        "Default playback speed for new videos."),
+                new Entry(AppForgeSettings.KEY_VIDEO_REMEMBER_PLAYBACK_SPEED_CHANGES,
+                        "Remember playback speed changes",
+                        "Apply speed changes to future videos."),
+                new Entry(AppForgeSettings.KEY_VIDEO_SHOW_TOAST_PLAYBACK_SPEED_CHANGES,
+                        "Show toast on playback speed changes",
+                        "Show a toast when playback speed changes.")
         };
     }
 

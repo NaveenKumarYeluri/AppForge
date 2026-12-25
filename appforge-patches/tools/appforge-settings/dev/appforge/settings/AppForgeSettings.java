@@ -335,6 +335,30 @@ public final class AppForgeSettings {
     public static final String SPLASH_STYLE_COLOR = "COLOR";
     public static final String SPLASH_STYLE_BLACK_AND_WHITE = "BLACK_AND_WHITE";
 
+    // Video menu (ported from ReVanced Extended's Video settings page)
+    public static final String KEY_VIDEO_DEFAULT_QUALITY_MOBILE = "video_default_quality_mobile";
+    public static final String KEY_VIDEO_DEFAULT_QUALITY_WIFI = "video_default_quality_wifi";
+    public static final String KEY_VIDEO_REMEMBER_QUALITY_CHANGES = "video_remember_quality_changes";
+    public static final String KEY_VIDEO_DEFAULT_SHORTS_QUALITY_MOBILE = "video_default_shorts_quality_mobile";
+    public static final String KEY_VIDEO_DEFAULT_SHORTS_QUALITY_WIFI = "video_default_shorts_quality_wifi";
+    public static final String KEY_VIDEO_REMEMBER_SHORTS_QUALITY_CHANGES = "video_remember_shorts_quality_changes";
+    public static final String KEY_VIDEO_SHOW_TOAST_QUALITY_CHANGES = "video_show_toast_on_video_quality_changes";
+    public static final String KEY_VIDEO_SHOW_ADVANCED_QUALITY_MENU = "video_show_advanced_video_quality_menu";
+    public static final String KEY_VIDEO_HIDE_PREMIUM_QUALITY_OPTIONS = "video_hide_premium_quality_options";
+    public static final String KEY_VIDEO_DISABLE_HDR = "video_disable_hdr_video";
+    public static final String KEY_VIDEO_FORCE_AVC = "video_force_avc";
+    public static final String KEY_VIDEO_FORCE_ORIGINAL_AUDIO_LANGUAGE = "video_force_original_audio_language";
+    public static final String KEY_VIDEO_CUSTOM_PLAYBACK_SPEED_MENU = "video_custom_playback_speed_menu";
+    public static final String KEY_VIDEO_RESTORE_OLD_SPEED_MENU = "video_restore_old_playback_speed_menu";
+    public static final String KEY_VIDEO_CUSTOM_PLAYBACK_SPEEDS = "video_custom_playback_speeds";
+    public static final String KEY_VIDEO_CUSTOM_TAP_AND_HOLD_SPEED = "video_custom_tap_and_hold_speed";
+    public static final String KEY_VIDEO_DEFAULT_PLAYBACK_SPEED = "video_default_playback_speed";
+    public static final String KEY_VIDEO_REMEMBER_PLAYBACK_SPEED_CHANGES = "video_remember_playback_speed_changes";
+    public static final String KEY_VIDEO_SHOW_TOAST_PLAYBACK_SPEED_CHANGES = "video_show_toast_on_playback_speed_changes";
+    public static final String KEY_VIDEO_REMEMBERED_PLAYBACK_SPEED = "video_remembered_playback_speed";
+    public static final String QUALITY_AUTO = "AUTO";
+    public static final String PLAYBACK_SPEED_AUTO = "AUTO";
+
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
     private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
@@ -566,6 +590,30 @@ public final class AppForgeSettings {
         DEFAULTS.put(KEY_GENERAL_HEADER_LOGO, HEADER_LOGO_DEFAULT);
         DEFAULTS.put(KEY_GENERAL_LAYOUT_FORM_FACTOR, FORM_FACTOR_DEFAULT);
         DEFAULTS.put(KEY_GENERAL_SPLASH_SCREEN_STYLE, SPLASH_STYLE_COLOR);
+        String[] videoOffByDefault = new String[] {
+                KEY_VIDEO_REMEMBER_QUALITY_CHANGES,
+                KEY_VIDEO_REMEMBER_SHORTS_QUALITY_CHANGES,
+                KEY_VIDEO_SHOW_TOAST_QUALITY_CHANGES,
+                KEY_VIDEO_SHOW_ADVANCED_QUALITY_MENU,
+                KEY_VIDEO_HIDE_PREMIUM_QUALITY_OPTIONS,
+                KEY_VIDEO_DISABLE_HDR,
+                KEY_VIDEO_FORCE_AVC,
+                KEY_VIDEO_FORCE_ORIGINAL_AUDIO_LANGUAGE,
+                KEY_VIDEO_CUSTOM_PLAYBACK_SPEED_MENU,
+                KEY_VIDEO_RESTORE_OLD_SPEED_MENU,
+                KEY_VIDEO_REMEMBER_PLAYBACK_SPEED_CHANGES,
+                KEY_VIDEO_SHOW_TOAST_PLAYBACK_SPEED_CHANGES
+        };
+        for (String key : videoOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_VIDEO_DEFAULT_QUALITY_MOBILE, QUALITY_AUTO);
+        DEFAULTS.put(KEY_VIDEO_DEFAULT_QUALITY_WIFI, QUALITY_AUTO);
+        DEFAULTS.put(KEY_VIDEO_DEFAULT_SHORTS_QUALITY_MOBILE, QUALITY_AUTO);
+        DEFAULTS.put(KEY_VIDEO_DEFAULT_SHORTS_QUALITY_WIFI, QUALITY_AUTO);
+        DEFAULTS.put(KEY_VIDEO_CUSTOM_PLAYBACK_SPEEDS,
+                "0.25,0.5,0.75,1.0,1.25,1.5,1.75,2.0,2.5,3.0,4.0,5.0,6.0,7.0,8.0");
+        DEFAULTS.put(KEY_VIDEO_CUSTOM_TAP_AND_HOLD_SPEED, "2.0");
+        DEFAULTS.put(KEY_VIDEO_DEFAULT_PLAYBACK_SPEED, PLAYBACK_SPEED_AUTO);
+        DEFAULTS.put(KEY_VIDEO_REMEMBERED_PLAYBACK_SPEED, "");
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;

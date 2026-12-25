@@ -17,6 +17,7 @@ import dev.appforge.patches.youtube.player.PlayerPatch;
 import dev.appforge.patches.youtube.feed.FeedPatch;
 import dev.appforge.patches.youtube.general.GeneralPatch;
 import dev.appforge.patches.youtube.layout.DisableLayoutUpdatesPatch;
+import dev.appforge.patches.youtube.video.VideoPatch;
 import dev.appforge.patches.youtube.theme.ThemePatch;
 
 import java.io.File;
@@ -71,6 +72,7 @@ public class PatchRunner {
         patches.add(new PlayerPatch());
         patches.add(new FeedPatch());
         patches.add(new GeneralPatch());
+        patches.add(new VideoPatch());
         patches.add(new DisableLayoutUpdatesPatch());
         patches.add(new ThemePatch());
         if ("full".equals(mode)) {

@@ -632,6 +632,10 @@ public final class AppForgePlayer {
         if (videoId != null && !videoId.isEmpty() && !"null".equals(videoId)) {
             currentVideoId = videoId;
         }
+        try {
+            AppForgeVideo.onVideoStarted(videoId);
+        } catch (Throwable ignored) {
+        }
         return videoId;
     }
 
@@ -654,6 +658,10 @@ public final class AppForgePlayer {
         if (!(state instanceof Enum)) return;
         try {
             String name = ((Enum<?>) state).name();
+            try {
+                AppForgeVideo.onPlaybackState(controller, name);
+            } catch (Throwable ignored) {
+            }
             if (!"ENDED".equals(name)) {
                 loopPending = false;
                 return;
@@ -1248,8 +1256,8 @@ public final class AppForgePlayer {
 
     private static void showSpeedDialog(View anchor) {
         final Context context = anchor.getContext();
-        final String[] labels = {"0.25x", "0.5x", "0.75x", "1.0x", "1.25x", "1.5x", "1.75x", "2.0x", "2.5x"};
-        final float[] values = {0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f};
+        final String[] labels = AppForgeVideo.getSpeedLabels();
+        final float[] values = AppForgeVideo.getSpeedValues();
         try {
             new AlertDialog.Builder(context)
                     .setTitle("Playback speed")
@@ -1264,6 +1272,10 @@ public final class AppForgePlayer {
                     .show();
         } catch (Throwable ignored) {
         }
+    }
+
+    public static void applyPlaybackSpeed(float speed) {
+        setPlaybackSpeed(speed);
     }
 
     private static void setPlaybackSpeed(float speed) {

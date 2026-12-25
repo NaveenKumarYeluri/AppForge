@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -364,6 +365,7 @@ public final class SpoofStreams {
                 diag("override: response had no streamingData id=" + videoId);
                 return;
             }
+            applyVideoFormatFilters(streamingData);
             SPOOFED_STREAMING.add(streamingData);
             holderStreaming.set(holder, streamingData);
             Log.i(TAG, "Applied spoofed streams for " + videoId
@@ -428,6 +430,7 @@ public final class SpoofStreams {
                 diag("preparePlayerResponse: spoof response had no streamingData");
                 return response;
             }
+            applyVideoFormatFilters(spoofStreaming);
             byte[] streamingBytes = toByteArray(spoofStreaming);
             if (streamingBytes == null || streamingBytes.length == 0) return response;
             int fieldNumber = findWireFieldNumber(spoofBytes, streamingBytes);
@@ -1458,6 +1461,185 @@ public final class SpoofStreams {
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    private static void applyVideoFormatFilters(Object streamingData) {
+        try {
+            boolean forceAvc = dev.appforge.settings.AppForgeVideo.forceAvcEnabled();
+            boolean disableHdr = dev.appforge.settings.AppForgeVideo.disableHdrEnabled();
+            boolean wifi = isWifiNetwork();
+            int maxHeight = dev.appforge.settings.AppForgeVideo.targetQualityHeight(wifi);
+            if (!forceAvc && !disableHdr && maxHeight <= 0) return;
+            int removed = 0;
+            int kept = 0;
+            Class<?> current = streamingData.getClass();
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (!List.class.isAssignableFrom(field.getType())) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(streamingData);
+                    if (!(value instanceof List)) continue;
+                    List<?> list = (List<?>) value;
+                    if (list.isEmpty()) continue;
+                    java.util.ArrayList<Object> filtered = new java.util.ArrayList<Object>();
+                    boolean formatList = false;
+                    for (Object item : list) {
+                        String mime = formatMime(item);
+                        if (mime != null) formatList = true;
+                        if (mime == null || shouldKeepVideoFormat(
+                                item, mime, forceAvc, disableHdr, maxHeight)) {
+                            filtered.add(item);
+                            if (mime != null) kept++;
+                        } else {
+                            removed++;
+                        }
+                    }
+                    if (formatList && filtered.size() < list.size()) {
+                        if (!replaceFormatList(field, streamingData, list, filtered)) {
+                            filtered = new java.util.ArrayList<Object>(list);
+                        }
+                    }
+                }
+                current = current.getSuperclass();
+            }
+            if (removed > 0) {
+                Log.i(TAG, "Filtered video formats removed=" + removed
+                        + " kept=" + kept
+                        + " forceAvc=" + forceAvc
+                        + " disableHdr=" + disableHdr
+                        + " maxHeight=" + maxHeight
+                        + " wifi=" + wifi);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "applyVideoFormatFilters failed", error);
+        }
+    }
+
+    private static boolean replaceFormatList(
+            Field field, Object holder, List<?> oldList, List<Object> newList) {
+        try {
+            field.set(holder, newList);
+            return true;
+        } catch (Throwable ignored) {
+        }
+        try {
+            Iterator<?> iterator = oldList.iterator();
+            while (iterator.hasNext()) {
+                iterator.next();
+                iterator.remove();
+            }
+            @SuppressWarnings("unchecked")
+            List<Object> writable = (List<Object>) oldList;
+            writable.addAll(newList);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static String formatMime(Object format) {
+        if (format == null) return null;
+        try {
+            Class<?> current = format.getClass();
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (field.getType() != String.class) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(format);
+                    if (!(value instanceof String)) continue;
+                    String text = ((String) value).trim().toLowerCase(Locale.ROOT);
+                    if (text.startsWith("video/") || text.startsWith("audio/")) {
+                        return text;
+                    }
+                }
+                current = current.getSuperclass();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean shouldKeepVideoFormat(Object format, String mime,
+                                                 boolean forceAvc, boolean disableHdr,
+                                                 int maxHeight) {
+        try {
+            if (!mime.startsWith("video/")) return true;
+            String all = formatStrings(format);
+            if (forceAvc && !all.contains("avc1") && !all.contains("avc3")) {
+                return false;
+            }
+            if (disableHdr && (all.contains("vp9.2") || all.contains("hdr")
+                    || all.contains("bt2020"))) {
+                return false;
+            }
+            if (maxHeight > 0) {
+                int height = parseQualityHeight(all);
+                if (height > maxHeight) return false;
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static String formatStrings(Object format) {
+        StringBuilder builder = new StringBuilder();
+        try {
+            Class<?> current = format.getClass();
+            while (current != null && current != Object.class) {
+                for (Field field : current.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers())) continue;
+                    if (field.getType() != String.class) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(format);
+                    if (value instanceof String) {
+                        builder.append(' ').append(((String) value).toLowerCase(Locale.ROOT));
+                    }
+                }
+                current = current.getSuperclass();
+            }
+        } catch (Throwable ignored) {
+        }
+        return builder.toString();
+    }
+
+    private static int parseQualityHeight(String values) {
+        if (values == null) return 0;
+        int best = 0;
+        for (int i = 0; i + 2 < values.length(); i++) {
+            char first = values.charAt(i);
+            if (first < '1' || first > '9') continue;
+            if (i > 0 && Character.isDigit(values.charAt(i - 1))) continue;
+            int j = i;
+            int number = 0;
+            while (j < values.length() && Character.isDigit(values.charAt(j))) {
+                number = number * 10 + (values.charAt(j) - '0');
+                j++;
+            }
+            if (j < values.length() && values.charAt(j) == 'p'
+                    && number >= 144 && number <= 4320 && number > best) {
+                best = number;
+            }
+        }
+        return best;
+    }
+
+    private static boolean isWifiNetwork() {
+        try {
+            android.content.Context context =
+                    dev.appforge.settings.AppForgeSettings.getAppContext();
+            if (context == null) return false;
+            android.net.ConnectivityManager manager =
+                    (android.net.ConnectivityManager) context.getSystemService(
+                            android.content.Context.CONNECTIVITY_SERVICE);
+            if (manager == null) return false;
+            android.net.NetworkInfo info = manager.getActiveNetworkInfo();
+            return info != null && info.getType() == android.net.ConnectivityManager.TYPE_WIFI;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static Field findStreamingDataField(Class<?> cls) {
