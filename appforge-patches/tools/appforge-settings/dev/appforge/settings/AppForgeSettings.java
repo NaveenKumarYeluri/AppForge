@@ -26,10 +26,13 @@ import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+
+import org.json.JSONObject;
 
 /**
  * Runtime patch settings shared by every patched YouTube class.
@@ -359,6 +362,30 @@ public final class AppForgeSettings {
     public static final String QUALITY_AUTO = "AUTO";
     public static final String PLAYBACK_SPEED_AUTO = "AUTO";
 
+    // Miscellaneous menu (ported from ReVanced Extended's Miscellaneous page)
+    public static final String KEY_MISC_DEBUG_LOGGING = "misc_debug_logging";
+    public static final String KEY_MISC_LOG_PROTOCOL_BUFFER = "misc_log_protocol_buffer";
+    public static final String KEY_MISC_LOG_STACK_TRACES = "misc_log_stack_traces";
+    public static final String KEY_MISC_SHOW_TOAST_ON_ERROR = "misc_show_toast_on_error";
+    public static final String KEY_MISC_GMS_CHECK_UPDATES = "misc_gms_check_for_updates";
+    public static final String KEY_MISC_SPOOF_CLIENT_TYPE = "misc_spoof_video_streams_client_type";
+    public static final String KEY_MISC_ALLOW_ANDROID_VR_AV1 = "misc_allow_android_vr_av1";
+    public static final String KEY_MISC_SHOW_CLIENT_IN_STATS = "misc_show_client_in_stats_for_nerds";
+    public static final String KEY_MISC_BYPASS_IMAGE_REGION = "misc_bypass_image_region_restrictions";
+    public static final String KEY_MISC_BYPASS_URL_REDIRECTS = "misc_bypass_url_redirects";
+    public static final String KEY_MISC_DISABLE_SIGN_IN_TO_TV = "misc_disable_sign_in_to_tv_popup";
+    public static final String KEY_MISC_REVANCED_LANGUAGE = "misc_revanced_language";
+    public static final String KEY_MISC_SANITIZE_SHARING_LINKS = "misc_sanitize_sharing_links";
+    public static final String KEY_MISC_SPOOF_DEVICE_DIMENSIONS = "misc_spoof_device_dimensions";
+    public static final String MISC_CLIENT_DEFAULT = "DEFAULT";
+    public static final String MISC_CLIENT_ANDROID_REEL = "ANDROID_REEL";
+    public static final String MISC_CLIENT_ANDROID_REEL_NO_AUTH = "ANDROID_REEL_NO_AUTH";
+    public static final String MISC_CLIENT_ANDROID_STUDIO = "ANDROID_STUDIO";
+    public static final String MISC_CLIENT_ANDROID_VR = "ANDROID_VR";
+    public static final String MISC_CLIENT_VISIONOS = "VISIONOS";
+    public static final String MISC_LANGUAGE_DEFAULT = "DEFAULT";
+    public static final String MISC_LANGUAGE_ENGLISH = "ENGLISH";
+
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
     private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
@@ -614,6 +641,23 @@ public final class AppForgeSettings {
         DEFAULTS.put(KEY_VIDEO_CUSTOM_TAP_AND_HOLD_SPEED, "2.0");
         DEFAULTS.put(KEY_VIDEO_DEFAULT_PLAYBACK_SPEED, PLAYBACK_SPEED_AUTO);
         DEFAULTS.put(KEY_VIDEO_REMEMBERED_PLAYBACK_SPEED, "");
+        String[] miscOffByDefault = new String[] {
+                KEY_MISC_DEBUG_LOGGING,
+                KEY_MISC_LOG_PROTOCOL_BUFFER,
+                KEY_MISC_LOG_STACK_TRACES,
+                KEY_MISC_SHOW_TOAST_ON_ERROR,
+                KEY_MISC_GMS_CHECK_UPDATES,
+                KEY_MISC_ALLOW_ANDROID_VR_AV1,
+                KEY_MISC_SHOW_CLIENT_IN_STATS,
+                KEY_MISC_BYPASS_IMAGE_REGION,
+                KEY_MISC_BYPASS_URL_REDIRECTS,
+                KEY_MISC_DISABLE_SIGN_IN_TO_TV,
+                KEY_MISC_SANITIZE_SHARING_LINKS,
+                KEY_MISC_SPOOF_DEVICE_DIMENSIONS
+        };
+        for (String key : miscOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_MISC_SPOOF_CLIENT_TYPE, MISC_CLIENT_DEFAULT);
+        DEFAULTS.put(KEY_MISC_REVANCED_LANGUAGE, MISC_LANGUAGE_DEFAULT);
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;
@@ -956,6 +1000,59 @@ public final class AppForgeSettings {
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    /** Exports user-saved AppForge settings as a readable JSON document. */
+    public static String exportSettingsJson() {
+        try {
+            SharedPreferences p = preferences();
+            JSONObject root = new JSONObject();
+            if (p != null) {
+                Map<String, ?> all = p.getAll();
+                for (Map.Entry<String, ?> entry : all.entrySet()) {
+                    Object value = entry.getValue();
+                    if (value instanceof Boolean || value instanceof String
+                            || value instanceof Number) {
+                        root.put(entry.getKey(), value);
+                    }
+                }
+            }
+            return root.toString(2);
+        } catch (Throwable ignored) {
+            return "{}";
+        }
+    }
+
+    /** Imports a JSON document produced by {@link #exportSettingsJson()}. */
+    public static int importSettingsJson(String json) {
+        if (json == null || json.trim().isEmpty()) return -1;
+        try {
+            JSONObject root = new JSONObject(json);
+            SharedPreferences p = preferences();
+            if (p == null) return -1;
+            SharedPreferences.Editor editor = p.edit();
+            int count = 0;
+            Iterator<String> keys = root.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if (key == null || key.isEmpty()) continue;
+                Object value = root.opt(key);
+                if (value instanceof Boolean) {
+                    editor.putBoolean(key, ((Boolean) value).booleanValue());
+                    count++;
+                } else if (value instanceof String) {
+                    editor.putString(key, (String) value);
+                    count++;
+                } else if (value instanceof Number) {
+                    editor.putString(key, String.valueOf(value));
+                    count++;
+                }
+            }
+            editor.apply();
+            return count;
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     /** Opens the settings page from anywhere (used for diagnostics/testing). */

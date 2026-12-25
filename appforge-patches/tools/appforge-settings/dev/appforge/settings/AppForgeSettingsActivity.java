@@ -1,6 +1,10 @@
 package dev.appforge.settings;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -79,6 +83,12 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_VIDEO_SHORTS_QUALITY_MOBILE = 38;
     private static final int PAGE_VIDEO_SHORTS_QUALITY_WIFI = 39;
     private static final int PAGE_VIDEO_DEFAULT_SPEED = 40;
+    private static final int PAGE_MISC = 41;
+    private static final int PAGE_MISC_DEBUGGING = 42;
+    private static final int PAGE_MISC_GMSCORE = 43;
+    private static final int PAGE_MISC_SPOOF_STREAMS = 44;
+    private static final int PAGE_MISC_SPOOF_CLIENT = 45;
+    private static final int PAGE_MISC_LANGUAGE = 46;
 
     private int colorBg;
     private int colorSurface;
@@ -305,6 +315,8 @@ public class AppForgeSettingsActivity extends Activity {
                 || page == PAGE_FEED_KEYWORDS) return PAGE_FEED;
         if (page > PAGE_GENERAL && page <= PAGE_GENERAL_SPOOF_TARGET) return PAGE_GENERAL;
         if (page > PAGE_VIDEO && page <= PAGE_VIDEO_DEFAULT_SPEED) return PAGE_VIDEO;
+        if (page == PAGE_MISC_SPOOF_CLIENT) return PAGE_MISC_SPOOF_STREAMS;
+        if (page > PAGE_MISC && page <= PAGE_MISC_LANGUAGE) return PAGE_MISC;
         return PAGE_HOME;
     }
 
@@ -353,6 +365,18 @@ public class AppForgeSettingsActivity extends Activity {
             buildVideoQualityPage(AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_WIFI);
         } else if (currentPage == PAGE_VIDEO_DEFAULT_SPEED) {
             buildVideoDefaultSpeedPage();
+        } else if (currentPage == PAGE_MISC) {
+            buildMiscPage();
+        } else if (currentPage == PAGE_MISC_DEBUGGING) {
+            buildMiscDebuggingPage();
+        } else if (currentPage == PAGE_MISC_GMSCORE) {
+            buildMiscGmsCorePage();
+        } else if (currentPage == PAGE_MISC_SPOOF_STREAMS) {
+            buildMiscSpoofStreamsPage();
+        } else if (currentPage == PAGE_MISC_SPOOF_CLIENT) {
+            buildMiscSpoofClientPage();
+        } else if (currentPage == PAGE_MISC_LANGUAGE) {
+            buildMiscLanguagePage();
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -437,6 +461,12 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_VIDEO_SHORTS_QUALITY_MOBILE: return "Default Shorts quality on mobile network";
             case PAGE_VIDEO_SHORTS_QUALITY_WIFI: return "Default Shorts quality on Wi-Fi network";
             case PAGE_VIDEO_DEFAULT_SPEED: return "Default playback speed";
+            case PAGE_MISC: return "Miscellaneous";
+            case PAGE_MISC_DEBUGGING: return "Debugging";
+            case PAGE_MISC_GMSCORE: return "GmsCore";
+            case PAGE_MISC_SPOOF_STREAMS: return "Spoof video streams";
+            case PAGE_MISC_SPOOF_CLIENT: return "Default client";
+            case PAGE_MISC_LANGUAGE: return "App language";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -476,6 +506,12 @@ public class AppForgeSettingsActivity extends Activity {
             addMenuCard("\u25B6", "Video",
                     summary(video.size(), "video option"),
                     PAGE_VIDEO, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_MISC_DEBUG_LOGGING)) {
+            addMenuCard("\u2699", "Miscellaneous",
+                    "Debugging, GmsCore, spoof video streams, import/export and sharing",
+                    PAGE_MISC, true);
             categories++;
         }
         List<Entry> player = visibleEntries(playerEntries());
@@ -899,6 +935,68 @@ public class AppForgeSettingsActivity extends Activity {
             }
         });
         row.addView(toggle);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private void addActionRow(String titleText, String descriptionText,
+                              final Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        row.setClickable(true);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (action != null) action.run();
+            }
+        });
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = new TextView(this);
+        title.setText(titleText);
+        title.setTextColor(colorText);
+        title.setTextSize(16f);
+        labels.addView(title);
+        if (descriptionText != null && !descriptionText.isEmpty()) {
+            TextView desc = new TextView(this);
+            desc.setText(descriptionText);
+            desc.setTextColor(colorSubtle);
+            desc.setTextSize(12f);
+            desc.setPadding(0, dp(2), 0, 0);
+            labels.addView(desc);
+        }
+        row.addView(labels);
+        TextView arrow = new TextView(this);
+        arrow.setText("\u203A");
+        arrow.setTextColor(colorText);
+        arrow.setTextSize(24f);
+        arrow.setPadding(dp(10), 0, dp(2), 0);
+        row.addView(arrow);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private void addInfoRow(String titleText, String descriptionText) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(10), dp(16), dp(10));
+        TextView title = new TextView(this);
+        title.setText(titleText);
+        title.setTextColor(colorText);
+        title.setTextSize(15f);
+        row.addView(title);
+        TextView desc = new TextView(this);
+        desc.setText(descriptionText);
+        desc.setTextColor(colorSubtle);
+        desc.setTextSize(12.5f);
+        desc.setPadding(0, dp(3), 0, 0);
+        row.addView(desc);
         content.addView(row);
         content.addView(divider());
     }
@@ -1684,6 +1782,240 @@ public class AppForgeSettingsActivity extends Activity {
             return "Auto";
         }
         return value.endsWith("x") ? value : value + "x";
+    }
+
+    // ------------------------------------------------------------------
+    // Miscellaneous (ported from ReVanced Extended's Miscellaneous page)
+    // ------------------------------------------------------------------
+
+    private void buildMiscPage() {
+        addMenuCard("\u2699", "Debugging",
+                "Enable or disable debugging options",
+                PAGE_MISC_DEBUGGING, true);
+        addMenuCard("\u2699", "GmsCore",
+                "Settings related to GmsCore",
+                PAGE_MISC_GMSCORE, true);
+        addMenuCard("\u25B6", "Spoof video streams",
+                "Spoof the client video streams to prevent playback issues",
+                PAGE_MISC_SPOOF_STREAMS, true);
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_BYPASS_IMAGE_REGION,
+                "Bypass image region restrictions",
+                "Use yt4.ggpht.com image host where supported."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_BYPASS_URL_REDIRECTS,
+                "Bypass URL redirects",
+                "URL redirects are bypassed."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_DISABLE_SIGN_IN_TO_TV,
+                "Disable 'Sign in to TV' popup",
+                "Sign in to TV popup is dismissed automatically."));
+        addActionRow("Import / Export",
+                "Import / Export AppForge settings",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        showImportExportDialog();
+                    }
+                });
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_OPEN_LINKS_EXTERNALLY)) {
+            addToggleRow(new Entry(AppForgeSettings.KEY_OPEN_LINKS_EXTERNALLY,
+                    "Open links in browser",
+                    "Opening links in external browser."));
+        }
+        addMenuCard("\u25D1", "App language",
+                miscLanguageLabel(AppForgeSettings.getString(
+                        AppForgeSettings.KEY_MISC_REVANCED_LANGUAGE,
+                        AppForgeSettings.MISC_LANGUAGE_DEFAULT)),
+                PAGE_MISC_LANGUAGE, true);
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_SANITIZE_SHARING_LINKS,
+                "Sanitize sharing links",
+                "Tracking query parameters are removed from shared links."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_SPOOF_DEVICE_DIMENSIONS,
+                "Spoof device dimensions",
+                "Spoof device dimensions to unlock higher video qualities."));
+    }
+
+    private void buildMiscDebuggingPage() {
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_DEBUG_LOGGING,
+                "Debug logging",
+                "Debug logs are enabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_LOG_PROTOCOL_BUFFER,
+                "Log protocol buffer",
+                "Debug logs include protocol buffer data."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_LOG_STACK_TRACES,
+                "Log stack traces",
+                "Debug logs include stack traces."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_SHOW_TOAST_ON_ERROR,
+                "Show toast on AppForge error",
+                "A toast is shown if an error occurs."));
+        addActionRow("Export debug logs",
+                "Copies AppForge debug logs to the clipboard",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        AppForgeMisc.exportDebugLogs(AppForgeSettingsActivity.this);
+                    }
+                });
+        addActionRow("Clear debug logs",
+                "Clears stored AppForge debug logs",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        AppForgeMisc.clearDebugLogs(AppForgeSettingsActivity.this);
+                    }
+                });
+        addActionRow("Feature flags manager",
+                "Manage boolean feature flags",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        AppForgeMisc.featureFlagsManager(AppForgeSettingsActivity.this);
+                    }
+                });
+    }
+
+    private void buildMiscGmsCorePage() {
+        addActionRow("Open GmsCore Settings",
+                "Settings of GmsCore",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        AppForgeMisc.openGmsCoreSettings(AppForgeSettingsActivity.this);
+                    }
+                });
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_GMS_CHECK_UPDATES,
+                "Check for GmsCore updates",
+                "Checking for updates is enabled."));
+    }
+
+    private void buildMiscSpoofStreamsPage() {
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_FIX_VIDEO_PLAYBACK)) {
+            addToggleRow(new Entry(AppForgeSettings.KEY_FIX_VIDEO_PLAYBACK,
+                    "Spoof video streams",
+                    "Video streams are spoofed."));
+        }
+        addMenuCard("\u25B6", "Default client",
+                miscClientLabel(AppForgeSettings.getString(
+                        AppForgeSettings.KEY_MISC_SPOOF_CLIENT_TYPE,
+                        AppForgeSettings.MISC_CLIENT_DEFAULT)),
+                PAGE_MISC_SPOOF_CLIENT, true);
+        addInfoRow("Spoofing side effects",
+                "\u2022 Video may stop at 1:00, or may not be available in some regions\n"
+                        + "\u2022 Audio track menu is missing\n"
+                        + "\u2022 Stable volume is not available");
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_ALLOW_ANDROID_VR_AV1,
+                "Allow Android VR AV1",
+                "Video codec is AVC (H.264) or VP9 when disabled; AV1 is allowed when enabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_MISC_SHOW_CLIENT_IN_STATS,
+                "Show in Stats for nerds",
+                "Client type is shown in Stats for nerds."));
+    }
+
+    private void buildMiscSpoofClientPage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_MISC_SPOOF_CLIENT_TYPE,
+                AppForgeSettings.MISC_CLIENT_DEFAULT,
+                new String[] {
+                        AppForgeSettings.MISC_CLIENT_DEFAULT,
+                        AppForgeSettings.MISC_CLIENT_ANDROID_REEL,
+                        AppForgeSettings.MISC_CLIENT_ANDROID_REEL_NO_AUTH,
+                        AppForgeSettings.MISC_CLIENT_ANDROID_STUDIO,
+                        AppForgeSettings.MISC_CLIENT_ANDROID_VR,
+                        AppForgeSettings.MISC_CLIENT_VISIONOS
+                },
+                new String[] {
+                        "Default (AppForge)", "Android Reel", "Android Reel (no auth)",
+                        "Android Studio", "Android VR", "visionOS"
+                },
+                new String[] {
+                        "Use AppForge's recommended spoof client for reliable playback.",
+                        "Use the Android Reel client.",
+                        "Use the Android Reel client without authentication.",
+                        "Use the Android Studio client.",
+                        "Use the Android VR client.",
+                        "Use the visionOS client."
+                });
+    }
+
+    private void buildMiscLanguagePage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_MISC_REVANCED_LANGUAGE,
+                AppForgeSettings.MISC_LANGUAGE_DEFAULT,
+                new String[] {
+                        AppForgeSettings.MISC_LANGUAGE_DEFAULT,
+                        AppForgeSettings.MISC_LANGUAGE_ENGLISH
+                },
+                new String[] { "Default", "English" },
+                new String[] {
+                        "Use the system language.",
+                        "Use English in AppForge Settings."
+                });
+    }
+
+    private static String miscClientLabel(String value) {
+        if (value == null || value.isEmpty()
+                || AppForgeSettings.MISC_CLIENT_DEFAULT.equals(value)) {
+            return "Default (AppForge)";
+        }
+        if (AppForgeSettings.MISC_CLIENT_ANDROID_REEL.equals(value)) return "Android Reel";
+        if (AppForgeSettings.MISC_CLIENT_ANDROID_REEL_NO_AUTH.equals(value)) {
+            return "Android Reel (no auth)";
+        }
+        if (AppForgeSettings.MISC_CLIENT_ANDROID_STUDIO.equals(value)) return "Android Studio";
+        if (AppForgeSettings.MISC_CLIENT_ANDROID_VR.equals(value)) return "Android VR";
+        if (AppForgeSettings.MISC_CLIENT_VISIONOS.equals(value)) return "visionOS";
+        return value;
+    }
+
+    private static String miscLanguageLabel(String value) {
+        if (AppForgeSettings.MISC_LANGUAGE_ENGLISH.equals(value)) return "English";
+        return "Default";
+    }
+
+    private void showImportExportDialog() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setTextColor(colorText);
+        input.setTextSize(13f);
+        input.setSingleLine(false);
+        input.setMinLines(10);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setText(AppForgeSettings.exportSettingsJson());
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Import / Export")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Copy", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        try {
+                            ClipboardManager clipboard = (ClipboardManager)
+                                    getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (clipboard != null) {
+                                clipboard.setPrimaryClip(ClipData.newPlainText(
+                                        "AppForge settings", input.getText().toString()));
+                            }
+                            Toast.makeText(AppForgeSettingsActivity.this,
+                                    "AppForge settings copied", Toast.LENGTH_SHORT).show();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                })
+                .setPositiveButton("Import", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        int count = AppForgeSettings.importSettingsJson(
+                                input.getText().toString());
+                        if (count < 0) {
+                            Toast.makeText(AppForgeSettingsActivity.this,
+                                    "Import failed: invalid JSON", Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(AppForgeSettingsActivity.this,
+                                    "Imported " + count + " settings", Toast.LENGTH_SHORT).show();
+                            renderPage();
+                        }
+                    }
+                })
+                .create();
+        dialog.show();
     }
 
     private Entry[] videoEntries() {

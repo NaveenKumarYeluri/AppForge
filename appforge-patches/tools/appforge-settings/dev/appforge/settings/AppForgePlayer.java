@@ -1214,6 +1214,7 @@ public final class AppForgePlayer {
             long ms = currentPlaybackTimeMs();
             if (ms > 0L) url += "&t=" + (ms / 1000L) + "s";
         }
+        url = AppForgeMisc.sanitizeSharedUrl(url);
         try {
             ClipboardManager clipboard = (ClipboardManager) context.getSystemService(
                     Context.CLIPBOARD_SERVICE);

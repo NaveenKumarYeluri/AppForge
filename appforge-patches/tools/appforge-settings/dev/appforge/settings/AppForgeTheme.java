@@ -632,6 +632,10 @@ public final class AppForgeTheme {
             AppForgeGeneral.applyRuntimeUi(activity, decor, accent, text, background);
         } catch (Throwable ignored) {
         }
+        try {
+            AppForgeMisc.applyRuntimeUi(activity, decor);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void traverseUi(Activity activity, View view, int accent, int text,

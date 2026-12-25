@@ -777,6 +777,19 @@ public final class SpoofStreams {
     private static byte[] fetch(String videoId, Map<String, String> headers) {
         Log.i(TAG, "Starting spoofed stream fetch for " + videoId);
         diag("fetch start id=" + videoId);
+        String preferred = preferredClientType();
+        if (preferred != null && !preferred.isEmpty()
+                && !dev.appforge.settings.AppForgeSettings.MISC_CLIENT_DEFAULT
+                        .equals(preferred)) {
+            byte[] viaPreferred = fetchPreferredClient(videoId, headers, preferred);
+            if (viaPreferred != null && hasMediaUrls(viaPreferred)) {
+                Log.i(TAG, "Fetched preferred " + preferred + " streams for " + videoId
+                        + " (" + viaPreferred.length + " bytes)");
+                return viaPreferred;
+            }
+            Log.i(TAG, "Preferred client " + preferred + " unavailable for " + videoId
+                    + "; using AppForge fallback");
+        }
         // IOS_PRODUCER returns direct H.264/AAC URLs without a PO token and
         // currently serves full-length media. visionOS is kept as the primary
         // fallback, followed by the remaining clients.
@@ -854,6 +867,61 @@ public final class SpoofStreams {
         }
         Log.w(TAG, "All spoofed clients failed for " + videoId);
         diag("fetch failed: all clients empty/error id=" + videoId);
+        return null;
+    }
+
+    private static String preferredClientType() {
+        try {
+            return dev.appforge.settings.AppForgeSettings.getString(
+                    dev.appforge.settings.AppForgeSettings.KEY_MISC_SPOOF_CLIENT_TYPE,
+                    dev.appforge.settings.AppForgeSettings.MISC_CLIENT_DEFAULT);
+        } catch (Throwable ignored) {
+            return dev.appforge.settings.AppForgeSettings.MISC_CLIENT_DEFAULT;
+        }
+    }
+
+    private static byte[] fetchPreferredClient(String videoId,
+                                                Map<String, String> headers,
+                                                String preferred) {
+        try {
+            if (dev.appforge.settings.AppForgeSettings.MISC_CLIENT_ANDROID_REEL
+                    .equals(preferred)) {
+                return fetchReel(videoId, headers);
+            }
+            if (dev.appforge.settings.AppForgeSettings.MISC_CLIENT_ANDROID_REEL_NO_AUTH
+                    .equals(preferred)) {
+                return fetchReel(videoId, Collections.<String, String>emptyMap());
+            }
+            if (dev.appforge.settings.AppForgeSettings.MISC_CLIENT_VISIONOS
+                    .equals(preferred)) {
+                return fetchPlayerClient(
+                        videoId, headers, "visionos", 101, VISIONOS_CLIENT_VERSION,
+                        "Apple", "RealityDevice17,1", "visionOS", "26.5.23O471", null,
+                        VISIONOS_USER_AGENT, false);
+            }
+            if (dev.appforge.settings.AppForgeSettings.MISC_CLIENT_ANDROID_STUDIO
+                    .equals(preferred)) {
+                return fetchPlayerClient(
+                        videoId, headers, "android_studio", 30, "1.0",
+                        "Google", "Android Studio", "Android", "14", "34", null, false);
+            }
+            if (dev.appforge.settings.AppForgeSettings.MISC_CLIENT_ANDROID_VR
+                    .equals(preferred)) {
+                for (String version : VR_VERSIONS) {
+                    byte[] result = fetchPlayerClient(
+                            videoId, headers, "vr", 28, version,
+                            "Oculus", "Quest 3", "Android", "12", "32",
+                            "com.google.android.apps.youtube.vr.oculus/" + version
+                                    + " (Linux; U; Android 12; "
+                                    + Locale.getDefault()
+                                    + "; Quest 3; Build/SQ3A.220605.009.A1)",
+                            false);
+                    if (result != null && hasMediaUrls(result)) return result;
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Preferred client " + preferred + " failed", error);
+        }
         return null;
     }
 
@@ -1063,6 +1131,7 @@ public final class SpoofStreams {
             client.put("clientName", clientKind.equals("vr") ? "ANDROID_VR"
                     : clientKind.equals("ios") ? "IOS"
                     : clientKind.equals("ios_producer") ? "IOS_PRODUCER"
+                    : clientKind.equals("android_studio") ? "ANDROID_STUDIO"
                     : clientKind.equals("visionos") ? "VISIONOS" : "TVHTML5");
             client.put("clientVersion", clientVersion);
             client.put("osName", osName);
@@ -1467,9 +1536,12 @@ public final class SpoofStreams {
         try {
             boolean forceAvc = dev.appforge.settings.AppForgeVideo.forceAvcEnabled();
             boolean disableHdr = dev.appforge.settings.AppForgeVideo.disableHdrEnabled();
+            boolean blockAv1 = dev.appforge.settings.AppForgeSettings
+                    .MISC_CLIENT_ANDROID_VR.equals(preferredClientType())
+                    && !dev.appforge.settings.AppForgeMisc.allowAndroidVrAv1();
             boolean wifi = isWifiNetwork();
             int maxHeight = dev.appforge.settings.AppForgeVideo.targetQualityHeight(wifi);
-            if (!forceAvc && !disableHdr && maxHeight <= 0) return;
+            if (!forceAvc && !disableHdr && !blockAv1 && maxHeight <= 0) return;
             int removed = 0;
             int kept = 0;
             Class<?> current = streamingData.getClass();
@@ -1488,7 +1560,7 @@ public final class SpoofStreams {
                         String mime = formatMime(item);
                         if (mime != null) formatList = true;
                         if (mime == null || shouldKeepVideoFormat(
-                                item, mime, forceAvc, disableHdr, maxHeight)) {
+                                item, mime, forceAvc, disableHdr, blockAv1, maxHeight)) {
                             filtered.add(item);
                             if (mime != null) kept++;
                         } else {
@@ -1508,6 +1580,7 @@ public final class SpoofStreams {
                         + " kept=" + kept
                         + " forceAvc=" + forceAvc
                         + " disableHdr=" + disableHdr
+                        + " blockAv1=" + blockAv1
                         + " maxHeight=" + maxHeight
                         + " wifi=" + wifi);
             }
@@ -1563,10 +1636,11 @@ public final class SpoofStreams {
 
     private static boolean shouldKeepVideoFormat(Object format, String mime,
                                                  boolean forceAvc, boolean disableHdr,
-                                                 int maxHeight) {
+                                                 boolean blockAv1, int maxHeight) {
         try {
             if (!mime.startsWith("video/")) return true;
             String all = formatStrings(format);
+            if (blockAv1 && all.contains("av01")) return false;
             if (forceAvc && !all.contains("avc1") && !all.contains("avc3")) {
                 return false;
             }
