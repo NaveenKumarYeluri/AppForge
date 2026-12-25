@@ -636,6 +636,10 @@ public final class AppForgePlayer {
             AppForgeVideo.onVideoStarted(videoId);
         } catch (Throwable ignored) {
         }
+        try {
+            AppForgeSponsorBlock.onVideoChanged(videoId);
+        } catch (Throwable ignored) {
+        }
         return videoId;
     }
 
@@ -660,6 +664,10 @@ public final class AppForgePlayer {
             String name = ((Enum<?>) state).name();
             try {
                 AppForgeVideo.onPlaybackState(controller, name);
+            } catch (Throwable ignored) {
+            }
+            try {
+                AppForgeSponsorBlock.onPlaybackState(controller, name);
             } catch (Throwable ignored) {
             }
             if (!"ENDED".equals(name)) {
@@ -700,6 +708,16 @@ public final class AppForgePlayer {
     }
 
     private static boolean seekPlayerToStart(Object controller) {
+        return seekPlayerTo(controller, 0L, "loop seek failed");
+    }
+
+    /** Seeks the current player to [targetMs] for SponsorBlock segment skips. */
+    static boolean seekPlayerToMs(long targetMs) {
+        if (targetMs < 0L) targetMs = 0L;
+        return seekPlayerTo(getPlayerController(), targetMs, "sponsor seek failed");
+    }
+
+    private static boolean seekPlayerTo(Object controller, long targetMs, String errorLabel) {
         if (controller == null) controller = getPlayerController();
         if (controller == null) return false;
         try {
@@ -724,10 +742,10 @@ public final class AppForgePlayer {
             }
             if (chosen == null) return false;
             chosen.setAccessible(true);
-            chosen.invoke(controller, Long.valueOf(0L), chosenSource);
+            chosen.invoke(controller, Long.valueOf(targetMs), chosenSource);
             return true;
         } catch (Throwable error) {
-            logAction("loop seek failed: " + error);
+            logAction(errorLabel + ": " + error);
         }
         return false;
     }
@@ -1141,6 +1159,15 @@ public final class AppForgePlayer {
                     }
                 }));
             }
+            final String sponsorLabel = AppForgeSponsorBlock.getOverlayButtonLabel();
+            if (sponsorLabel != null && !sponsorLabel.isEmpty()) {
+                bar.addView(makeButton(bar, sponsorLabel, new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        AppForgeSponsorBlock.onOverlayButtonClicked();
+                    }
+                }));
+            }
             ViewGroup.LayoutParams params;
             if (group instanceof FrameLayout) {
                 FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
@@ -1170,6 +1197,10 @@ public final class AppForgePlayer {
         if (on(AppForgeSettings.KEY_PLAYER_SHOW_SPEED_DIALOG_BUTTON)) sb.append("s");
         if (on(AppForgeSettings.KEY_PLAYER_SHOW_VIDEO_QUALITY_BUTTON)) sb.append("q");
         if (on(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER)) sb.append("d");
+        String sponsorLabel = AppForgeSponsorBlock.getOverlayButtonLabel();
+        if (sponsorLabel != null && !sponsorLabel.isEmpty()) {
+            sb.append("sb:").append(sponsorLabel);
+        }
         return sb.toString();
     }
 
@@ -1229,9 +1260,18 @@ public final class AppForgePlayer {
     }
 
     private static long currentPlaybackTimeMs() {
+        return currentPlaybackTimeMsInternal(true);
+    }
+
+    /** Quiet playback-time lookup used by the SponsorBlock polling loop. */
+    static long playbackTimeMsQuiet() {
+        return currentPlaybackTimeMsInternal(false);
+    }
+
+    private static long currentPlaybackTimeMsInternal(boolean logErrors) {
         Object controller = getPlayerController();
         if (controller == null) {
-            logAction("No playback controller for timestamp");
+            if (logErrors) logAction("No playback controller for timestamp");
             return 0L;
         }
         Class<?> type = controller.getClass();
@@ -1246,13 +1286,27 @@ public final class AppForgePlayer {
                 }
             } catch (NoSuchMethodException missing) {
             } catch (Throwable error) {
-                logAction("Playback time lookup failed: " + error);
+                if (logErrors) logAction("Playback time lookup failed: " + error);
                 return 0L;
             }
             type = type.getSuperclass();
         }
-        logAction("Playback time method not found");
+        if (logErrors) logAction("Playback time method not found");
         return 0L;
+    }
+
+    /** Rebuilds the overlay button bar so SponsorBlock Skip/Undo actions appear promptly. */
+    static void refreshSponsorOverlay() {
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    overlayBarSignature = "";
+                    installOverlayButtons();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
     }
 
     private static void showSpeedDialog(View anchor) {

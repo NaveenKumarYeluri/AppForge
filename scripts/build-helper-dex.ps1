@@ -114,10 +114,16 @@ function Reset-Dir([string]$path) {
 
 function Invoke-D8([string]$outDir, [string[]]$classFiles, [string]$extraClasspath) {
     Reset-Dir $outDir
+    # Windows command lines are limited to ~8k characters; bundle the class
+    # files into a temporary jar so d8 gets a single input argument.
+    $root = $classFiles[0] -replace '\\dev\\.*$', ''
+    $jarFile = Join-Path (Split-Path $outDir -Parent) ((Split-Path $outDir -Leaf) + '-input.jar')
+    if (Test-Path $jarFile) { Remove-Item -Force $jarFile }
+    & (Join-Path $jdk 'bin\jar.exe') cf $jarFile -C $root dev
+    if ($LASTEXITCODE -ne 0) { throw "jar failed for $outDir" }
     $argsList = @('--release', '--min-api', '26', '--lib', $androidJar)
     if ($extraClasspath) { $argsList += @('--classpath', $extraClasspath) }
-    $argsList += @('--output', $outDir)
-    $argsList += $classFiles
+    $argsList += @('--output', $outDir, $jarFile)
     & $d8 @argsList
     if ($LASTEXITCODE -ne 0) { throw "d8 failed for $outDir" }
 }

@@ -386,6 +386,32 @@ public final class AppForgeSettings {
     public static final String MISC_LANGUAGE_DEFAULT = "DEFAULT";
     public static final String MISC_LANGUAGE_ENGLISH = "ENGLISH";
 
+    // SponsorBlock menu (ported from ReVanced Extended's SponsorBlock page)
+    public static final String KEY_SPONSORBLOCK_ENABLED = "sponsorblock_enabled";
+    public static final String KEY_SPONSORBLOCK_SHOW_VOTING_BUTTON = "sponsorblock_show_voting_button";
+    public static final String KEY_SPONSORBLOCK_COMPACT_SKIP_BUTTON = "sponsorblock_use_compact_skip_button";
+    public static final String KEY_SPONSORBLOCK_AUTO_HIDE_SKIP_BUTTON = "sponsorblock_auto_hide_skip_button";
+    public static final String KEY_SPONSORBLOCK_SKIP_BUTTON_DURATION = "sponsorblock_skip_button_duration";
+    public static final String KEY_SPONSORBLOCK_SHOW_UNDO_SKIP_TOAST = "sponsorblock_show_undo_skip_toast";
+    public static final String KEY_SPONSORBLOCK_SKIP_TOAST_DURATION = "sponsorblock_skip_toast_duration";
+    public static final String KEY_SPONSORBLOCK_SHOW_VIDEO_LENGTH_WITHOUT_SEGMENTS = "sponsorblock_show_video_length_without_segments";
+    public static final String KEY_SPONSORBLOCK_USE_SQUARE_LAYOUT = "sponsorblock_use_square_layout";
+    public static final String KEY_SPONSORBLOCK_SHOW_CREATE_SEGMENT_BUTTON = "sponsorblock_show_create_new_segment_button";
+    public static final String KEY_SPONSORBLOCK_ADJUST_STEP_MS = "sponsorblock_adjust_new_segment_step";
+    public static final String KEY_SPONSORBLOCK_MIN_SEGMENT_DURATION = "sponsorblock_min_segment_duration";
+    public static final String KEY_SPONSORBLOCK_SHOW_API_TOAST = "sponsorblock_show_toast_if_api_not_available";
+    public static final String KEY_SPONSORBLOCK_ENABLE_SKIP_TRACKING = "sponsorblock_enable_skip_count_tracking";
+    public static final String KEY_SPONSORBLOCK_USER_ID = "sponsorblock_user_id";
+    public static final String KEY_SPONSORBLOCK_API_URL = "sponsorblock_api_url";
+    public static final String KEY_SPONSORBLOCK_SKIPPED_SEGMENTS = "sponsorblock_skipped_segments";
+    public static final String KEY_SPONSORBLOCK_SKIPPED_MS = "sponsorblock_skipped_ms";
+    public static final String SPONSORBLOCK_BEHAVIOR_SKIP = "skip";
+    public static final String SPONSORBLOCK_BEHAVIOR_SKIP_ONCE = "skip_once";
+    public static final String SPONSORBLOCK_BEHAVIOR_BUTTON = "button";
+    public static final String SPONSORBLOCK_BEHAVIOR_SEEKBAR = "seekbar";
+    public static final String SPONSORBLOCK_BEHAVIOR_DISABLE = "disable";
+    public static final String SPONSORBLOCK_DEFAULT_API_URL = "https://sponsor.ajay.app";
+
     private static final Object LOCK = new Object();
     private static final Set<String> APPLIED = Collections.synchronizedSet(new LinkedHashSet<String>());
     private static final Map<String, String> DEFAULTS = Collections.synchronizedMap(new LinkedHashMap<String, String>());
@@ -658,6 +684,53 @@ public final class AppForgeSettings {
         for (String key : miscOffByDefault) DEFAULTS.put(key, "false");
         DEFAULTS.put(KEY_MISC_SPOOF_CLIENT_TYPE, MISC_CLIENT_DEFAULT);
         DEFAULTS.put(KEY_MISC_REVANCED_LANGUAGE, MISC_LANGUAGE_DEFAULT);
+        String[] sponsorOffByDefault = new String[] {
+                KEY_SPONSORBLOCK_ENABLED,
+                KEY_SPONSORBLOCK_SHOW_VOTING_BUTTON,
+                KEY_SPONSORBLOCK_COMPACT_SKIP_BUTTON,
+                KEY_SPONSORBLOCK_AUTO_HIDE_SKIP_BUTTON,
+                KEY_SPONSORBLOCK_SHOW_UNDO_SKIP_TOAST,
+                KEY_SPONSORBLOCK_SHOW_VIDEO_LENGTH_WITHOUT_SEGMENTS,
+                KEY_SPONSORBLOCK_USE_SQUARE_LAYOUT,
+                KEY_SPONSORBLOCK_SHOW_CREATE_SEGMENT_BUTTON,
+                KEY_SPONSORBLOCK_SHOW_API_TOAST,
+                KEY_SPONSORBLOCK_ENABLE_SKIP_TRACKING
+        };
+        for (String key : sponsorOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_SPONSORBLOCK_SKIP_BUTTON_DURATION, "5");
+        DEFAULTS.put(KEY_SPONSORBLOCK_SKIP_TOAST_DURATION, "5");
+        DEFAULTS.put(KEY_SPONSORBLOCK_ADJUST_STEP_MS, "150");
+        DEFAULTS.put(KEY_SPONSORBLOCK_MIN_SEGMENT_DURATION, "0.0");
+        DEFAULTS.put(KEY_SPONSORBLOCK_USER_ID, "");
+        DEFAULTS.put(KEY_SPONSORBLOCK_API_URL, SPONSORBLOCK_DEFAULT_API_URL);
+        DEFAULTS.put(KEY_SPONSORBLOCK_SKIPPED_SEGMENTS, "0");
+        DEFAULTS.put(KEY_SPONSORBLOCK_SKIPPED_MS, "0");
+        String[] sponsorCategoryIds = new String[] {
+                "sponsor", "selfpromo", "interaction", "poi_highlight", "intro",
+                "outro", "preview", "hook", "filler", "music_offtopic"
+        };
+        String[] sponsorCategoryDefaults = new String[] {
+                SPONSORBLOCK_BEHAVIOR_SKIP,
+                SPONSORBLOCK_BEHAVIOR_BUTTON,
+                SPONSORBLOCK_BEHAVIOR_SKIP,
+                SPONSORBLOCK_BEHAVIOR_SEEKBAR,
+                SPONSORBLOCK_BEHAVIOR_SKIP,
+                SPONSORBLOCK_BEHAVIOR_SKIP,
+                SPONSORBLOCK_BEHAVIOR_SKIP,
+                SPONSORBLOCK_BEHAVIOR_SKIP,
+                SPONSORBLOCK_BEHAVIOR_SKIP,
+                SPONSORBLOCK_BEHAVIOR_SKIP
+        };
+        String[] sponsorCategoryColors = new String[] {
+                "#00D400", "#FFFF00", "#CC00FF", "#FF1684", "#00FFFF",
+                "#0202ED", "#008FD6", "#FF6666", "#7300FF", "#FF9900"
+        };
+        for (int i = 0; i < sponsorCategoryIds.length; i++) {
+            DEFAULTS.put("sponsorblock_category_" + sponsorCategoryIds[i],
+                    sponsorCategoryDefaults[i]);
+            DEFAULTS.put("sponsorblock_category_" + sponsorCategoryIds[i] + "_color",
+                    sponsorCategoryColors[i]);
+        }
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;

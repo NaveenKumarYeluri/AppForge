@@ -5,9 +5,11 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
@@ -89,6 +91,9 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_MISC_SPOOF_STREAMS = 44;
     private static final int PAGE_MISC_SPOOF_CLIENT = 45;
     private static final int PAGE_MISC_LANGUAGE = 46;
+    private static final int PAGE_SPONSORBLOCK = 47;
+    private static final int PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION = 48;
+    private static final int PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION = 49;
 
     private int colorBg;
     private int colorSurface;
@@ -317,6 +322,8 @@ public class AppForgeSettingsActivity extends Activity {
         if (page > PAGE_VIDEO && page <= PAGE_VIDEO_DEFAULT_SPEED) return PAGE_VIDEO;
         if (page == PAGE_MISC_SPOOF_CLIENT) return PAGE_MISC_SPOOF_STREAMS;
         if (page > PAGE_MISC && page <= PAGE_MISC_LANGUAGE) return PAGE_MISC;
+        if (page == PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION
+                || page == PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION) return PAGE_SPONSORBLOCK;
         return PAGE_HOME;
     }
 
@@ -377,6 +384,16 @@ public class AppForgeSettingsActivity extends Activity {
             buildMiscSpoofClientPage();
         } else if (currentPage == PAGE_MISC_LANGUAGE) {
             buildMiscLanguagePage();
+        } else if (currentPage == PAGE_SPONSORBLOCK) {
+            buildSponsorBlockPage();
+        } else if (currentPage == PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION) {
+            buildSponsorBlockDurationPage(
+                    AppForgeSettings.KEY_SPONSORBLOCK_SKIP_BUTTON_DURATION,
+                    "How long to show the skip and skip to highlight buttons before automatically hiding.");
+        } else if (currentPage == PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION) {
+            buildSponsorBlockDurationPage(
+                    AppForgeSettings.KEY_SPONSORBLOCK_SKIP_TOAST_DURATION,
+                    "How long to show the undo skip action.");
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -467,6 +484,9 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_MISC_SPOOF_STREAMS: return "Spoof video streams";
             case PAGE_MISC_SPOOF_CLIENT: return "Default client";
             case PAGE_MISC_LANGUAGE: return "App language";
+            case PAGE_SPONSORBLOCK: return "SponsorBlock";
+            case PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION: return "Skip button duration";
+            case PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION: return "Skip toast duration";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -512,6 +532,15 @@ public class AppForgeSettingsActivity extends Activity {
             addMenuCard("\u2699", "Miscellaneous",
                     "Debugging, GmsCore, spoof video streams, import/export and sharing",
                     PAGE_MISC, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_SPONSORBLOCK_ENABLED)) {
+            addMenuCard("\u24E7", "SponsorBlock",
+                    AppForgeSettings.isEnabled(this,
+                            AppForgeSettings.KEY_SPONSORBLOCK_ENABLED, false)
+                            ? "SponsorBlock is enabled"
+                            : "Skip sponsored segments and more",
+                    PAGE_SPONSORBLOCK, true);
             categories++;
         }
         List<Entry> player = visibleEntries(playerEntries());
@@ -935,6 +964,74 @@ public class AppForgeSettingsActivity extends Activity {
             }
         });
         row.addView(toggle);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private void addSectionHeader(String titleText) {
+        TextView header = new TextView(this);
+        header.setText(titleText);
+        header.setTextColor(colorSubtle);
+        header.setTextSize(13f);
+        header.setTypeface(Typeface.DEFAULT_BOLD);
+        header.setPadding(dp(16), dp(18), dp(16), dp(8));
+        header.setBackgroundColor(colorBg);
+        content.addView(header);
+    }
+
+    private void addDialogRow(String iconText, String titleText, String subtitleText,
+                              final Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(12));
+        row.setClickable(true);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (action != null) action.run();
+            }
+        });
+        if (AppForgeSettings.isEnabled(this,
+                AppForgeSettings.KEY_GENERAL_SHOW_SETTING_ICONS, true)) {
+            TextView icon = new TextView(this);
+            icon.setText(iconText);
+            icon.setTextColor(colorText);
+            icon.setTextSize(20f);
+            icon.setGravity(Gravity.CENTER);
+            icon.setPadding(0, 0, dp(18), 0);
+            if (AppForgeSettings.isEnabled(this,
+                    AppForgeSettings.KEY_GENERAL_DISABLE_BOLD_ICONS, false)) {
+                icon.setTypeface(Typeface.DEFAULT);
+            } else {
+                icon.setTypeface(Typeface.DEFAULT_BOLD);
+            }
+            row.addView(icon, new LinearLayout.LayoutParams(
+                    dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView title = new TextView(this);
+        title.setText(titleText);
+        title.setTextColor(colorText);
+        title.setTextSize(16f);
+        labels.addView(title);
+        TextView subtitle = new TextView(this);
+        subtitle.setText(subtitleText);
+        subtitle.setTextColor(colorSubtle);
+        subtitle.setTextSize(12.5f);
+        subtitle.setPadding(0, dp(2), 0, 0);
+        labels.addView(subtitle);
+        row.addView(labels);
+        TextView arrow = new TextView(this);
+        arrow.setText("\u203A");
+        arrow.setTextColor(colorText);
+        arrow.setTextSize(24f);
+        arrow.setPadding(dp(10), 0, dp(2), 0);
+        row.addView(arrow);
         content.addView(row);
         content.addView(divider());
     }
@@ -2016,6 +2113,278 @@ public class AppForgeSettingsActivity extends Activity {
                 })
                 .create();
         dialog.show();
+    }
+
+    // ------------------------------------------------------------------
+    // SponsorBlock (ported from ReVanced Extended's SponsorBlock page)
+    // ------------------------------------------------------------------
+
+    private void buildSponsorBlockPage() {
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_ENABLED,
+                "Enable SponsorBlock",
+                "SponsorBlock is a crowdsourced system for skipping annoying parts of YouTube videos."));
+        addSectionHeader("Appearance");
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_SHOW_VOTING_BUTTON,
+                "Show voting button",
+                "Segment voting button is not shown."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_COMPACT_SKIP_BUTTON,
+                "Use compact Skip button",
+                "Skip button styled for best appearance."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_AUTO_HIDE_SKIP_BUTTON,
+                "Automatically hide Skip button",
+                "Skip button hides after a few seconds."));
+        addMenuCard("\u25B6", "Skip button duration",
+                AppForgeSettings.getInt(
+                        AppForgeSettings.KEY_SPONSORBLOCK_SKIP_BUTTON_DURATION, 5) + " seconds",
+                PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION, true);
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_SHOW_UNDO_SKIP_TOAST,
+                "Show undo skip toast",
+                "Undo action is shown when a segment is automatically skipped."));
+        addMenuCard("\u25B6", "Skip toast duration",
+                AppForgeSettings.getInt(
+                        AppForgeSettings.KEY_SPONSORBLOCK_SKIP_TOAST_DURATION, 5) + " seconds",
+                PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION, true);
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_SHOW_VIDEO_LENGTH_WITHOUT_SEGMENTS,
+                "Show video length without segments",
+                "Full video length shown."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_USE_SQUARE_LAYOUT,
+                "Use square layout",
+                "Buttons and controls use square corners."));
+
+        addSectionHeader("Change segment behavior");
+        for (final String category : AppForgeSponsorBlock.CATEGORY_IDS) {
+            final String categoryId = category;
+            String behavior = AppForgeSponsorBlock.behaviorLabel(
+                    AppForgeSponsorBlock.behaviorFor(categoryId));
+            String color = AppForgeSponsorBlock.colorFor(categoryId);
+            addDialogRow("\u25A3", AppForgeSponsorBlock.categoryLabel(categoryId),
+                    AppForgeSponsorBlock.categoryDescription(categoryId)
+                            + "\nBehavior: " + behavior + "  \u2022  " + color,
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            showSponsorCategoryDialog(categoryId);
+                        }
+                    });
+        }
+
+        addSectionHeader("Creating new segments");
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_SHOW_CREATE_SEGMENT_BUTTON,
+                "Show Create new segment button",
+                "Create new segment button is not shown."));
+        addTextInputRow(AppForgeSettings.KEY_SPONSORBLOCK_ADJUST_STEP_MS,
+                "Adjust new segment step",
+                "Number of milliseconds the time adjustment buttons move when creating new segments",
+                "150");
+        addActionRow("View guidelines",
+                "Guidelines contain rules and tips for creating new segments",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        openExternalUrl("https://wiki.sponsor.ajay.app/w/Guidelines");
+                    }
+                });
+
+        addSectionHeader("General");
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_SHOW_API_TOAST,
+                "Show a toast if API is not available",
+                "Toast is shown if SponsorBlock is not available."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SPONSORBLOCK_ENABLE_SKIP_TRACKING,
+                "Enable skip count tracking",
+                "Lets the SponsorBlock leaderboard know how much time is saved."));
+        addTextInputRow(AppForgeSettings.KEY_SPONSORBLOCK_MIN_SEGMENT_DURATION,
+                "Minimum segment duration",
+                "Segments shorter than this value (in seconds) will not be shown or skipped",
+                "0.0");
+        addTextInputRow(AppForgeSettings.KEY_SPONSORBLOCK_USER_ID,
+                "Your private user id",
+                "This should be kept private. This is like a password and should not be shared with anyone.",
+                "");
+        addTextInputRow(AppForgeSettings.KEY_SPONSORBLOCK_API_URL,
+                "Change API URL",
+                "The address SponsorBlock uses to make calls to the server",
+                AppForgeSettings.SPONSORBLOCK_DEFAULT_API_URL);
+        addActionRow("Import / Export settings",
+                "Your SponsorBlock JSON configuration that can be imported / exported",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        showSponsorBlockImportExportDialog();
+                    }
+                });
+
+        addSectionHeader("Stats");
+        addInfoRow("Stats", AppForgeSponsorBlock.formatStats());
+
+        addSectionHeader("About");
+        addActionRow("About",
+                "sponsor.ajay.app\nData is provided by the SponsorBlock API. Tap here to learn more and see downloads for other platforms.",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        openExternalUrl("https://sponsor.ajay.app");
+                    }
+                });
+    }
+
+    private void buildSponsorBlockDurationPage(String key, String description) {
+        String[] values = new String[10];
+        String[] labels = new String[10];
+        String[] descriptions = new String[10];
+        for (int i = 0; i < 10; i++) {
+            int seconds = i + 1;
+            values[i] = String.valueOf(seconds);
+            labels[i] = seconds + (seconds == 1 ? " second" : " seconds");
+            descriptions[i] = description;
+        }
+        buildChoicePage(key, "5", values, labels, descriptions);
+    }
+
+    private void showSponsorCategoryDialog(final String categoryId) {
+        final String[] values = AppForgeSponsorBlock.behaviorValues();
+        final String[] labels = AppForgeSponsorBlock.behaviorLabels();
+        String selected = AppForgeSponsorBlock.behaviorFor(categoryId);
+        String currentColor = AppForgeSponsorBlock.colorFor(categoryId);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(8));
+        final RadioGroup group = new RadioGroup(this);
+        final RadioButton[] buttons = new RadioButton[values.length];
+        for (int i = 0; i < values.length; i++) {
+            RadioButton radio = new RadioButton(this);
+            radio.setId(View.generateViewId());
+            radio.setText(labels[i]);
+            radio.setTextColor(colorText);
+            radio.setTextSize(15f);
+            radio.setTag(values[i]);
+            radio.setChecked(values[i].equals(selected));
+            if (Build.VERSION.SDK_INT >= 23) {
+                radio.setButtonTintList(new ColorStateList(
+                        new int[][] {
+                                new int[] { android.R.attr.state_checked },
+                                new int[0]
+                        },
+                        new int[] {
+                                colorAccent,
+                                AppForgeTheme.blend(colorSubtle, colorSurface, 0.45f)
+                        }));
+            }
+            group.addView(radio);
+            buttons[i] = radio;
+        }
+        box.addView(group);
+        TextView colorLabel = new TextView(this);
+        colorLabel.setText("Segment color (hex)");
+        colorLabel.setTextColor(colorSubtle);
+        colorLabel.setTextSize(12f);
+        colorLabel.setPadding(0, dp(10), 0, dp(2));
+        box.addView(colorLabel);
+        final EditText colorInput = new EditText(this);
+        colorInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        colorInput.setSingleLine(true);
+        colorInput.setTextColor(colorText);
+        colorInput.setTextSize(15f);
+        colorInput.setText(currentColor);
+        box.addView(colorInput);
+
+        new AlertDialog.Builder(this)
+                .setTitle(AppForgeSponsorBlock.categoryLabel(categoryId))
+                .setView(box)
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Reset color",
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                AppForgeSettings.setString(
+                                        AppForgeSponsorBlock.categoryColorKey(categoryId),
+                                        AppForgeSponsorBlock.defaultColor(categoryId));
+                                Toast.makeText(AppForgeSettingsActivity.this,
+                                        "Color reset", Toast.LENGTH_SHORT).show();
+                                renderPage();
+                            }
+                        })
+                .setPositiveButton("OK",
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                String chosen = null;
+                                for (RadioButton button : buttons) {
+                                    if (button.isChecked()) {
+                                        chosen = (String) button.getTag();
+                                        break;
+                                    }
+                                }
+                                if (chosen != null) {
+                                    AppForgeSettings.setString(
+                                            AppForgeSponsorBlock.categoryBehaviorKey(categoryId),
+                                            chosen);
+                                }
+                                String color = colorInput.getText().toString().trim();
+                                if (color.isEmpty()) {
+                                    color = AppForgeSponsorBlock.defaultColor(categoryId);
+                                }
+                                AppForgeSettings.setString(
+                                        AppForgeSponsorBlock.categoryColorKey(categoryId),
+                                        color);
+                                renderPage();
+                            }
+                        })
+                .show();
+    }
+
+    private void showSponsorBlockImportExportDialog() {
+        final EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setTextColor(colorText);
+        input.setTextSize(13f);
+        input.setSingleLine(false);
+        input.setMinLines(10);
+        input.setGravity(Gravity.TOP | Gravity.START);
+        input.setText(AppForgeSponsorBlock.exportJson());
+        new AlertDialog.Builder(this)
+                .setTitle("Import / Export settings")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setNeutralButton("Copy", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        try {
+                            ClipboardManager clipboard = (ClipboardManager)
+                                    getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (clipboard != null) {
+                                clipboard.setPrimaryClip(ClipData.newPlainText(
+                                        "SponsorBlock settings", input.getText().toString()));
+                            }
+                            Toast.makeText(AppForgeSettingsActivity.this,
+                                    "SponsorBlock settings copied", Toast.LENGTH_SHORT).show();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                })
+                .setPositiveButton("Import", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface d, int which) {
+                        int count = AppForgeSponsorBlock.importJson(input.getText().toString());
+                        if (count < 0) {
+                            Toast.makeText(AppForgeSettingsActivity.this,
+                                    "Import failed: invalid JSON", Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(AppForgeSettingsActivity.this,
+                                    "Imported " + count + " SponsorBlock settings",
+                                    Toast.LENGTH_SHORT).show();
+                            renderPage();
+                        }
+                    }
+                })
+                .show();
+    }
+
+    private void openExternalUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Throwable error) {
+            Toast.makeText(this, "Could not open link", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private Entry[] videoEntries() {
