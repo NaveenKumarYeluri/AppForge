@@ -18,6 +18,7 @@ import dev.appforge.patches.youtube.feed.FeedPatch;
 import dev.appforge.patches.youtube.general.GeneralPatch;
 import dev.appforge.patches.youtube.layout.DisableLayoutUpdatesPatch;
 import dev.appforge.patches.youtube.misc.MiscPatch;
+import dev.appforge.patches.youtube.returnyoutubedislike.ReturnYouTubeDislikePatch;
 import dev.appforge.patches.youtube.sponsorblock.SponsorBlockPatch;
 import dev.appforge.patches.youtube.video.VideoPatch;
 import dev.appforge.patches.youtube.theme.ThemePatch;
@@ -77,6 +78,7 @@ public class PatchRunner {
         patches.add(new VideoPatch());
         patches.add(new MiscPatch());
         patches.add(new SponsorBlockPatch());
+        patches.add(new ReturnYouTubeDislikePatch());
         patches.add(new DisableLayoutUpdatesPatch());
         patches.add(new ThemePatch());
         if ("full".equals(mode)) {

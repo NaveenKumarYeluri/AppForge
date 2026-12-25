@@ -94,6 +94,7 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_SPONSORBLOCK = 47;
     private static final int PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION = 48;
     private static final int PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION = 49;
+    private static final int PAGE_RYD = 50;
 
     private int colorBg;
     private int colorSurface;
@@ -394,6 +395,8 @@ public class AppForgeSettingsActivity extends Activity {
             buildSponsorBlockDurationPage(
                     AppForgeSettings.KEY_SPONSORBLOCK_SKIP_TOAST_DURATION,
                     "How long to show the undo skip action.");
+        } else if (currentPage == PAGE_RYD) {
+            buildReturnYouTubeDislikePage();
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -487,6 +490,7 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_SPONSORBLOCK: return "SponsorBlock";
             case PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION: return "Skip button duration";
             case PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION: return "Skip toast duration";
+            case PAGE_RYD: return "Return YouTube Dislike";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -541,6 +545,15 @@ public class AppForgeSettingsActivity extends Activity {
                             ? "SponsorBlock is enabled"
                             : "Skip sponsored segments and more",
                     PAGE_SPONSORBLOCK, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_RYD_ENABLED)) {
+            addMenuCard("\u25BD", "Return YouTube Dislike",
+                    AppForgeSettings.isEnabled(this,
+                            AppForgeSettings.KEY_RYD_ENABLED, false)
+                            ? "Dislikes are shown"
+                            : "Show estimated dislikes from the RYD API",
+                    PAGE_RYD, true);
             categories++;
         }
         List<Entry> player = visibleEntries(playerEntries());
@@ -2385,6 +2398,41 @@ public class AppForgeSettingsActivity extends Activity {
         } catch (Throwable error) {
             Toast.makeText(this, "Could not open link", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Return YouTube Dislike (ported from ReVanced Extended's RYD page)
+    // ------------------------------------------------------------------
+
+    private void buildReturnYouTubeDislikePage() {
+        addToggleRow(new Entry(AppForgeSettings.KEY_RYD_ENABLED,
+                "Return YouTube Dislike",
+                "Dislikes are shown."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_RYD_SHOW_ON_SHORTS,
+                "Show dislikes on Shorts",
+                "Dislikes on Shorts are shown."));
+        addInfoRow("Limitation",
+                "Dislikes may not appear in incognito mode.");
+        addToggleRow(new Entry(AppForgeSettings.KEY_RYD_AS_PERCENTAGE,
+                "Dislikes as percentage",
+                "Dislikes are shown as a percentage instead of a number."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_RYD_COMPACT_LIKE_BUTTON,
+                "Compact Like button",
+                "Like button styled for best appearance."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_RYD_SHOW_ESTIMATED_LIKES,
+                "Show estimated likes",
+                "Videos with disabled likes show an estimated likes count."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_RYD_SHOW_API_TOAST,
+                "Show a toast if API is not available",
+                "Toast is shown if Return YouTube Dislike is not available."));
+        addActionRow("ReturnYouTubeDislike.com",
+                "Data is provided by the Return YouTube Dislike API. Tap here to learn more.",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        openExternalUrl("https://returnyoutubedislike.com");
+                    }
+                });
     }
 
     private Entry[] videoEntries() {

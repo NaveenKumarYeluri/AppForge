@@ -24,6 +24,7 @@ import dev.appforge.patches.youtube.feed.FeedPatch
 import dev.appforge.patches.youtube.general.GeneralPatch
 import dev.appforge.patches.youtube.misc.MiscPatch
 import dev.appforge.patches.youtube.player.PlayerPatch
+import dev.appforge.patches.youtube.returnyoutubedislike.ReturnYouTubeDislikePatch
 import dev.appforge.patches.youtube.sponsorblock.SponsorBlockPatch
 import dev.appforge.patches.youtube.theme.ThemePatch
 import dev.appforge.patches.youtube.video.VideoPatch
@@ -73,6 +74,7 @@ object YouTubePatches : AppPatchBundle {
         VideoPatch::class.java,
         MiscPatch::class.java,
         SponsorBlockPatch::class.java,
+        ReturnYouTubeDislikePatch::class.java,
         DisableLayoutUpdatesPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         ThemePatch::class.java
@@ -145,6 +147,10 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> SponsorBlockPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> ReturnYouTubeDislikePatch() }
         ),
         patchDescription(
             defaultEnabled = true,

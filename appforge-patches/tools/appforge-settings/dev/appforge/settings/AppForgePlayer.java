@@ -1,5 +1,6 @@
 package dev.appforge.settings;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -640,6 +641,10 @@ public final class AppForgePlayer {
             AppForgeSponsorBlock.onVideoChanged(videoId);
         } catch (Throwable ignored) {
         }
+        try {
+            AppForgeReturnYouTubeDislike.onVideoChanged(videoId);
+        } catch (Throwable ignored) {
+        }
         return videoId;
     }
 
@@ -668,6 +673,10 @@ public final class AppForgePlayer {
             }
             try {
                 AppForgeSponsorBlock.onPlaybackState(controller, name);
+            } catch (Throwable ignored) {
+            }
+            try {
+                AppForgeReturnYouTubeDislike.onPlaybackState(name);
             } catch (Throwable ignored) {
             }
             if (!"ENDED".equals(name)) {
@@ -1088,6 +1097,10 @@ public final class AppForgePlayer {
     private static void installOverlayButtons() {
         WeakReference<View> ref = overlayContainerRef;
         View container = ref == null ? null : ref.get();
+        if (container == null || !(container instanceof ViewGroup)
+                || !container.isAttachedToWindow()) {
+            container = resolveFallbackOverlayContainer();
+        }
         if (container == null || !(container instanceof ViewGroup)) return;
         final ViewGroup group = (ViewGroup) container;
         try {
@@ -1168,13 +1181,17 @@ public final class AppForgePlayer {
                     }
                 }));
             }
+            final String rydLabel = AppForgeReturnYouTubeDislike.getOverlayLabel();
+            if (rydLabel != null && !rydLabel.isEmpty()) {
+                bar.addView(makeStatusLabel(bar, rydLabel));
+            }
             ViewGroup.LayoutParams params;
             if (group instanceof FrameLayout) {
                 FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         Gravity.TOP | Gravity.END);
-                flp.topMargin = dp(container, 8);
+                flp.topMargin = dp(container, 20);
                 flp.rightMargin = dp(container, 8);
                 params = flp;
             } else {
@@ -1183,9 +1200,52 @@ public final class AppForgePlayer {
                         ViewGroup.LayoutParams.WRAP_CONTENT);
             }
             group.addView(bar, params);
+            logAction("Overlay bar " + signature);
         } catch (Throwable error) {
             logAction("overlay buttons failed: " + error);
         }
+    }
+
+    private static View resolveFallbackOverlayContainer() {
+        try {
+            Activity activity = AppForgeSettings.getCurrentActivity();
+            if (activity == null) return null;
+            String className = activity.getClass().getName();
+            if (className.startsWith("dev.appforge.")) return null;
+            if (activity.getWindow() == null) return null;
+            View decor = activity.getWindow().getDecorView();
+            if (decor == null) return null;
+            String pkg = decor.getContext().getPackageName();
+            int id = decor.getResources().getIdentifier(
+                    "bottom_ui_container", "id", pkg);
+            if (id != 0) {
+                View found = decor.findViewById(id);
+                if (found instanceof ViewGroup) {
+                    overlayContainerRef = new WeakReference<View>(found);
+                    return found;
+                }
+            }
+            int overlayId = decor.getResources().getIdentifier(
+                    "player_overlays_custom_views_container", "id", pkg);
+            if (overlayId != 0) {
+                View found = decor.findViewById(overlayId);
+                if (found instanceof ViewGroup) {
+                    overlayContainerRef = new WeakReference<View>(found);
+                    return found;
+                }
+            }
+            View content = decor.findViewById(android.R.id.content);
+            if (content instanceof ViewGroup) {
+                overlayContainerRef = new WeakReference<View>(content);
+                return content;
+            }
+            if (decor instanceof ViewGroup) {
+                overlayContainerRef = new WeakReference<View>(decor);
+                return decor;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static String buildOverlayBarSignature() {
@@ -1201,7 +1261,27 @@ public final class AppForgePlayer {
         if (sponsorLabel != null && !sponsorLabel.isEmpty()) {
             sb.append("sb:").append(sponsorLabel);
         }
+        String rydLabel = AppForgeReturnYouTubeDislike.getOverlayLabel();
+        if (rydLabel != null && !rydLabel.isEmpty()) {
+            sb.append("ryd:").append(rydLabel);
+        }
         return sb.toString();
+    }
+
+    private static TextView makeStatusLabel(LinearLayout bar, String label) {
+        TextView view = new TextView(bar.getContext());
+        view.setText(label);
+        view.setTextColor(0xFFFFFFFF);
+        view.setTextSize(11f);
+        view.setPadding(dp(bar, 8), dp(bar, 4), dp(bar, 8), dp(bar, 4));
+        view.setSingleLine(true);
+        view.setBackgroundColor(0x55000000);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(bar, 4);
+        view.setLayoutParams(lp);
+        return view;
     }
 
     private static TextView makeButton(LinearLayout bar, String label, View.OnClickListener listener) {
@@ -1293,6 +1373,11 @@ public final class AppForgePlayer {
         }
         if (logErrors) logAction("Playback time method not found");
         return 0L;
+    }
+
+    /** Rebuilds the overlay button bar so Return YouTube Dislike text appears promptly. */
+    static void refreshReturnYouTubeDislikeOverlay() {
+        refreshSponsorOverlay();
     }
 
     /** Rebuilds the overlay button bar so SponsorBlock Skip/Undo actions appear promptly. */

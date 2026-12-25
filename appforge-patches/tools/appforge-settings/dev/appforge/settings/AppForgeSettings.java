@@ -405,6 +405,15 @@ public final class AppForgeSettings {
     public static final String KEY_SPONSORBLOCK_API_URL = "sponsorblock_api_url";
     public static final String KEY_SPONSORBLOCK_SKIPPED_SEGMENTS = "sponsorblock_skipped_segments";
     public static final String KEY_SPONSORBLOCK_SKIPPED_MS = "sponsorblock_skipped_ms";
+
+    // Return YouTube Dislike menu (ported from ReVanced Extended's RYD page)
+    public static final String KEY_RYD_ENABLED = "ryd_enabled";
+    public static final String KEY_RYD_SHOW_ON_SHORTS = "ryd_show_on_shorts";
+    public static final String KEY_RYD_AS_PERCENTAGE = "ryd_dislikes_as_percentage";
+    public static final String KEY_RYD_COMPACT_LIKE_BUTTON = "ryd_compact_like_button";
+    public static final String KEY_RYD_SHOW_ESTIMATED_LIKES = "ryd_show_estimated_likes";
+    public static final String KEY_RYD_SHOW_API_TOAST = "ryd_show_toast_if_api_not_available";
+    public static final String RYD_API_BASE = "https://returnyoutubedislikeapi.com";
     public static final String SPONSORBLOCK_BEHAVIOR_SKIP = "skip";
     public static final String SPONSORBLOCK_BEHAVIOR_SKIP_ONCE = "skip_once";
     public static final String SPONSORBLOCK_BEHAVIOR_BUTTON = "button";
@@ -731,6 +740,15 @@ public final class AppForgeSettings {
             DEFAULTS.put("sponsorblock_category_" + sponsorCategoryIds[i] + "_color",
                     sponsorCategoryColors[i]);
         }
+        String[] rydOffByDefault = new String[] {
+                KEY_RYD_ENABLED,
+                KEY_RYD_SHOW_ON_SHORTS,
+                KEY_RYD_AS_PERCENTAGE,
+                KEY_RYD_COMPACT_LIKE_BUTTON,
+                KEY_RYD_SHOW_ESTIMATED_LIKES,
+                KEY_RYD_SHOW_API_TOAST
+        };
+        for (String key : rydOffByDefault) DEFAULTS.put(key, "false");
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;
