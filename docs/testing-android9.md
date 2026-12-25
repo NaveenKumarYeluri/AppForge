@@ -154,6 +154,29 @@ not a stale build.
   style and AppForge setting icon toggles need the remaining visual pass noted
   in `docs/known-issues.md`.
 
+### Video (ReVanced Extended-style)
+
+- AppForge Settings -> Video should show: Default video quality on mobile
+  network, Default video quality on Wi-Fi network, Remember video quality
+  changes, Default Shorts quality on mobile network, Default Shorts quality on
+  Wi-Fi network, Remember Shorts quality changes, Show toast on video quality
+  changes, Show advanced video quality menu, Hide Premium quality options,
+  Disable HDR video, Force AVC (H.264), Force original audio language, Custom
+  playback speed menu, Restore old playback speed menu, Custom playback speeds,
+  Custom tap and hold speed, Default playback speed, Remember playback speed
+  changes, Show toast on playback speed changes.
+- Default playback speed: choose 1.5x, open a video and check logcat for
+  `AppForgePlayer: Playback speed set to 1.5` and
+  `AppForgeVideo: Applied startup playback speed 1.5x`.
+- Quality pickers list Auto, 2160p, 1440p, 1080p, 720p, 480p, 360p, 240p, 144p;
+  Default playback speed picker lists Auto plus custom speeds.
+- Stream filters (Force AVC / Disable HDR / default quality max height) are
+  applied in `SpoofStreams`; look for `Filtered video formats removed=...` when
+  the spoofed stream offers filtered formats.
+- Remaining verification/limitations are tracked in `docs/known-issues.md`
+  (Shorts quality runtime, quality toasts/advanced/premium/audio-language hooks,
+  custom tap-hold/old speed menu hooks, native YouTube speed menu).
+
 ### Player
 
 - AppForge Settings → Player should list the seven submenus (Action buttons,

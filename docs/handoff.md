@@ -4,15 +4,31 @@ Last updated: 2026-12-24
 
 ## Current release state
 
-- Latest source code commit on `main`: `155fb39` — `feat(general): wire viewer discretion auto-accept and loading background styles`
-- Latest published signed patch bundle: **`1.9.20-patches14`** on release
+- Latest source code commit on `main`: `b85e8de` — `feat(video): port ReVanced Extended Video settings menu`
+- Latest published signed patch bundle: **`1.9.20-patches15`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json`, contains `General`, `FeedPatch` and `PlayerPatch`).
+  `patch-bundle.json`, contains `Video`, `General`, `FeedPatch` and
+  `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches14`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches15`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-video1` (Video menu port, `b85e8de`):
+- AppForge Settings home shows Video; Video page renders all 19 options with
+  matching order and choice pickers (mobile/Wi-Fi quality, Shorts quality,
+  default playback speed).
+- Setting Default playback speed to `1.5x` and opening a video logged
+  `AppForgePlayer: Playback speed set to 1.5` and
+  `AppForgeVideo: Applied startup playback speed 1.5x`.
+- Force AVC, Disable HDR and default quality filters are wired into
+  `SpoofStreams`; the test IOS_PRODUCER stream returned no filtered formats, so
+  codec/HDR/quality-limited verification is still pending.
+- All 25 patches apply on 21.23.485; no `VerifyError`/crash.
+- Remaining Video follow-ups are tracked in `docs/known-issues.md` (Shorts
+  quality runtime, quality hint/menu/audio-language hooks, custom tap-hold and
+  old speed menu hooks, native YouTube speed-menu customisation).
 
 Using local test build `test-2123-general3` (General menu port):
 - AppForge Settings home shows General; General page mirrors ReVanced Extended

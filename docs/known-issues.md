@@ -346,6 +346,46 @@ Use this template when adding an issue:
     two 20.x targets; the optional Spoof app version patch was not part of the
     local test build.
 
+### Video (ReVanced-style options)
+- Status: **Implemented** (local test build `test-2123-video1`, Android 9).
+- Settings: AppForge Settings -> Video mirrors ReVanced Extended's Video page:
+  Default video quality on mobile/Wi-Fi network, Remember video quality changes,
+  Default Shorts quality on mobile/Wi-Fi network, Remember Shorts quality
+  changes, Show toast on video quality changes, Show advanced video quality
+  menu, Hide Premium quality options, Disable HDR video, Force AVC (H.264),
+  Force original audio language, Custom playback speed menu, Restore old
+  playback speed menu, Custom playback speeds, Custom tap and hold speed,
+  Default playback speed, Remember playback speed changes and Show toast on
+  playback speed changes.
+- Implementation: `VideoPatch.kt` marks all 19 keys applied and hooks the
+  player speed setter; `AppForgeVideo.java` applies default/remembered startup
+  speed, records speed changes, shows speed toasts, exposes custom speeds to the
+  overlay Speed dialog and supplies quality/codec filter settings;
+  `SpoofStreams.java` filters spoofed stream format lists for Force AVC,
+  Disable HDR and configured max quality height; `AppForgePlayer.java` calls the
+  video hooks on video-id/playback-state changes.
+- Verified Android 9 (`test-2123-video1`):
+  - Video category and page render 19 options with matching order; all choice
+    pickers and text rows work.
+  - Default playback speed `1.5x` applies on video start:
+    `AppForgePlayer: Playback speed set to 1.5` and
+    `AppForgeVideo: Applied startup playback speed 1.5x`.
+  - No `VerifyError`/crash; all 25 patches apply on 21.23.485.
+- Known limitations / follow-up:
+  - Default quality max-height filtering and HDR/AVC filters are implemented in
+    `SpoofStreams`, but the IOS_PRODUCER stream source returned no filtered
+    formats in the test window (already AVC / no HDR or non-Wi-Fi max height);
+    verify with a VP9/AV1/HDR source or mobile/Wi-Fi switch.
+  - Default Shorts quality settings are stored only; stream filtering currently
+    uses the regular video mobile/Wi-Fi quality keys.
+  - Remember quality changes, quality change toasts, advanced quality menu,
+    Hide Premium quality options, Force original audio language, custom
+    tap-and-hold speed and Restore old playback speed menu are present in the
+    menu but runtime hooks are not fully wired/verified yet.
+  - Custom playback speed menu currently affects the AppForge overlay Speed
+    dialog (not YouTube's native speed menu); the speed change hook is injected
+    but user-menu speed change/remember verification is still pending.
+
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client
   setting: I18N_REGION` occurs even with Default White stock theme and all
