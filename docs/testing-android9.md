@@ -179,6 +179,38 @@ not a stale build.
 
 ### Player
 
+### Seekbar (ReVanced Extended-style)
+
+- AppForge Settings -> Seekbar should show: Disable precise seeking gesture,
+  Enable custom seekbar color, Custom seekbar color, Custom seekbar accent
+  color, Enable fullscreen large seekbar, Enable slide to seek, Enable tap to
+  seek, Hide video player seekbar, Hide video thumbnails seekbar, Hide video
+  timestamp.
+- Toggle custom seekbar color / large fullscreen seekbar / slide-to-seek /
+  tap-to-seek / hide seekbar options and verify player overlay behavior.
+- In fullscreen, tap or drag on the timebar when tap/slide-to-seek is enabled;
+  logcat should show `AppForgeSeekbar: Seekbar seek to ...ms (NN%)`.
+- Remaining follow-ups are tracked in `docs/known-issues.md` (precise seeking
+  gesture hook, custom-drawn timebar coloring, tap/slide device test, large
+  seekbar/thumbnail seekbar visuals).
+
+### Alternative thumbnails (ReVanced Extended-style)
+
+- AppForge Settings -> Alternative thumbnails should show: Home tab,
+  Subscriptions tab, You tab, Player playlists & recommendations, Search
+  results (each launches dialog with Original thumbnails / DeArrow & Original
+  thumbnails / DeArrow & Still captures / Still captures), DeArrow toggle,
+  Tap here to learn more about DeArrow, Show a toast if API is not available,
+  DeArrow API endpoint, Still video captures info, Use fast still captures and
+  Video time to take still captures from (Beginning/Middle/End of video).
+- API verification: `https://sponsor.ajay.app/api/branding?videoID=dQw4w9WgXcQ`
+  returns JSON titles/thumbnails; `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=dQw4w9WgXcQ&time=10`
+  returns image/webp; still capture URLs `i.ytimg.com/vi/<id>/maxres2.jpg` and
+  `hq2.jpg` return 200.
+- Runtime thumbnail replacement hook is still pending (documented in
+  `docs/known-issues.md`); current verification covers menu/settings, surface
+  dialogs, API helper and still URL builders.
+
 ### Swipe controls (ReVanced Extended-style)
 
 - AppForge Settings -> Swipe controls should show: Enable brightness gesture,

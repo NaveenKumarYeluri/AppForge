@@ -4,17 +4,34 @@ Last updated: 2026-12-25
 
 ## Current release state
 
-- Latest source code commit on `main`: `55375e9` — `feat(swipecontrols): port ReVanced Extended Swipe controls settings menu`
-- Latest published signed patch bundle: **`1.9.20-patches19`** on release
+- Latest source code commit on `main`: `bff7063` — `feat(seekbar,alt-thumbnails): port final ReVanced Extended seam menus`
+- Latest published signed patch bundle: **`1.9.20-patches20`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json`, contains `Swipe controls`, `Return YouTube Dislike`,
-  `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch` and
-  `PlayerPatch`).
+  `patch-bundle.json`, contains `Seekbar`, `Alternative thumbnails`,
+  `Swipe controls`, `Return YouTube Dislike`, `SponsorBlock`, `Miscellaneous`,
+  `Video`, `General`, `FeedPatch` and `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches19`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches20`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-final2` (Seekbar + Alternative thumbnails
+final menus, `bff7063`):
+- AppForge Settings home shows Seekbar and Alternative thumbnails cards after
+  Swipe controls.
+- Seekbar page renders all 10 options and color inputs (`#FFFF0000`).
+- Alternative thumbnails page renders per-surface rows, DeArrow toggle/about,
+  API toast/endpoint, still video captures info, fast still captures and
+  still-time card; Home tab dialog lists Original thumbnails, DeArrow &
+  Original thumbnails, DeArrow & Still captures and Still captures.
+- DeArrow API checks: `sponsor.ajay.app/api/branding?videoID=dQw4w9WgXcQ`
+  returned JSON; `dearrow-thumb.ajay.app/api/v1/getThumbnail?...` returned
+  image/webp; YouTube still URLs `maxres2.jpg`/`hq2.jpg` returned 200.
+- All 31 patches apply on 21.23.485; DEX inspection confirmed both Seekbar and
+  SwipeControls touch hooks are injected before `qhd.s` original touch
+  dispatch; no `VerifyError`/crash. Runtime thumbnail replacement hook and
+  focused tap/slide-to-seek device test remain documented follow-ups.
 
 Using local test build `test-2123-swipe5` (Swipe controls menu port, `55375e9`):
 - Swipe controls page renders Enable brightness gesture, Enable volume gesture,

@@ -54,6 +54,9 @@ with a selectable theme engine and an in-app AppForge Settings screen.
     Dislike menu keys and runtime registration.
   - `.../swipecontrols/SwipeControlsPatch.kt` — Swipe controls menu keys and
     player touch-dispatcher hook.
+  - `.../seekbar/SeekbarPatch.kt` — Seekbar menu keys and player touch hook.
+  - `.../alternativethumbnails/AlternativeThumbnailsPatch.kt` — Alternative
+    thumbnails menu keys and runtime registration.
   - `.../spoof/SpoofVideoStreamsPatch.kt` — playback hook wiring.
   - `.../settings/AppForgeSettingsDex.kt` — generated Base64 helper DEX.
   - `.../spoof/SpoofStreamsDex.kt` — generated Base64 helper DEX.
@@ -71,6 +74,10 @@ with a selectable theme engine and an in-app AppForge Settings screen.
     RYD API fetch/cache, overlay count/percentage/estimated likes),
     `AppForgeSwipeControls.java` (Swipe controls runtime: fullscreen
     brightness/volume swipe gestures, overlay, haptics, brightness restore),
+    `AppForgeSeekbar.java` (Seekbar runtime: hide/tint/large seekbar,
+    tap/slide-to-seek touch hook), `AppForgeAlternativeThumbnails.java`
+    (Alternative thumbnails runtime helpers: per-surface modes, DeArrow and
+    still-capture URL builders/branding fetch),
     `AppForgeMisc.java`
     (Miscellaneous menu runtime: GmsCore launch, debug actions, Sign in to TV
     watcher, sharing URL sanitisation).
@@ -145,33 +152,35 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `55375e9` (Swipe controls menu port: brightness/volume
-  fullscreen gestures, press-to-swipe, haptics, brightness save/restore,
-  auto-brightness, overlay style/opacity/colors/text/timeout, magnitude
-  threshold and volume sensitivity; previous `be66c76` ported Return YouTube
-  Dislike, `a49f099` ported SponsorBlock, `cf0aef3` ported Miscellaneous).
-- Latest published bundle: `1.9.20-patches19` on release `v1.9.20`
+- Latest code commit: `bff7063` (final menus: Seekbar and Alternative
+  thumbnails menu ports; previous `55375e9` ported Swipe controls, `be66c76`
+  Return YouTube Dislike, `a49f099` SponsorBlock, `cf0aef3` Miscellaneous).
+- Latest published bundle: `1.9.20-patches20` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`).
 - Manager APK remains `1.9.20`.
-- Known open UI issues are tracked in `docs/known-issues.md` (Swipe controls
-  follow-ups: fullscreen enter/exit brightness restore edge cases,
-  press-to-swipe semantics, overlay style/threshold/sensitivity visual checks,
-  portrait gesture decision, color/number validation; Return YouTube Dislike
-  follow-ups: native Like/Dislike button injection/compact styling, Shorts
-  surface detection, percentage/estimated-likes visual checks, persistent
-  cache/API error UX; SponsorBlock follow-ups: seekbar segment colors/markers,
-  voting/square/length/create segment UI, leaderboard skip submission, undo
-  visual test, mute/full action types, external SponsorBlock JSON compatibility,
-  numeric dialogs; Miscellaneous follow-ups: image-host/URL-redirect hooks,
-  debug toggle gating/proto logging, feature-flag editor, GmsCore update check,
-  stats client label, Android Studio client verification, App language
-  translation, share-sheet sanitisation, device-dimension spoofing, real Sign in
-  to TV popup test; Video follow-ups: Shorts quality runtime, quality hint/menu/
-  audio-language hooks, custom tap-hold/old speed menu hooks, native speed menu
-  customisation; General follow-ups: viewer-discretion test video, old settings
-  menu hook, settings search history, visual status bar/gradient/splash checks,
-  start-page category links, Spoof targets; theme-only: community post Subscribe
-  accent; external: Location resets to US; Player follow-ups: quality selection
+- Known open UI issues are tracked in `docs/known-issues.md` (Seekbar
+  follow-ups: precise seeking gesture hook, custom-drawn timebar coloring,
+  tap/slide-to-seek device test, large seekbar/thumbnail seekbar visuals;
+  Alternative thumbnails follow-ups: image-loader thumbnail URL hook, DeArrow
+  branding caching/fallback/toast wiring, per-surface verification, still
+  quality/timing tuning; Swipe controls follow-ups: fullscreen reach/restore
+  edge cases, press-to-swipe semantics, overlay visual checks, portrait gesture
+  decision, color/number validation; Return YouTube Dislike follow-ups: native
+  Like/Dislike button injection/compact styling, Shorts surface detection,
+  percentage/estimated-likes visual checks, persistent cache/API error UX;
+  SponsorBlock follow-ups: seekbar segment colors/markers, voting/square/length/
+  create segment UI, leaderboard skip submission, undo visual test, mute/full
+  action types, external SponsorBlock JSON compatibility, numeric dialogs;
+  Miscellaneous follow-ups: image-host/URL-redirect hooks, debug toggle gating/
+  proto logging, feature-flag editor, GmsCore update check, stats client label,
+  Android Studio client verification, App language translation, share-sheet
+  sanitisation, device-dimension spoofing, real Sign in to TV popup test;
+  Video follow-ups: Shorts quality runtime, quality hint/menu/audio-language
+  hooks, custom tap-hold/old speed menu hooks, native speed menu customisation;
+  General follow-ups: viewer-discretion test video, old settings menu hook,
+  settings search history, visual status bar/gradient/splash checks, start-page
+  category links, Spoof targets; theme-only: community post Subscribe accent;
+  external: Location resets to US; Player follow-ups: quality selection
   application, exit-fullscreen-at-end test, miniplayer visual and external
   downloader launch; Feed follow-ups such as You may like, related/history
   filter bar and show more button visual checks).

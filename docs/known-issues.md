@@ -709,6 +709,120 @@ Use this template when adding an issue:
      decide whether fullscreen-only matches target behavior.
   5. Consider validation/error feedback for malformed hex colors/numbers.
 
+### Seekbar (ReVanced-style options)
+- Status: **Menu + best-effort runtime implemented** (local test build
+  `test-2123-final2`, Android 9, commit `bff7063`, bundle
+  `1.9.20-patches20`).
+- Settings: AppForge Settings -> Seekbar mirrors ReVanced Extended's Seekbar
+  page: Disable precise seeking gesture, Enable custom seekbar color, Custom
+  seekbar color, Custom seekbar accent color, Enable fullscreen large seekbar,
+  Enable slide to seek, Enable tap to seek, Hide video player seekbar, Hide
+  video thumbnails seekbar and Hide video timestamp.
+- Implementation: `SeekbarPatch.kt` marks all 10 Seekbar keys applied and hooks
+  the player touch dispatcher (`qhd.s(MotionEvent)Z`, anchored on
+  `"MA.dispatchTouchEvent"`) before YouTube handles touches;
+  `AppForgeSeekbar.java` adds runtime view hiding for player seekbar/overlay/
+  timestamp ids, best-effort seekbar tinting via ProgressBar/background color
+  filter, best-effort fullscreen large seekbar scale, and tap/slide-to-seek by
+  resolving the timebar child rect and `time_bar_total_time` duration then
+  calling `AppForgePlayer.seekPlayerToMs`. `AppForgeTheme` runs the Seekbar
+  runtime pass on activity UI layouts.
+- Verified Android 9 (`test-2123-final2`):
+  - Home shows Seekbar; Seekbar page renders all 10 rows and color inputs
+    (`#FFFF0000`); all 31 patches apply on 21.23.485 with no
+    `VerifyError`/crash.
+  - DEX inspection confirmed both `AppForgeSeekbar.onTouchEvent` and
+    `AppForgeSwipeControls.onTouchEvent` hooks are injected before the
+    original player touch dispatcher (`qhd.s`).
+- Known limitations / follow-up:
+  - Disable precise seeking gesture is stored only; no bytecode hook disables
+    YouTube's precise-scrubbing gesture yet.
+  - Custom seekbar colors are applied best-effort to ProgressBar/background
+    views; YouTube's custom-drawn timebar may not be tinted until a dedicated
+    hook is found. Custom seekbar color vs accent color distinction is
+    approximate.
+  - Fullscreen large seekbar uses a scaleY transform on the timebar child;
+    visual alignment/size needs focused device verification.
+  - Enable tap to seek / Enable slide to seek hook is injected and uses
+    `time_bar_total_time` parsing plus `AppForgePlayer.seekPlayerToMs`; focused
+    Android 9 runtime verification test still needed (tap/slide on fullscreen
+    timebar, ensure stock touch is not broken when disabled).
+  - Hide video player seekbar hides `watch_while_time_bar_view`; Hide video
+    thumbnails seekbar currently hides `watch_while_time_bar_view_overlay`
+    (approximate; may not hide only thumbnail previews); Hide video timestamp
+    hides `time_bar_current_time`/`time_bar_total_time`. Verify visuals in
+    portrait/fullscreen.
+- Follow-up tasks (for a later session):
+  1. Find/implement the precise-seeking gesture hook to honor Disable precise
+     seeking gesture.
+  2. Locate the custom timebar drawable/progress methods (`iuu`/InlineTimeBar)
+     and tint custom/accent colors accurately.
+  3. Device-test tap/slide-to-seek timing, fullscreen rect detection and
+     duration parsing; verify no regressions when disabled and song/live
+     timestamps.
+  4. Verify large fullscreen seekbar alignment and refine thumbnail-seekbar
+     hiding to target only preview thumbnails.
+
+### Alternative thumbnails (ReVanced-style options)
+- Status: **Menu + settings/API helper implemented; thumbnail replacement hook
+  pending** (local test build `test-2123-final2`, Android 9, commit `bff7063`,
+  bundle `1.9.20-patches20`).
+- Settings: AppForge Settings -> Alternative thumbnails mirrors ReVanced
+  Extended's page: Home tab, Subscriptions tab, You tab, Player playlists &
+  recommendations, Search results (each opens a choice dialog: Original
+  thumbnails / DeArrow & Original thumbnails / DeArrow & Still captures /
+  Still captures), DeArrow toggle, Tap here to learn more about DeArrow, Show a
+  toast if API is not available, DeArrow API endpoint
+  (`https://dearrow-thumb.ajay.app`), Still video captures info, Use fast still
+  captures, Video time to take still captures from
+  (Beginning/Middle/End of video).
+- API verification: `https://sponsor.ajay.app/api/branding?videoID=dQw4w9WgXcQ`
+  returned HTTP 200 JSON with titles/thumbnails arrays;
+  `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=dQw4w9WgXcQ&time=10`
+  (and `time=0`, no time) returned HTTP 200 image/webp; YouTube built-in still
+  capture URLs `https://i.ytimg.com/vi/<id>/{hq,maxres}{1,2,3}.jpg` returned
+  HTTP 200 for test videos.
+- Implementation: `AlternativeThumbnailsPatch.kt` marks all 10 keys applied;
+  `AppForgeAlternativeThumbnails.java` implements surface mode resolution,
+  per-surface mode labels, video-id extraction from thumbnail URLs, DeArrow
+  thumbnail/branding URL builders, still-capture URL builder (fast `hq1-3` vs
+  `maxres1-3`, beginning/middle/end), branding metadata fetch and a
+  `resolveThumbnailUrl(originalUrl)` helper. `AppForgeSettingsActivity` adds
+  the page, per-surface choice dialogs and still-time picker.
+- Verified Android 9 (`test-2123-final2`):
+  - Home shows Alternative thumbnails; page renders surface rows, DeArrow
+    toggle/about, API toast, endpoint input, still video captures info, fast
+    still captures and still-time card.
+  - Home tab dialog lists Original thumbnails, DeArrow & Original thumbnails,
+    DeArrow & Still captures and Still captures; selecting stores the mode.
+  - All 31 patches apply on 21.23.485; no `VerifyError`/crash.
+- Known limitations / follow-up:
+  - **Thumbnail replacement is not wired into YouTube's image loader yet**;
+    the menu/settings helper (`resolveThumbnailUrl`, API and still URL
+    builders) is ready but no stock thumbnail ImageView/URL hook is injected,
+    so thumbnails remain original at runtime.
+  - Show a toast if API is not available, DeArrow fallback-to-original/still
+    logic, and actual DeArrow thumbnail timestamp lookup need wiring once the
+    image hook exists.
+  - Per-surface mode resolution is best-effort based on search active/watch
+    page/navigation tab; feed/player playlist surfaces need verification after
+    hook wiring.
+  - Still capture URL quality mapping uses maxres1-3 (high quality) and hq1-3
+    (fast/medium); verify which YouTube still images look best on device.
+- Follow-up tasks (for a later session):
+  1. Locate YouTube's image loader/thumbnail URL construction hook (Glide/
+     Litho/Fresco request URL) and call
+     `AppForgeAlternativeThumbnails.resolveThumbnailUrl(originalUrl)` to
+     replace thumbnail URLs per surface; verify Home/Subscriptions/You/Search/
+     Player playlists.
+  2. Wire DeArrow branding fetch (async + cache) to choose the best thumbnail
+     timestamp; fall back to still captures/original when DeArrow misses and
+     show API-unavailable toast when enabled.
+  3. Verify per-surface selection, fast vs high-quality still captures, and
+     Beginning/Middle/End still timing on device; tune mapping if needed.
+  4. Ensure original thumbnail fallback and no network requests when all
+     surfaces are Original or feature disabled.
+
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client
   setting: I18N_REGION` occurs even with Default White stock theme and all
