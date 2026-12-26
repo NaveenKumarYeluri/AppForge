@@ -95,6 +95,8 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION = 48;
     private static final int PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION = 49;
     private static final int PAGE_RYD = 50;
+    private static final int PAGE_SWIPE = 51;
+    private static final int PAGE_SWIPE_OVERLAY_STYLE = 52;
 
     private int colorBg;
     private int colorSurface;
@@ -325,6 +327,7 @@ public class AppForgeSettingsActivity extends Activity {
         if (page > PAGE_MISC && page <= PAGE_MISC_LANGUAGE) return PAGE_MISC;
         if (page == PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION
                 || page == PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION) return PAGE_SPONSORBLOCK;
+        if (page == PAGE_SWIPE_OVERLAY_STYLE) return PAGE_SWIPE;
         return PAGE_HOME;
     }
 
@@ -397,6 +400,10 @@ public class AppForgeSettingsActivity extends Activity {
                     "How long to show the undo skip action.");
         } else if (currentPage == PAGE_RYD) {
             buildReturnYouTubeDislikePage();
+        } else if (currentPage == PAGE_SWIPE) {
+            buildSwipeControlsPage();
+        } else if (currentPage == PAGE_SWIPE_OVERLAY_STYLE) {
+            buildSwipeOverlayStylePage();
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -491,6 +498,8 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION: return "Skip button duration";
             case PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION: return "Skip toast duration";
             case PAGE_RYD: return "Return YouTube Dislike";
+            case PAGE_SWIPE: return "Swipe controls";
+            case PAGE_SWIPE_OVERLAY_STYLE: return "Swipe overlay style";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -554,6 +563,12 @@ public class AppForgeSettingsActivity extends Activity {
                             ? "Dislikes are shown"
                             : "Show estimated dislikes from the RYD API",
                     PAGE_RYD, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_SWIPE_ENABLE_BRIGHTNESS)) {
+            addMenuCard("\u21C5", "Swipe controls",
+                    "Brightness and volume gestures",
+                    PAGE_SWIPE, true);
             categories++;
         }
         List<Entry> player = visibleEntries(playerEntries());
@@ -2433,6 +2448,89 @@ public class AppForgeSettingsActivity extends Activity {
                         openExternalUrl("https://returnyoutubedislike.com");
                     }
                 });
+    }
+
+    // ------------------------------------------------------------------
+    // Swipe controls (ported from ReVanced Extended's Swipe controls page)
+    // ------------------------------------------------------------------
+
+    private void buildSwipeControlsPage() {
+        addToggleRow(new Entry(AppForgeSettings.KEY_SWIPE_ENABLE_BRIGHTNESS,
+                "Enable brightness gesture",
+                "Fullscreen brightness swipe is disabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SWIPE_ENABLE_VOLUME,
+                "Enable volume gesture",
+                "Fullscreen volume swipe is disabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SWIPE_PRESS_TO_SWIPE,
+                "Enable press to swipe gesture",
+                "Press to swipe is disabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SWIPE_HAPTIC_FEEDBACK,
+                "Enable haptic feedback",
+                "Haptic feedback is enabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SWIPE_SAVE_RESTORE_BRIGHTNESS,
+                "Save and restore brightness",
+                "Save and restore brightness when exiting or entering fullscreen."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SWIPE_AUTO_BRIGHTNESS,
+                "Enable auto-brightness gesture",
+                "Swiping down to the lowest value does not enable auto-brightness."));
+        addMenuCard("\u25D1", "Swipe overlay style",
+                swipeOverlayStyleLabel(AppForgeSettings.getString(
+                        AppForgeSettings.KEY_SWIPE_OVERLAY_STYLE,
+                        AppForgeSettings.SWIPE_OVERLAY_HORIZONTAL)),
+                PAGE_SWIPE_OVERLAY_STYLE, true);
+        addTextInputRow(AppForgeSettings.KEY_SWIPE_OVERLAY_OPACITY,
+                "Swipe overlay background opacity",
+                "Opacity value between 0-100",
+                "60");
+        addTextInputRow(AppForgeSettings.KEY_SWIPE_BRIGHTNESS_COLOR,
+                "Swipe overlay brightness color",
+                "The color of the progress bar for brightness controls",
+                "#FFFFC107");
+        addTextInputRow(AppForgeSettings.KEY_SWIPE_VOLUME_COLOR,
+                "Swipe overlay volume color",
+                "The color of the progress bar for volume controls",
+                "#FF2196F3");
+        addTextInputRow(AppForgeSettings.KEY_SWIPE_TEXT_SIZE,
+                "Swipe overlay text size",
+                "The text size for swipe overlay between 1-30",
+                "14");
+        addTextInputRow(AppForgeSettings.KEY_SWIPE_TIMEOUT,
+                "Swipe overlay timeout",
+                "The amount of milliseconds the overlay is visible",
+                "1000");
+        addTextInputRow(AppForgeSettings.KEY_SWIPE_MAGNITUDE_THRESHOLD,
+                "Swipe magnitude threshold",
+                "The amount of threshold for swipe to occur",
+                "45");
+        addTextInputRow(AppForgeSettings.KEY_SWIPE_VOLUME_SENSITIVITY,
+                "Volume swipe sensitivity",
+                "How much the volume changes per swipe",
+                "1.0");
+    }
+
+    private void buildSwipeOverlayStylePage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_SWIPE_OVERLAY_STYLE,
+                AppForgeSettings.SWIPE_OVERLAY_HORIZONTAL,
+                new String[] {
+                        AppForgeSettings.SWIPE_OVERLAY_HORIZONTAL,
+                        AppForgeSettings.SWIPE_OVERLAY_VERTICAL
+                },
+                new String[] {
+                        "Horizontal overlay",
+                        "Vertical overlay"
+                },
+                new String[] {
+                        "Show a horizontal progress overlay during swipe gestures.",
+                        "Show a vertical progress overlay during swipe gestures."
+                });
+    }
+
+    private static String swipeOverlayStyleLabel(String value) {
+        if (AppForgeSettings.SWIPE_OVERLAY_VERTICAL.equals(value)) {
+            return "Vertical overlay";
+        }
+        return "Horizontal overlay";
     }
 
     private Entry[] videoEntries() {

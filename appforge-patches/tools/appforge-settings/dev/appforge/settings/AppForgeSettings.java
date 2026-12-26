@@ -414,6 +414,24 @@ public final class AppForgeSettings {
     public static final String KEY_RYD_SHOW_ESTIMATED_LIKES = "ryd_show_estimated_likes";
     public static final String KEY_RYD_SHOW_API_TOAST = "ryd_show_toast_if_api_not_available";
     public static final String RYD_API_BASE = "https://returnyoutubedislikeapi.com";
+
+    // Swipe controls menu (ported from ReVanced Extended's Swipe controls page)
+    public static final String KEY_SWIPE_ENABLE_BRIGHTNESS = "swipe_controls_enable_brightness";
+    public static final String KEY_SWIPE_ENABLE_VOLUME = "swipe_controls_enable_volume";
+    public static final String KEY_SWIPE_PRESS_TO_SWIPE = "swipe_controls_press_to_swipe";
+    public static final String KEY_SWIPE_HAPTIC_FEEDBACK = "swipe_controls_haptic_feedback";
+    public static final String KEY_SWIPE_SAVE_RESTORE_BRIGHTNESS = "swipe_controls_save_restore_brightness";
+    public static final String KEY_SWIPE_AUTO_BRIGHTNESS = "swipe_controls_auto_brightness";
+    public static final String KEY_SWIPE_OVERLAY_STYLE = "swipe_controls_overlay_style";
+    public static final String KEY_SWIPE_OVERLAY_OPACITY = "swipe_controls_overlay_background_opacity";
+    public static final String KEY_SWIPE_BRIGHTNESS_COLOR = "swipe_controls_overlay_brightness_color";
+    public static final String KEY_SWIPE_VOLUME_COLOR = "swipe_controls_overlay_volume_color";
+    public static final String KEY_SWIPE_TEXT_SIZE = "swipe_controls_overlay_text_size";
+    public static final String KEY_SWIPE_TIMEOUT = "swipe_controls_overlay_timeout";
+    public static final String KEY_SWIPE_MAGNITUDE_THRESHOLD = "swipe_controls_magnitude_threshold";
+    public static final String KEY_SWIPE_VOLUME_SENSITIVITY = "swipe_controls_volume_sensitivity";
+    public static final String SWIPE_OVERLAY_HORIZONTAL = "HORIZONTAL";
+    public static final String SWIPE_OVERLAY_VERTICAL = "VERTICAL";
     public static final String SPONSORBLOCK_BEHAVIOR_SKIP = "skip";
     public static final String SPONSORBLOCK_BEHAVIOR_SKIP_ONCE = "skip_once";
     public static final String SPONSORBLOCK_BEHAVIOR_BUTTON = "button";
@@ -749,6 +767,20 @@ public final class AppForgeSettings {
                 KEY_RYD_SHOW_API_TOAST
         };
         for (String key : rydOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_SWIPE_ENABLE_BRIGHTNESS, "false");
+        DEFAULTS.put(KEY_SWIPE_ENABLE_VOLUME, "false");
+        DEFAULTS.put(KEY_SWIPE_PRESS_TO_SWIPE, "false");
+        DEFAULTS.put(KEY_SWIPE_HAPTIC_FEEDBACK, "true");
+        DEFAULTS.put(KEY_SWIPE_SAVE_RESTORE_BRIGHTNESS, "true");
+        DEFAULTS.put(KEY_SWIPE_AUTO_BRIGHTNESS, "false");
+        DEFAULTS.put(KEY_SWIPE_OVERLAY_STYLE, SWIPE_OVERLAY_HORIZONTAL);
+        DEFAULTS.put(KEY_SWIPE_OVERLAY_OPACITY, "60");
+        DEFAULTS.put(KEY_SWIPE_BRIGHTNESS_COLOR, "#FFFFC107");
+        DEFAULTS.put(KEY_SWIPE_VOLUME_COLOR, "#FF2196F3");
+        DEFAULTS.put(KEY_SWIPE_TEXT_SIZE, "14");
+        DEFAULTS.put(KEY_SWIPE_TIMEOUT, "1000");
+        DEFAULTS.put(KEY_SWIPE_MAGNITUDE_THRESHOLD, "45");
+        DEFAULTS.put(KEY_SWIPE_VOLUME_SENSITIVITY, "1.0");
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;

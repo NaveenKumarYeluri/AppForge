@@ -865,6 +865,10 @@ public final class AppForgePlayer {
                     synchronized (WATCH_ROOTS_ATTACHED) {
                         WATCH_ROOTS_ATTACHED.put(v, Boolean.FALSE);
                     }
+                    try {
+                        AppForgeSwipeControls.onPlayerRootDetached();
+                    } catch (Throwable ignored) {
+                    }
                 }
             });
         } catch (Throwable ignored) {
