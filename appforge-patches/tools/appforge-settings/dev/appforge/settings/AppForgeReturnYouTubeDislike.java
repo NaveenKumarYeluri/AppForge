@@ -1,6 +1,7 @@
 package dev.appforge.settings;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -38,6 +39,9 @@ public final class AppForgeReturnYouTubeDislike {
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final AtomicInteger ACTION_LOGS = new AtomicInteger();
     private static final int CACHE_LIMIT = 64;
+    private static final long FRESH_MS = 12L * 60L * 60L * 1000L;
+    private static final int MAX_ATTEMPTS = 3;
+    private static final String CACHE_PREFS = "appforge_ryd_cache";
 
     private static final Map<String, Data> CACHE =
             Collections.synchronizedMap(new LinkedHashMap<String, Data>(CACHE_LIMIT + 1, 0.75f, true) {
@@ -53,13 +57,25 @@ public final class AppForgeReturnYouTubeDislike {
         final long dislikes;
         final double rating;
         final long viewCount;
+        final long fetchedAtMs;
 
-        Data(String videoId, long likes, long dislikes, double rating, long viewCount) {
+        Data(String videoId, long likes, long dislikes, double rating, long viewCount,
+             long fetchedAtMs) {
             this.videoId = videoId;
             this.likes = Math.max(0L, likes);
             this.dislikes = Math.max(0L, dislikes);
             this.rating = rating;
             this.viewCount = Math.max(0L, viewCount);
+            this.fetchedAtMs = fetchedAtMs > 0L ? fetchedAtMs : System.currentTimeMillis();
+        }
+
+        boolean stale() {
+            return System.currentTimeMillis() - fetchedAtMs > FRESH_MS;
+        }
+
+        String serialize() {
+            return likes + "|" + dislikes + "|" + rating + "|" + viewCount
+                    + "|" + fetchedAtMs;
         }
     }
 
@@ -91,7 +107,17 @@ public final class AppForgeReturnYouTubeDislike {
             currentVideoId = videoId;
             if (changed) {
                 currentData = CACHE.get(videoId);
+                if (currentData == null) {
+                    currentData = loadPersisted(videoId);
+                    if (currentData != null) CACHE.put(videoId, currentData);
+                }
             }
+        }
+        if (changed && currentData != null) {
+            logAction("Loaded cached likes=" + currentData.likes
+                    + " dislikes=" + currentData.dislikes
+                    + " stale=" + currentData.stale()
+                    + " for " + videoId);
         }
         if (changed) {
             AppForgePlayer.refreshReturnYouTubeDislikeOverlay();
@@ -128,7 +154,7 @@ public final class AppForgeReturnYouTubeDislike {
                 currentData = cached;
                 AppForgePlayer.refreshReturnYouTubeDislikeOverlay();
             }
-            return;
+            if (!cached.stale()) return;
         }
         long now = SystemClock.uptimeMillis();
         synchronized (LOCK) {
@@ -161,6 +187,7 @@ public final class AppForgeReturnYouTubeDislike {
                     public void run() {
                         if (result != null) {
                             CACHE.put(videoId, result);
+                            persist(result);
                             if (videoId.equals(currentVideoId)) {
                                 currentData = result;
                                 logAction("Loaded likes=" + result.likes
@@ -171,9 +198,17 @@ public final class AppForgeReturnYouTubeDislike {
                                 AppForgePlayer.refreshReturnYouTubeDislikeOverlay();
                             }
                         } else if (unavailable) {
-                            logAction("API not available for " + videoId);
+                            Data stale = CACHE.get(videoId);
+                            if (stale != null) {
+                                logAction("API not available for " + videoId
+                                        + "; keeping cached data stale=" + stale.stale());
+                            } else {
+                                logAction("API not available for " + videoId);
+                            }
                             if (apiToastEnabled()) {
-                                toast("Return YouTube Dislike API is not available");
+                                toast(stale != null
+                                        ? "Return YouTube Dislike API unavailable; using cached data"
+                                        : "Return YouTube Dislike API is not available");
                             }
                         }
                     }
@@ -187,7 +222,7 @@ public final class AppForgeReturnYouTubeDislike {
         try {
             String url = AppForgeSettings.RYD_API_BASE
                     + "/votes?videoId=" + URLEncoder.encode(videoId, "UTF-8");
-            for (int attempt = 0; attempt < 2; attempt++) {
+            for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
                 try {
                     URL target = new URL(url);
                     connection = (HttpURLConnection) target.openConnection();
@@ -211,12 +246,25 @@ public final class AppForgeReturnYouTubeDislike {
                                 root.optLong("likes", 0L),
                                 root.optLong("dislikes", 0L),
                                 root.optDouble("rating", 0.0),
-                                root.optLong("viewCount", 0L));
+                                root.optLong("viewCount", 0L),
+                                System.currentTimeMillis());
                     }
-                    logAction("HTTP " + status + " for " + videoId);
-                    if ((status == 429 || status >= 500) && attempt == 0) {
+                    logAction("HTTP " + status + " for " + videoId
+                            + " attempt=" + (attempt + 1));
+                    if ((status == 429 || status >= 500) && attempt + 1 < MAX_ATTEMPTS) {
+                        long delayMs = (long) (1000L * (attempt + 1));
+                        if (status == 429) {
+                            String retryAfter = connection.getHeaderField("Retry-After");
+                            if (retryAfter != null) {
+                                try {
+                                    delayMs = Math.min(5000L,
+                                            Long.parseLong(retryAfter.trim()) * 1000L);
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        }
                         try {
-                            Thread.sleep(700L);
+                            Thread.sleep(Math.max(500L, delayMs));
                         } catch (InterruptedException ignored) {
                         }
                         continue;
@@ -360,6 +408,71 @@ public final class AppForgeReturnYouTubeDislike {
         String text = String.format(Locale.US, "%.1f", value);
         if (text.endsWith(".0")) text = text.substring(0, text.length() - 2);
         return text + suffix;
+    }
+
+    private static SharedPreferences cachePrefs() {
+        try {
+            Context context = AppForgeSettings.getAppContext();
+            if (context == null) return null;
+            return context.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Data loadPersisted(String videoId) {
+        try {
+            SharedPreferences prefs = cachePrefs();
+            if (prefs == null) return null;
+            String value = prefs.getString("v_" + videoId, null);
+            if (value == null || value.isEmpty()) return null;
+            String[] parts = value.split("\\|");
+            if (parts.length < 5) return null;
+            return new Data(videoId,
+                    Long.parseLong(parts[0]),
+                    Long.parseLong(parts[1]),
+                    Double.parseDouble(parts[2]),
+                    Long.parseLong(parts[3]),
+                    Long.parseLong(parts[4]));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void persist(Data data) {
+        try {
+            if (data == null) return;
+            SharedPreferences prefs = cachePrefs();
+            if (prefs == null) return;
+            SharedPreferences.Editor editor = prefs.edit();
+            editor.putString("v_" + data.videoId, data.serialize());
+            Map<String, ?> all = prefs.getAll();
+            if (all != null && all.size() > CACHE_LIMIT) {
+                String oldestKey = null;
+                long oldestTime = Long.MAX_VALUE;
+                for (Map.Entry<String, ?> entry : all.entrySet()) {
+                    String key = entry.getKey();
+                    if (key == null || !key.startsWith("v_")) continue;
+                    Object raw = entry.getValue();
+                    if (!(raw instanceof String)) continue;
+                    String[] parts = ((String) raw).split("\\|");
+                    if (parts.length < 5) continue;
+                    try {
+                        long saved = Long.parseLong(parts[4]);
+                        if (saved < oldestTime) {
+                            oldestTime = saved;
+                            oldestKey = key;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (oldestKey != null && !oldestKey.equals("v_" + data.videoId)) {
+                    editor.remove(oldestKey);
+                }
+            }
+            editor.apply();
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void toast(final String message) {
