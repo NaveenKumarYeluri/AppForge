@@ -510,7 +510,7 @@ public final class AppForgePlayer {
         int index = FILTER_LOGS.incrementAndGet();
         if (index <= 120) {
             try {
-                Log.i(TAG, "Filtered " + kind + " id=" + preview(id) + " path=" + preview(path));
+                AppForgeLog.info(TAG, "Filtered " + kind + " id=" + preview(id) + " path=" + preview(path));
             } catch (Throwable ignored) {
             }
         }
@@ -1716,7 +1716,7 @@ public final class AppForgePlayer {
         int index = ACTION_LOGS.incrementAndGet();
         if (index > 100) return;
         try {
-            Log.i(TAG, message);
+            AppForgeLog.info(TAG, message);
         } catch (Throwable ignored) {
         }
     }

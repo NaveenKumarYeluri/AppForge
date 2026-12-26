@@ -395,7 +395,7 @@ public final class AppForgeAlternativeThumbnails {
                     + " hasThumbnail=" + hasThumbnail);
             return new Branding(videoId, title, bestTime, hasThumbnail);
         } catch (Throwable error) {
-            logAction("Branding failed for " + videoId + ": " + error);
+            AppForgeLog.warn(TAG, "Branding failed for " + videoId, error);
             return null;
         } finally {
             if (connection != null) {
@@ -430,7 +430,7 @@ public final class AppForgeAlternativeThumbnails {
         int index = ACTION_LOGS.incrementAndGet();
         if (index > 80) return;
         try {
-            Log.i(TAG, message);
+            AppForgeLog.info(TAG, message);
         } catch (Throwable ignored) {
         }
     }

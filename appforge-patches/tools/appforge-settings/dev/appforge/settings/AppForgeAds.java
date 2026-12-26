@@ -328,7 +328,7 @@ public final class AppForgeAds {
         }
         FULLSCREEN_AD.set(Boolean.valueOf(isAd));
         if (isAd) {
-            Log.i(TAG, "Fullscreen ad dialog detected");
+            AppForgeLog.info(TAG, "Fullscreen ad dialog detected");
         }
     }
 
@@ -350,7 +350,7 @@ public final class AppForgeAds {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED);
             }
             dialog.dismiss();
-            Log.i(TAG, "Dismissed fullscreen ad dialog");
+            AppForgeLog.info(TAG, "Dismissed fullscreen ad dialog");
         } catch (Throwable ignored) {
         }
     }
@@ -364,7 +364,7 @@ public final class AppForgeAds {
                 return;
             }
             hideView(view);
-            Log.i(TAG, "Hid fullscreen ad container");
+            AppForgeLog.info(TAG, "Hid fullscreen ad container");
         } catch (Throwable ignored) {
         }
     }
@@ -377,7 +377,7 @@ public final class AppForgeAds {
                 return;
             }
             hideView(view);
-            Log.i(TAG, "Hid ad attribution view");
+            AppForgeLog.info(TAG, "Hid ad attribution view");
         } catch (Throwable ignored) {
         }
     }
@@ -393,7 +393,7 @@ public final class AppForgeAds {
                     && AppForgeSettings.isEnabled(
                     AppForgeSettings.KEY_HIDE_ADS_END_SCREEN_STORE_BANNER, true)
                     && item.toString().contains("gstatic.com/shopping")) {
-                Log.i(TAG, "Hid end screen store banner");
+                AppForgeLog.info(TAG, "Hid end screen store banner");
                 return;
             }
             if (list instanceof java.util.List) {
@@ -414,7 +414,7 @@ public final class AppForgeAds {
             String lower = panelId.toLowerCase(Locale.ROOT);
             boolean hide = lower.contains("paproduct") || lower.contains("jumpahead");
             if (hide) {
-                Log.i(TAG, "Blocked player popup ad panel=" + preview(panelId));
+                AppForgeLog.info(TAG, "Blocked player popup ad panel=" + preview(panelId));
             }
             return hide;
         } catch (Throwable ignored) {
@@ -528,7 +528,7 @@ public final class AppForgeAds {
         int index = FILTER_LOGS.incrementAndGet();
         if (index > 60) return;
         try {
-            Log.i(TAG, "Filtered " + kind
+            AppForgeLog.info(TAG, "Filtered " + kind
                     + " id=" + preview(identifier)
                     + " path=" + preview(path));
         } catch (Throwable ignored) {

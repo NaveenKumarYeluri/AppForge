@@ -313,7 +313,7 @@ public final class AppForgeVideo {
                 return false;
             }
         } catch (Throwable error) {
-            logAction("touch hold error: " + error);
+            AppForgeLog.warn(TAG, "touch hold error", error);
         }
         return false;
     }
@@ -391,7 +391,7 @@ public final class AppForgeVideo {
         int index = ++actionLogs;
         if (index > 60) return;
         try {
-            Log.i(TAG, message);
+            AppForgeLog.info(TAG, message);
         } catch (Throwable ignored) {
         }
     }

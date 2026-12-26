@@ -482,7 +482,7 @@ public final class AppForgeSeekbar {
         int index = ACTION_LOGS.incrementAndGet();
         if (index > 120) return;
         try {
-            Log.i(TAG, message);
+            AppForgeLog.info(TAG, message);
         } catch (Throwable ignored) {
         }
     }

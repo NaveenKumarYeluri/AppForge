@@ -412,7 +412,7 @@ public final class AppForgeShorts {
         int index = FILTER_LOGS.incrementAndGet();
         if (index <= 60) {
             try {
-                Log.i(TAG, "Filtered shorts-" + kind
+                AppForgeLog.info(TAG, "Filtered shorts-" + kind
                         + " id=" + preview(id)
                         + " path=" + preview(path));
             } catch (Throwable ignored) {
@@ -448,7 +448,7 @@ public final class AppForgeShorts {
                     if (constant instanceof Enum<?>
                             && ((Enum<?>) constant).name().equals(targetName)) {
                         if (constant != original) {
-                            Log.i(TAG, "Shorts loop behavior -> " + targetName);
+                            AppForgeLog.info(TAG, "Shorts loop behavior -> " + targetName);
                         }
                         return constant;
                     }
@@ -516,7 +516,7 @@ public final class AppForgeShorts {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             intent.setPackage(context.getPackageName());
             context.startActivity(intent);
-            Log.i(TAG, "Opening Short in regular player fullscreen="
+            AppForgeLog.info(TAG, "Opening Short in regular player fullscreen="
                     + pendingFullscreen);
             return true;
         } catch (Throwable error) {
@@ -563,7 +563,7 @@ public final class AppForgeShorts {
             String tab = identifyNavigationTab(view);
             if (tab != null) {
                 if (!tab.equals(currentTab)) {
-                    Log.i(TAG, "Nav tab=" + tab);
+                    AppForgeLog.info(TAG, "Nav tab=" + tab);
                 }
                 currentTab = tab;
             }
@@ -646,7 +646,7 @@ public final class AppForgeShorts {
             View pivotBar = ref == null ? null : ref.get();
             if (pivotBar != null && pivotBar.getVisibility() != View.GONE) {
                 pivotBar.setVisibility(View.GONE);
-                Log.i(TAG, "Hid navigation bar in Shorts");
+                AppForgeLog.info(TAG, "Hid navigation bar in Shorts");
             }
         } catch (Throwable ignored) {
         }

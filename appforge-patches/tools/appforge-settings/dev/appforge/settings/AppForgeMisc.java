@@ -169,7 +169,9 @@ public final class AppForgeMisc {
         if (context == null) return;
         try {
             String snapshot = "AppForge Settings snapshot\n"
-                    + AppForgeSettings.exportSettingsJson();
+                    + AppForgeSettings.exportSettingsJson()
+                    + "\n\nRecent AppForge logs\n"
+                    + AppForgeLog.snapshot();
             ClipboardManager clipboard = (ClipboardManager)
                     context.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
@@ -178,16 +180,19 @@ public final class AppForgeMisc {
             }
             logAction("Exported debug snapshot to clipboard");
             toast(context, "AppForge debug snapshot copied");
-        } catch (Throwable ignored) {
+        } catch (Throwable error) {
+            AppForgeLog.warn(TAG, "Could not copy debug logs", error);
             toast(context, "Could not copy debug logs");
         }
     }
 
     public static void clearDebugLogs(Context context) {
         try {
+            AppForgeLog.clear();
             logAction("Debug logs cleared");
             toast(context, "AppForge debug logs cleared");
-        } catch (Throwable ignored) {
+        } catch (Throwable error) {
+            AppForgeLog.warn(TAG, "Could not clear debug logs", error);
         }
     }
 
@@ -316,7 +321,7 @@ public final class AppForgeMisc {
         int index = ++actionLogs;
         if (index > 60) return;
         try {
-            Log.i(TAG, message);
+            AppForgeLog.info(TAG, message);
         } catch (Throwable ignored) {
         }
     }

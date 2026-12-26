@@ -1040,7 +1040,7 @@ public final class AppForgeGeneral {
         int index = FILTER_LOGS.incrementAndGet();
         if (index > 120) return;
         try {
-            Log.i(TAG, "Filtered general-" + kind + " id=" + preview(id)
+            AppForgeLog.info(TAG, "Filtered general-" + kind + " id=" + preview(id)
                     + " path=" + preview(path));
         } catch (Throwable ignored) {
         }
@@ -1050,7 +1050,7 @@ public final class AppForgeGeneral {
         int index = ACTION_LOGS.incrementAndGet();
         if (index > 120) return;
         try {
-            Log.i(TAG, message);
+            AppForgeLog.info(TAG, message);
         } catch (Throwable ignored) {
         }
     }

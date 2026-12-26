@@ -4,6 +4,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 
+import dev.appforge.settings.AppForgeLog;
+
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
@@ -122,6 +124,7 @@ public final class SpoofStreams {
             diag("prepareRequest null");
             return null;
         }
+        AppForgeLog.proto(TAG, "request body", body);
         if (url.contains("yt3.ggpht.com/") || url.contains("lh3.googleusercontent.com/")) {
             try {
                 url = dev.appforge.settings.AppForgeMisc.rewriteImageHost(url);
@@ -154,10 +157,10 @@ public final class SpoofStreams {
                 diag("prepareRequest path=" + path + " urlLen=" + url.length());
             }
             if (logIndex <= 120 && path != null) {
-                Log.i(TAG, "Request path " + path);
+                AppForgeLog.info(TAG, "Request path " + path);
             }
             if (isBlockedPath(path)) {
-                Log.i(TAG, "Blocking request path " + path);
+                AppForgeLog.info(TAG, "Blocking request path " + path);
                 diag("blocked request path=" + path);
                 return GEN_204;
             }
@@ -176,7 +179,7 @@ public final class SpoofStreams {
                 lastHeaders = fetchHeaders;
             }
             if (isEmpty(videoId)) {
-                Log.w(TAG, "No video id for player request url=" + url
+                AppForgeLog.warn(TAG, "No video id for player request url=" + url
                         + " bodyLength=" + (body == null ? -1 : body.length));
                 diag("player request without video id path=" + path
                         + " headers=" + fetchHeaders.keySet()
@@ -190,7 +193,7 @@ public final class SpoofStreams {
             fetchRequest(videoId, fetchHeaders);
             return url;
         } catch (Throwable error) {
-            Log.w(TAG, "prepareRequest failed", error);
+            AppForgeLog.warn(TAG, "prepareRequest failed", error);
             diag("prepareRequest failed: " + error);
             return url;
         }
@@ -232,7 +235,7 @@ public final class SpoofStreams {
             Uri uri = Uri.parse(url);
             String path = uri.getPath();
             if (path != null && (path.contains("get_watch") || path.contains("att/get"))) {
-                Log.i(TAG, "Blocking playback request path " + path);
+                AppForgeLog.info(TAG, "Blocking playback request path " + path);
                 diag("blocked playback path=" + path + " host=" + uri.getHost());
                 return GEN_204;
             }
@@ -246,7 +249,7 @@ public final class SpoofStreams {
                 int methodBefore = intFieldValue(request, "d");
                 if (!loggedPlaybackRewrite) {
                     loggedPlaybackRewrite = true;
-                    Log.i(TAG, "Rewriting videoplayback requests to GET without POST body");
+                    AppForgeLog.info(TAG, "Rewriting videoplayback requests to GET without POST body");
                     diag("rewriting videoplayback request class="
                             + request.getClass().getName()
                             + " methodBefore=" + methodBefore);
@@ -276,7 +279,7 @@ public final class SpoofStreams {
                 }
             }
         } catch (Throwable error) {
-            Log.w(TAG, "preparePlaybackRequest failed", error);
+            AppForgeLog.warn(TAG, "preparePlaybackRequest failed", error);
             diag("preparePlaybackRequest error: " + error);
         }
         return resultUrl;
@@ -335,20 +338,20 @@ public final class SpoofStreams {
             String videoId = findVideoId(playerResponse);
             if (videoId == null) videoId = latestVideoId;
             if (videoId == null) {
-                Log.w(TAG, "No video id found for stream override");
+                AppForgeLog.warn(TAG, "No video id found for stream override");
                 diag("override: no video id in response or cache");
                 return;
             }
             Future<byte[]> future = ensureFetch(videoId);
             diag("override wait id=" + videoId + " queued=" + (future != null));
             if (future == null) {
-                Log.w(TAG, "No spoofed stream fetch queued for " + videoId);
+                AppForgeLog.warn(TAG, "No spoofed stream fetch queued for " + videoId);
                 diag("override: no fetch queued for " + videoId);
                 return;
             }
             byte[] bytes = future.get(MAX_WAIT_MS, TimeUnit.MILLISECONDS);
             if (bytes == null || bytes.length == 0) {
-                Log.w(TAG, "Spoofed stream fetch returned no streams for " + videoId);
+                AppForgeLog.warn(TAG, "Spoofed stream fetch returned no streams for " + videoId);
                 diag("override: no streams for " + videoId);
                 return;
             }
@@ -356,14 +359,14 @@ public final class SpoofStreams {
             Class<?> responseClass = playerResponse.getClass();
             Object replacement = parseResponse(responseClass, bytes);
             if (replacement == null) {
-                Log.w(TAG, "Could not parse spoofed PlayerResponse for " + videoId);
+                AppForgeLog.warn(TAG, "Could not parse spoofed PlayerResponse for " + videoId);
                 diag("override: parse failed responseClass=" + responseClass.getName());
                 return;
             }
             Field replacementStreaming = findStreamingDataField(replacement.getClass());
             if (holderStreaming == null) holderStreaming = findStreamingDataField(holder.getClass());
             if (replacementStreaming == null || holderStreaming == null) {
-                Log.w(TAG, "StreamingData field not found on "
+                AppForgeLog.warn(TAG, "StreamingData field not found on "
                         + replacement.getClass().getName() + " / " + holder.getClass().getName());
                 diag("override: streaming field missing replacement="
                         + replacement.getClass().getName() + " holder="
@@ -374,18 +377,18 @@ public final class SpoofStreams {
             holderStreaming.setAccessible(true);
             Object streamingData = replacementStreaming.get(replacement);
             if (streamingData == null) {
-                Log.w(TAG, "Spoofed response had no streamingData for " + videoId);
+                AppForgeLog.warn(TAG, "Spoofed response had no streamingData for " + videoId);
                 diag("override: response had no streamingData id=" + videoId);
                 return;
             }
             applyVideoFormatFilters(streamingData);
             SPOOFED_STREAMING.add(streamingData);
             holderStreaming.set(holder, streamingData);
-            Log.i(TAG, "Applied spoofed streams for " + videoId
+            AppForgeLog.info(TAG, "Applied spoofed streams for " + videoId
                     + " (" + bytes.length + " bytes)");
             diag("override applied id=" + videoId + " bytes=" + bytes.length);
         } catch (Throwable error) {
-            Log.w(TAG, "overrideStreamingData failed", error);
+            AppForgeLog.warn(TAG, "overrideStreamingData failed", error);
             diag("override error: " + error);
         }
     }
@@ -477,7 +480,7 @@ public final class SpoofStreams {
                     + " hadStreaming=" + (currentStreaming != null));
             return transformed;
         } catch (Throwable error) {
-            Log.w(TAG, "preparePlayerResponse failed", error);
+            AppForgeLog.warn(TAG, "preparePlayerResponse failed", error);
             diag("preparePlayerResponse error: " + error);
             return response;
         }
@@ -753,7 +756,7 @@ public final class SpoofStreams {
             HEADER_CACHE.put(videoId, safeHeaders);
             lastHeaders = safeHeaders;
         }
-        Log.i(TAG, "Queued spoofed stream fetch for " + videoId
+        AppForgeLog.info(TAG, "Queued spoofed stream fetch for " + videoId
                 + " headers=" + safeHeaders.keySet());
         diag("fetch queued id=" + videoId);
         CACHE.put(videoId, EXECUTOR.submit(new java.util.concurrent.Callable<byte[]>() {
@@ -782,13 +785,13 @@ public final class SpoofStreams {
                 }
             }
         } catch (Throwable error) {
-            Log.w(TAG, "extractHeaders failed", error);
+            AppForgeLog.warn(TAG, "extractHeaders failed", error);
         }
         return out;
     }
 
     private static byte[] fetch(String videoId, Map<String, String> headers) {
-        Log.i(TAG, "Starting spoofed stream fetch for " + videoId);
+        AppForgeLog.info(TAG, "Starting spoofed stream fetch for " + videoId);
         diag("fetch start id=" + videoId);
         String preferred = preferredClientType();
         if (preferred != null && !preferred.isEmpty()
@@ -796,11 +799,11 @@ public final class SpoofStreams {
                         .equals(preferred)) {
             byte[] viaPreferred = fetchPreferredClient(videoId, headers, preferred);
             if (viaPreferred != null && hasMediaUrls(viaPreferred)) {
-                Log.i(TAG, "Fetched preferred " + preferred + " streams for " + videoId
+                AppForgeLog.info(TAG, "Fetched preferred " + preferred + " streams for " + videoId
                         + " (" + viaPreferred.length + " bytes)");
                 return viaPreferred;
             }
-            Log.i(TAG, "Preferred client " + preferred + " unavailable for " + videoId
+            AppForgeLog.info(TAG, "Preferred client " + preferred + " unavailable for " + videoId
                     + "; using AppForge fallback");
         }
         // IOS_PRODUCER returns direct H.264/AAC URLs without a PO token and
@@ -810,11 +813,11 @@ public final class SpoofStreams {
                 videoId, headers, "ios_producer", 92, IOS_PRODUCER_CLIENT_VERSION,
                 "Apple", "iPhone16,2", "iPhone", "18.3.2.22D82", null,
                 IOS_PRODUCER_USER_AGENT, false);
-        Log.i(TAG, "IOS_PRODUCER result for " + videoId + ": "
+        AppForgeLog.info(TAG, "IOS_PRODUCER result for " + videoId + ": "
                 + (viaProducer == null ? "null" : viaProducer.length + " bytes"));
         diag("client ios_producer bytes=" + (viaProducer == null ? -1 : viaProducer.length));
         if (viaProducer != null && hasMediaUrls(viaProducer)) {
-            Log.i(TAG, "Fetched IOS_PRODUCER streams for " + videoId
+            AppForgeLog.info(TAG, "Fetched IOS_PRODUCER streams for " + videoId
                     + " (" + viaProducer.length + " bytes)");
             return viaProducer;
         }
@@ -822,11 +825,11 @@ public final class SpoofStreams {
                 videoId, headers, "visionos", 101, VISIONOS_CLIENT_VERSION,
                 "Apple", "RealityDevice17,1", "visionOS", "26.5.23O471", null,
                 VISIONOS_USER_AGENT, false);
-        Log.i(TAG, "VisionOS result for " + videoId + ": "
+        AppForgeLog.info(TAG, "VisionOS result for " + videoId + ": "
                 + (viaVision == null ? "null" : viaVision.length + " bytes"));
         diag("client visionos bytes=" + (viaVision == null ? -1 : viaVision.length));
         if (viaVision != null && viaVision.length > 0) {
-            Log.i(TAG, "Fetched VisionOS streams for " + videoId
+            AppForgeLog.info(TAG, "Fetched VisionOS streams for " + videoId
                     + " (" + viaVision.length + " bytes)");
             return viaVision;
         }
@@ -834,31 +837,31 @@ public final class SpoofStreams {
                 videoId, headers, "ios", 5, IOS_CLIENT_VERSION,
                 "iPhone16,2", "iPhone", "iOS", "18.1.0", null,
                 IOS_USER_AGENT, false);
-        Log.i(TAG, "IOS result for " + videoId + ": "
+        AppForgeLog.info(TAG, "IOS result for " + videoId + ": "
                 + (viaIos == null ? "null" : viaIos.length + " bytes"));
         diag("client ios bytes=" + (viaIos == null ? -1 : viaIos.length));
         if (viaIos != null && viaIos.length > 0) {
-            Log.i(TAG, "Fetched IOS streams for " + videoId
+            AppForgeLog.info(TAG, "Fetched IOS streams for " + videoId
                     + " (" + viaIos.length + " bytes)");
             return viaIos;
         }
         byte[] viaTv = fetchPlayerClient(
                 videoId, headers, "tv", 7, TV_CLIENT_VERSION,
                 "", "", "", "", null, TV_USER_AGENT, false);
-        Log.i(TAG, "TV result for " + videoId + ": "
+        AppForgeLog.info(TAG, "TV result for " + videoId + ": "
                 + (viaTv == null ? "null" : viaTv.length + " bytes"));
         diag("client tv bytes=" + (viaTv == null ? -1 : viaTv.length));
         if (viaTv != null && viaTv.length > 0) {
-            Log.i(TAG, "Fetched TV streams for " + videoId
+            AppForgeLog.info(TAG, "Fetched TV streams for " + videoId
                     + " (" + viaTv.length + " bytes)");
             return viaTv;
         }
         byte[] viaReel = fetchReel(videoId, headers);
-        Log.i(TAG, "Android Reel result for " + videoId + ": "
+        AppForgeLog.info(TAG, "Android Reel result for " + videoId + ": "
                 + (viaReel == null ? "null" : viaReel.length + " bytes"));
         diag("client reel bytes=" + (viaReel == null ? -1 : viaReel.length));
         if (viaReel != null && viaReel.length > 0) {
-            Log.i(TAG, "Fetched Android Reel streams for " + videoId
+            AppForgeLog.info(TAG, "Fetched Android Reel streams for " + videoId
                     + " (" + viaReel.length + " bytes)");
             return viaReel;
         }
@@ -870,15 +873,15 @@ public final class SpoofStreams {
                             + " (Linux; U; Android 12; " + Locale.getDefault()
                             + "; Quest 3; Build/SQ3A.220605.009.A1)",
                     false);
-            Log.i(TAG, "VR " + version + " result for " + videoId + ": "
+            AppForgeLog.info(TAG, "VR " + version + " result for " + videoId + ": "
                     + (result == null ? "null" : result.length + " bytes"));
             if (result != null && result.length > 0) {
-                Log.i(TAG, "Fetched Android VR " + version + " streams for " + videoId
+                AppForgeLog.info(TAG, "Fetched Android VR " + version + " streams for " + videoId
                         + " (" + result.length + " bytes)");
                 return result;
             }
         }
-        Log.w(TAG, "All spoofed clients failed for " + videoId);
+        AppForgeLog.warn(TAG, "All spoofed clients failed for " + videoId);
         diag("fetch failed: all clients empty/error id=" + videoId);
         return null;
     }
@@ -933,7 +936,7 @@ public final class SpoofStreams {
                 }
             }
         } catch (Throwable error) {
-            Log.w(TAG, "Preferred client " + preferred + " failed", error);
+            AppForgeLog.warn(TAG, "Preferred client " + preferred + " failed", error);
         }
         return null;
     }
@@ -1007,25 +1010,25 @@ public final class SpoofStreams {
                     if (raw == null) continue;
                     byte[] playerResponse = extractReelPlayerResponse(raw);
                     if (playerResponse == null || playerResponse.length == 0) {
-                        Log.w(TAG, "Reel response had no playerResponse (raw=" + raw.length + ")");
+                        AppForgeLog.warn(TAG, "Reel response had no playerResponse (raw=" + raw.length + ")");
                         continue;
                     }
                     if (!hasStreamingData(playerResponse)) {
-                        Log.w(TAG, "Reel playerResponse had no streamingData ("
+                        AppForgeLog.warn(TAG, "Reel playerResponse had no streamingData ("
                                 + playerResponse.length + " bytes)");
                         continue;
                     }
-                    Log.i(TAG, "Reel raw=" + raw.length + " playerResponse="
+                    AppForgeLog.info(TAG, "Reel raw=" + raw.length + " playerResponse="
                             + playerResponse.length);
                     return playerResponse;
                 } catch (Throwable error) {
-                    Log.w(TAG, "Reel address " + address.getHostAddress()
+                    AppForgeLog.warn(TAG, "Reel address " + address.getHostAddress()
                             + " failed: " + error, error);
                 }
             }
             return null;
         } catch (Throwable error) {
-            Log.w(TAG, "Reel fetch failed for " + videoId, error);
+            AppForgeLog.warn(TAG, "Reel fetch failed for " + videoId, error);
             return null;
         }
     }
@@ -1180,7 +1183,7 @@ public final class SpoofStreams {
                             userAgent, headers, videoId, requestBody, includeAuth);
                     if (result != null) return result;
                 } catch (Throwable error) {
-                    Log.w(TAG, "Client " + clientKind + " address "
+                    AppForgeLog.warn(TAG, "Client " + clientKind + " address "
                             + address.getHostAddress() + " " + clientVersion
                             + " failed: " + error, error);
                     diag("client " + clientKind + " " + clientVersion + " addr="
@@ -1189,7 +1192,7 @@ public final class SpoofStreams {
             }
             return null;
         } catch (Throwable error) {
-            Log.w(TAG, "Client " + clientKind + " " + clientVersion
+            AppForgeLog.warn(TAG, "Client " + clientKind + " " + clientVersion
                     + " fetch failed for " + videoId, error);
             diag("client " + clientKind + " " + clientVersion + " failed: " + error);
             return null;
@@ -1262,7 +1265,7 @@ public final class SpoofStreams {
             }
             header.append("Content-Length: ").append(requestBody.length).append("\r\n\r\n");
 
-            Log.i(TAG, "POST " + clientKind + " " + clientVersion + " for " + videoId
+            AppForgeLog.info(TAG, "POST " + clientKind + " " + clientVersion + " for " + videoId
                     + " to " + address.getHostAddress() + " body=" + requestBody.length);
             diag("request " + clientKind + " " + clientVersion + " addr="
                     + address.getHostAddress());
@@ -1306,14 +1309,15 @@ public final class SpoofStreams {
                     && responseBody.length > 0) {
                 responseBody = gunzip(responseBody);
             }
-            Log.i(TAG, clientKind + " " + clientVersion + " HTTP " + status + " for "
+            AppForgeLog.proto(TAG, clientKind + " response", responseBody);
+            AppForgeLog.info(TAG, clientKind + " " + clientVersion + " HTTP " + status + " for "
                     + videoId + " bytes=" + responseBody.length
                     + " contentLength=" + responseHeaders.get("content-length")
                     + " encoding=" + encoding);
             diag("http " + clientKind + " " + clientVersion + " status=" + status
                     + " bytes=" + responseBody.length);
             if (status != 200) {
-                Log.w(TAG, clientKind + " " + clientVersion + " HTTP " + status
+                AppForgeLog.warn(TAG, clientKind + " " + clientVersion + " HTTP " + status
                         + " for " + videoId + " (" + statusLine + ")");
                 return null;
             }
@@ -1461,7 +1465,7 @@ public final class SpoofStreams {
                 current = current.getSuperclass();
             }
         } catch (Throwable error) {
-            Log.w(TAG, "switchPostToGet failed", error);
+            AppForgeLog.warn(TAG, "switchPostToGet failed", error);
         }
     }
 
@@ -1483,7 +1487,7 @@ public final class SpoofStreams {
                 current = current.getSuperclass();
             }
         } catch (Throwable error) {
-            Log.w(TAG, "clearByteArrayFields failed", error);
+            AppForgeLog.warn(TAG, "clearByteArrayFields failed", error);
         }
     }
 
@@ -1589,7 +1593,7 @@ public final class SpoofStreams {
                 current = current.getSuperclass();
             }
             if (removed > 0) {
-                Log.i(TAG, "Filtered video formats removed=" + removed
+                AppForgeLog.info(TAG, "Filtered video formats removed=" + removed
                         + " kept=" + kept
                         + " forceAvc=" + forceAvc
                         + " disableHdr=" + disableHdr
@@ -1598,7 +1602,7 @@ public final class SpoofStreams {
                         + " wifi=" + wifi);
             }
         } catch (Throwable error) {
-            Log.w(TAG, "applyVideoFormatFilters failed", error);
+            AppForgeLog.warn(TAG, "applyVideoFormatFilters failed", error);
         }
     }
 

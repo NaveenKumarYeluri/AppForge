@@ -480,7 +480,7 @@ public final class AppForgeFeed {
         int index = FILTER_LOGS.incrementAndGet();
         if (index <= 120) {
             try {
-                Log.i(TAG, "Filtered feed-" + kind + " id=" + preview(id) + " path=" + preview(path));
+                AppForgeLog.info(TAG, "Filtered feed-" + kind + " id=" + preview(id) + " path=" + preview(path));
             } catch (Throwable ignored) {
             }
         }
@@ -840,7 +840,7 @@ public final class AppForgeFeed {
         int index = ACTION_LOGS.incrementAndGet();
         if (index > 120) return;
         try {
-            Log.i(TAG, message);
+            AppForgeLog.info(TAG, message);
         } catch (Throwable ignored) {
         }
     }
