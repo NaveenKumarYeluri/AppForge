@@ -1,6 +1,11 @@
 package dev.appforge.settings;
 
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -12,7 +17,14 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -30,6 +42,37 @@ public final class AppForgeAlternativeThumbnails {
     private static final AtomicInteger ACTION_LOGS = new AtomicInteger();
     private static final Pattern VIDEO_ID_PATTERN =
             Pattern.compile("(?:/vi/|/vi_webp/|v=|/shorts/|youtu\\.be/)([A-Za-z0-9_-]{11})");
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final int CACHE_LIMIT = 256;
+    private static final long BRANDING_FRESH_MS = 24L * 60L * 60L * 1000L;
+    private static final long BRANDING_FAILURE_RETRY_MS = 60L * 1000L;
+    private static final long TOAST_MIN_INTERVAL_MS = 60L * 1000L;
+
+    private static final class CachedBranding {
+        final String endpoint;
+        final Branding branding; // null when the API was unavailable/failed
+        final long fetchedAtMs;
+
+        CachedBranding(String endpoint, Branding branding, long fetchedAtMs) {
+            this.endpoint = endpoint;
+            this.branding = branding;
+            this.fetchedAtMs = fetchedAtMs;
+        }
+    }
+
+    private static final Map<String, CachedBranding> BRANDING_CACHE =
+            Collections.synchronizedMap(
+                    new LinkedHashMap<String, CachedBranding>(CACHE_LIMIT + 1, 0.75f, true) {
+                        @Override
+                        protected boolean removeEldestEntry(
+                                Map.Entry<String, CachedBranding> eldest) {
+                            return size() > CACHE_LIMIT;
+                        }
+                    });
+    private static final Set<String> BRANDING_PENDING =
+            Collections.synchronizedSet(new HashSet<String>());
+    private static volatile long lastApiToastAt;
 
     private AppForgeAlternativeThumbnails() {
     }
@@ -173,7 +216,24 @@ public final class AppForgeAlternativeThumbnails {
             boolean wantsDeArrow = !AppForgeSettings.ALT_THUMB_STILLS.equals(mode);
             String rewritten;
             if (wantsDeArrow && deArrowEnabled) {
-                rewritten = buildDeArrowThumbnailUrl(videoId, -1.0);
+                String endpoint = currentDeArrowEndpoint();
+                CachedBranding cached = getBrandingCache(videoId, endpoint);
+                if (cached != null) {
+                    if (cached.branding != null && cached.branding.hasThumbnail) {
+                        double timestamp = cached.branding.thumbnailTimestamp;
+                        rewritten = buildDeArrowThumbnailUrl(
+                                videoId, timestamp > 0.0 ? timestamp : -1.0);
+                    } else {
+                        // DeArrow miss or API unavailable: fall back per surface mode.
+                        rewritten = fallbackUrlForMode(originalUrl, videoId, mode);
+                    }
+                } else {
+                    // First request for this video: use DeArrow immediately and
+                    // resolve branding asynchronously so later requests can use
+                    // the best timestamp or fall back on a miss.
+                    scheduleBrandingFetch(videoId, endpoint);
+                    rewritten = buildDeArrowThumbnailUrl(videoId, -1.0);
+                }
             } else if (AppForgeSettings.ALT_THUMB_DEARROW_ORIGINAL.equals(mode)) {
                 return originalUrl;
             } else {
@@ -196,9 +256,94 @@ public final class AppForgeAlternativeThumbnails {
         return "home";
     }
 
+    private static String currentDeArrowEndpoint() {
+        String base = AppForgeSettings.getString(
+                AppForgeSettings.KEY_ALT_THUMB_API_ENDPOINT,
+                AppForgeSettings.DEARROW_DEFAULT_ENDPOINT);
+        if (base == null || base.trim().isEmpty()) {
+            base = AppForgeSettings.DEARROW_DEFAULT_ENDPOINT;
+        }
+        base = base.trim();
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        return base;
+    }
+
+    private static String fallbackUrlForMode(String originalUrl, String videoId, String mode) {
+        if (AppForgeSettings.ALT_THUMB_DEARROW_STILLS.equals(mode)) {
+            return buildStillCaptureUrl(videoId);
+        }
+        return originalUrl;
+    }
+
+    private static CachedBranding getBrandingCache(String videoId, String endpoint) {
+        CachedBranding cached;
+        synchronized (BRANDING_CACHE) {
+            cached = BRANDING_CACHE.get(videoId);
+        }
+        if (cached == null) return null;
+        if (!endpoint.equals(cached.endpoint)) return null;
+        long age = SystemClock.uptimeMillis() - cached.fetchedAtMs;
+        if (cached.branding == null && age > BRANDING_FAILURE_RETRY_MS) return null;
+        if (cached.branding != null && age > BRANDING_FRESH_MS) return null;
+        return cached;
+    }
+
+    private static void scheduleBrandingFetch(final String videoId, final String endpoint) {
+        if (videoId == null || videoId.isEmpty()) return;
+        if (!BRANDING_PENDING.add(videoId)) return;
+        EXECUTOR.execute(new Runnable() {
+            @Override
+            public void run() {
+                final Branding branding = fetchBranding(videoId);
+                final long now = SystemClock.uptimeMillis();
+                try {
+                    MAIN.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            BRANDING_PENDING.remove(videoId);
+                            BRANDING_CACHE.put(videoId,
+                                    new CachedBranding(endpoint, branding, now));
+                            if (branding == null) {
+                                logAction("DeArrow API unavailable for " + videoId
+                                        + "; using fallback");
+                                maybeToastApiUnavailable();
+                            } else if (!branding.hasThumbnail) {
+                                logAction("DeArrow miss for " + videoId
+                                        + "; using fallback");
+                            } else {
+                                logAction("DeArrow cached " + videoId + " time="
+                                        + branding.thumbnailTimestamp);
+                            }
+                        }
+                    });
+                } catch (Throwable error) {
+                    BRANDING_PENDING.remove(videoId);
+                }
+            }
+        });
+    }
+
+    private static void maybeToastApiUnavailable() {
+        try {
+            if (!AppForgeSettings.isEnabled(AppForgeSettings.KEY_ALT_THUMB_SHOW_API_TOAST)) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            if (now - lastApiToastAt < TOAST_MIN_INTERVAL_MS) return;
+            lastApiToastAt = now;
+            Context context = AppForgeSettings.getAppContext();
+            if (context != null) {
+                Toast.makeText(context, "DeArrow API is not available",
+                        Toast.LENGTH_SHORT).show();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
-     * Fetches DeArrow branding metadata for a video. Intended for a future
-     * thumbnail/title hook; returns null when unavailable.
+     * Fetches DeArrow branding metadata for a video. Returns a Branding with
+     * hasThumbnail=false on a successful response without a DeArrow thumbnail,
+     * or null when the API is unavailable/fails.
      */
     public static Branding fetchBranding(String videoId) {
         if (videoId == null || videoId.isEmpty()) return null;
@@ -211,7 +356,17 @@ public final class AppForgeAlternativeThumbnails {
             connection.setRequestMethod("GET");
             connection.setRequestProperty("Accept", "application/json");
             connection.setRequestProperty("User-Agent", "AppForge Alternative Thumbnails");
-            if (connection.getResponseCode() != 200) return null;
+            int status = connection.getResponseCode();
+            if (status == 404) {
+                // SponsorBlock/DeArrow returns 404 when the video has no
+                // submitted branding/thumbnail; treat it as a DeArrow miss.
+                logAction("Branding miss (404) for " + videoId);
+                return new Branding(videoId, "", 0.0, false);
+            }
+            if (status != 200) {
+                logAction("Branding HTTP " + status + " for " + videoId);
+                return null;
+            }
             InputStream stream = connection.getInputStream();
             BufferedReader reader = new BufferedReader(
                     new InputStreamReader(stream, StandardCharsets.UTF_8));
@@ -221,10 +376,14 @@ public final class AppForgeAlternativeThumbnails {
             reader.close();
             JSONObject root = new JSONObject(body.toString());
             double bestTime = 0.0;
+            boolean hasThumbnail = false;
             JSONArray thumbs = root.optJSONArray("thumbnails");
             if (thumbs != null && thumbs.length() > 0) {
                 JSONObject best = thumbs.optJSONObject(0);
-                if (best != null) bestTime = best.optDouble("timestamp", 0.0);
+                if (best != null) {
+                    bestTime = best.optDouble("timestamp", 0.0);
+                    hasThumbnail = true;
+                }
             }
             String title = "";
             JSONArray titles = root.optJSONArray("titles");
@@ -232,8 +391,9 @@ public final class AppForgeAlternativeThumbnails {
                 JSONObject best = titles.optJSONObject(0);
                 if (best != null) title = best.optString("title", "");
             }
-            logAction("Branding loaded for " + videoId + " time=" + bestTime);
-            return new Branding(videoId, title, bestTime);
+            logAction("Branding loaded for " + videoId + " time=" + bestTime
+                    + " hasThumbnail=" + hasThumbnail);
+            return new Branding(videoId, title, bestTime, hasThumbnail);
         } catch (Throwable error) {
             logAction("Branding failed for " + videoId + ": " + error);
             return null;
@@ -256,11 +416,13 @@ public final class AppForgeAlternativeThumbnails {
         public final String videoId;
         public final String title;
         public final double thumbnailTimestamp;
+        public final boolean hasThumbnail;
 
-        Branding(String videoId, String title, double thumbnailTimestamp) {
+        Branding(String videoId, String title, double thumbnailTimestamp, boolean hasThumbnail) {
             this.videoId = videoId;
             this.title = title == null ? "" : title;
             this.thumbnailTimestamp = Math.max(0.0, thumbnailTimestamp);
+            this.hasThumbnail = hasThumbnail;
         }
     }
 
