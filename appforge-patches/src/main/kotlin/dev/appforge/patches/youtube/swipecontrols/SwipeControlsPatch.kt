@@ -88,7 +88,14 @@ class SwipeControlsPatch : BytecodePatch() {
         if (classDef == null || method == null) {
             throw PatchException("Could not locate YouTube player touch dispatcher")
         }
-        val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+        val mutableClass = context.proxy(classDef)
+        val mutable = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
+            .firstOrNull { candidate ->
+                candidate.name == method.name &&
+                    candidate.returnType == method.returnType &&
+                    candidate.original.parameterTypes.map { it.toString() } ==
+                        method.parameterTypes.map { it.toString() }
+            } ?: throw PatchException("Could not find mutable YouTube player touch dispatcher")
         val impl = mutable.implementation
             ?: throw PatchException("Player touch dispatcher has no body")
         val paramRegs = parameterRegisters(method)

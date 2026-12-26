@@ -3,7 +3,9 @@ package dev.appforge.settings;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -28,6 +30,14 @@ public final class AppForgeVideo {
     private static volatile boolean applyingInternalSpeed;
     private static volatile long videoGeneration;
     private static volatile int actionLogs;
+    private static volatile float lastKnownSpeed = 1.0f;
+    private static volatile long touchDownTime;
+    private static volatile float touchDownX;
+    private static volatile float touchDownY;
+    private static volatile boolean touchHolding;
+    private static volatile boolean touchHoldPending;
+    private static volatile float touchPreHoldSpeed = 1.0f;
+    private static volatile Runnable touchHoldTask;
 
     private AppForgeVideo() {
     }
@@ -89,6 +99,7 @@ public final class AppForgeVideo {
         applyingInternalSpeed = true;
         try {
             AppForgePlayer.applyPlaybackSpeed(speed);
+            lastKnownSpeed = speed;
             logAction("Applied startup playback speed " + formatSpeedLabel(speed));
             if (AppForgeSettings.isEnabled(
                     AppForgeSettings.KEY_VIDEO_SHOW_TOAST_PLAYBACK_SPEED_CHANGES)) {
@@ -102,8 +113,12 @@ public final class AppForgeVideo {
 
     /** Called from the hooked player speed setter for user/menu speed changes. */
     public static void onPlaybackSpeedChanged(float speed) {
-        if (applyingInternalSpeed) return;
+        if (applyingInternalSpeed) {
+            if (speed > 0f) lastKnownSpeed = speed;
+            return;
+        }
         if (speed <= 0f) return;
+        lastKnownSpeed = speed;
         try {
             logAction("Playback speed changed to " + formatSpeedLabel(speed));
             if (AppForgeSettings.isEnabled(
@@ -197,10 +212,17 @@ public final class AppForgeVideo {
 
     public static int targetQualityHeight(boolean wifi) {
         try {
+            boolean shorts = isShortsActive();
+            String key;
+            if (shorts) {
+                key = wifi ? AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_WIFI
+                        : AppForgeSettings.KEY_VIDEO_DEFAULT_SHORTS_QUALITY_MOBILE;
+            } else {
+                key = wifi ? AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_WIFI
+                        : AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_MOBILE;
+            }
             String value = AppForgeSettings.getString(
-                    wifi ? AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_WIFI
-                            : AppForgeSettings.KEY_VIDEO_DEFAULT_QUALITY_MOBILE,
-                    AppForgeSettings.QUALITY_AUTO);
+                    key, AppForgeSettings.QUALITY_AUTO);
             if (value == null || value.isEmpty()
                     || AppForgeSettings.QUALITY_AUTO.equalsIgnoreCase(value)) {
                 return 0;
@@ -241,6 +263,103 @@ public final class AppForgeVideo {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Custom tap-and-hold playback speed
+    // ------------------------------------------------------------------
+
+    /** Hooked before YouTube's player touch dispatcher. */
+    public static boolean onPlayerTouch(android.view.MotionEvent event) {
+        if (event == null) return false;
+        try {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                float holdSpeed = parseSpeed(AppForgeSettings.getString(
+                        AppForgeSettings.KEY_VIDEO_CUSTOM_TAP_AND_HOLD_SPEED, "2.0"));
+                if (holdSpeed <= 0f) return false;
+                touchDownX = event.getRawX();
+                touchDownY = event.getRawY();
+                touchDownTime = SystemClock.uptimeMillis();
+                touchHolding = false;
+                touchHoldPending = true;
+                touchPreHoldSpeed = lastKnownSpeed > 0f ? lastKnownSpeed : 1.0f;
+                if (touchHoldTask != null) MAIN.removeCallbacks(touchHoldTask);
+                touchHoldTask = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!touchHoldPending) return;
+                        touchHoldPending = false;
+                        touchHolding = true;
+                        applyTemporarySpeed(holdSpeed);
+                        logAction("Touch hold speed " + formatSpeedLabel(holdSpeed));
+                    }
+                };
+                MAIN.postDelayed(touchHoldTask, 350L);
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                if (touchHoldPending || touchHolding) {
+                    float dx = event.getRawX() - touchDownX;
+                    float dy = event.getRawY() - touchDownY;
+                    if (dx * dx + dy * dy > 40f * 40f) {
+                        cancelTouchHold();
+                    }
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                cancelTouchHold();
+                return false;
+            }
+        } catch (Throwable error) {
+            logAction("touch hold error: " + error);
+        }
+        return false;
+    }
+
+    private static void cancelTouchHold() {
+        touchHoldPending = false;
+        if (touchHoldTask != null) {
+            MAIN.removeCallbacks(touchHoldTask);
+            touchHoldTask = null;
+        }
+        if (touchHolding) {
+            touchHolding = false;
+            applyTemporarySpeed(touchPreHoldSpeed);
+            logAction("Touch hold speed restored " + formatSpeedLabel(touchPreHoldSpeed));
+        }
+    }
+
+    private static void applyTemporarySpeed(float speed) {
+        if (speed <= 0f) return;
+        applyingInternalSpeed = true;
+        try {
+            AppForgePlayer.applyPlaybackSpeed(speed);
+        } catch (Throwable ignored) {
+        } finally {
+            applyingInternalSpeed = false;
+        }
+    }
+
+    private static boolean isShortsActive() {
+        try {
+            android.app.Activity activity = AppForgeSettings.getCurrentActivity();
+            if (activity == null) return false;
+            String pkg = activity.getPackageName();
+            String[] ids = new String[] { "reel_watch_player", "reel_recycler" };
+            for (String name : ids) {
+                int id = activity.getResources().getIdentifier(name, "id", pkg);
+                if (id == 0) continue;
+                android.view.View view = activity.findViewById(id);
+                if (view != null && view.getVisibility() == android.view.View.VISIBLE
+                        && view.getWidth() > 0 && view.getHeight() > 0) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------

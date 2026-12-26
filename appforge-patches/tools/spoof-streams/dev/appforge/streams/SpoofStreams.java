@@ -118,11 +118,24 @@ public final class SpoofStreams {
     }
 
     public static String prepareRequest(String url, Map headers, byte[] body) {
-        if (!playbackFixEnabled()) return url;
         if (url == null) {
             diag("prepareRequest null");
             return null;
         }
+        if (url.contains("yt3.ggpht.com/") || url.contains("lh3.googleusercontent.com/")) {
+            try {
+                url = dev.appforge.settings.AppForgeMisc.rewriteImageHost(url);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (url.contains("ytimg.com/") || url.contains("img.youtube.com/")) {
+            try {
+                url = dev.appforge.settings.AppForgeAlternativeThumbnails
+                        .resolveThumbnailUrl(url);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!playbackFixEnabled()) return url;
         try {
             Uri uri = Uri.parse(url);
             String path = uri.getPath();

@@ -29,7 +29,7 @@ public final class AppForgeAlternativeThumbnails {
     private static final String TAG = "AppForgeAltThumb";
     private static final AtomicInteger ACTION_LOGS = new AtomicInteger();
     private static final Pattern VIDEO_ID_PATTERN =
-            Pattern.compile("(?:/vi/|v=|/shorts/|youtu\\.be/)([A-Za-z0-9_-]{11})");
+            Pattern.compile("(?:/vi/|/vi_webp/|v=|/shorts/|youtu\\.be/)([A-Za-z0-9_-]{11})");
 
     private AppForgeAlternativeThumbnails() {
     }
@@ -126,7 +126,13 @@ public final class AppForgeAlternativeThumbnails {
         base = base.trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         if (base.contains("/api/v1/getThumbnail")) {
+            if (timestampSeconds < 0.0) {
+                return base + "?videoID=" + videoId;
+            }
             return base + "?videoID=" + videoId + "&time=" + formatTime(timestampSeconds);
+        }
+        if (timestampSeconds < 0.0) {
+            return base + "/api/v1/getThumbnail?videoID=" + videoId;
         }
         return base + "/api/v1/getThumbnail?videoID=" + videoId
                 + "&time=" + formatTime(timestampSeconds);
@@ -165,10 +171,17 @@ public final class AppForgeAlternativeThumbnails {
             boolean deArrowEnabled = AppForgeSettings.isEnabled(
                     AppForgeSettings.KEY_ALT_THUMB_DEARROW_ENABLED);
             boolean wantsDeArrow = !AppForgeSettings.ALT_THUMB_STILLS.equals(mode);
+            String rewritten;
             if (wantsDeArrow && deArrowEnabled) {
-                return buildDeArrowThumbnailUrl(videoId, 0.0);
+                rewritten = buildDeArrowThumbnailUrl(videoId, -1.0);
+            } else if (AppForgeSettings.ALT_THUMB_DEARROW_ORIGINAL.equals(mode)) {
+                return originalUrl;
+            } else {
+                rewritten = buildStillCaptureUrl(videoId);
             }
-            return buildStillCaptureUrl(videoId);
+            logAction("Rewrote thumbnail " + videoId + " mode=" + mode
+                    + " -> " + rewritten);
+            return rewritten;
         } catch (Throwable ignored) {
             return originalUrl;
         }

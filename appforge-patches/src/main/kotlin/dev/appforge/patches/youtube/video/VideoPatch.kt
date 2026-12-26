@@ -50,8 +50,88 @@ class VideoPatch : BytecodePatch() {
     override fun execute(context: BytecodeContext) {
         SettingsRuntime.ensureHelper(context)
         hookSpeedSetter(context)
+        hookPlayerTouch(context)
         for (key in ALL_SETTING_KEYS) {
             SettingsRuntime.markApplied(context, key)
+        }
+    }
+
+    private fun hookPlayerTouch(context: BytecodeContext) {
+        var targetClass: com.android.tools.smali.dexlib2.iface.ClassDef? = null
+        var targetMethod: com.android.tools.smali.dexlib2.iface.Method? = null
+        for (classDef in context.classes) {
+            for (method in classDef.methods) {
+                if (method.returnType != "Z" ||
+                    method.parameterTypes.map { it.toString() } !=
+                        listOf("Landroid/view/MotionEvent;") ||
+                    method.implementation == null
+                ) continue
+                val hasAnchor = method.implementation!!.instructions.any { instruction ->
+                    (instruction as? com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction)
+                        ?.reference
+                        ?.let { ref ->
+                            ref is com.android.tools.smali.dexlib2.iface.reference.StringReference &&
+                                ref.string == "MA.dispatchTouchEvent"
+                        } == true
+                }
+                if (hasAnchor) {
+                    targetClass = classDef
+                    targetMethod = method
+                    break
+                }
+            }
+            if (targetClass != null) break
+        }
+        val classDef = targetClass
+        val method = targetMethod
+        if (classDef == null || method == null) return
+        val mutableClass = context.proxy(classDef)
+        val mutable = (mutableClass.mutableDirectMethods + mutableClass.mutableVirtualMethods)
+            .firstOrNull { candidate ->
+                candidate.name == method.name &&
+                    candidate.returnType == method.returnType &&
+                    candidate.original.parameterTypes.map { it.toString() } ==
+                        method.parameterTypes.map { it.toString() }
+            } ?: return
+        val impl = mutable.implementation ?: return
+        val paramRegs = parameterRegisters(method)
+        val eventReg = paramRegs.getOrNull(0) ?: return
+        val localRegisters = impl.registerCount - paramRegs.size - 1
+        if (localRegisters < 1) return
+        val reg = 0
+        val original = impl.newLabelForIndex(0)
+        val helper = ImmutableMethodReference(
+            "Ldev/appforge/settings/AppForgeVideo;",
+            "onPlayerTouch",
+            listOf("Landroid/view/MotionEvent;"),
+            "Z"
+        )
+        val injected = listOf(
+            invokeStaticSingle(eventReg, helper),
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x(
+                Opcode.MOVE_RESULT, reg),
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t(
+                Opcode.IF_EQZ, reg, original),
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11n(
+                Opcode.CONST_4, reg, 1),
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x(
+                Opcode.RETURN, reg)
+        )
+        injected.forEachIndexed { offset, instruction ->
+            mutable.insertInstruction(offset, instruction)
+        }
+    }
+
+    private fun invokeStaticSingle(
+        register: Int,
+        reference: ImmutableMethodReference
+    ): com.android.tools.smali.dexlib2.builder.BuilderInstruction {
+        return if (register <= 15) {
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c(
+                Opcode.INVOKE_STATIC, 1, register, 0, 0, 0, 0, reference)
+        } else {
+            com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc(
+                Opcode.INVOKE_STATIC_RANGE, register, 1, reference)
         }
     }
 
