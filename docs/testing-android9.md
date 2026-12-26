@@ -215,8 +215,17 @@ not a stale build.
   `SpoofStreams.prepareRequest`: switch a surface to a mode/DeArrow and check
   logcat for `AppForgeAlternativeThumbnails` rewrite lines and spoof request
   paths (`/vi/<id>/maxres2.jpg` verified in original fallback on
-  `test-2123-final7`). Fresh DeArrow/Still requests and remaining follow-ups
-  are tracked in `docs/known-issues.md`.
+  `test-2123-final7`).
+- DeArrow branding cache/fallback (verified `test-2123-final11`):
+  - Video with DeArrow data (`dQw4w9WgXcQ`): logs `Branding loaded ... time=3.92349
+    hasThumbnail=true`, `DeArrow cached ...`, then repeated requests rewrite to
+    `...getThumbnail?videoID=dQw4w9WgXcQ&time=3.92`.
+  - Video without DeArrow submission: logs `Branding miss (404) for ...`,
+    `DeArrow miss for ...; using fallback`, and subsequent Home reloads rewrite
+    to original `i.ytimg.com` URLs.
+  - Still captures / DeArrow & Still captures fallback and API-unavailable toast
+    path still need focused verification; remaining follow-ups are tracked in
+    `docs/known-issues.md`.
 
 ### Swipe controls (ReVanced Extended-style)
 
@@ -254,12 +263,15 @@ not a stale build.
 - Overlay bar should show `Dislikes: 524K` at the top-right for dQw4w9WgXcQ on
   Android 9 (verified with `test-2123-ryd3`).
 - Toggles for Dislikes as percentage / Show estimated likes change the label
-  format (`Dislikes: 2.6%`, `Likes: 20M  Dislikes: 524K`); verify visually.
+  format (`Dislikes: 2.6%`, `Likes: 20M  Dislikes: 2.6%`); verified visually on
+  Android 9 (`test-2123-final10`, log `Overlay bar ryd:Likes: 20M  Dislikes:
+  2.6%` and OCR of the label). Toggle rows are at `row 1 ~y350`, percentage
+  ~y950, estimated likes ~y1380 on the RYD page.
 - API failures should not crash; with Show a toast if API is not available on,
   a toast should appear; logcat logs `AppForgeRYD: API not available for ...`.
 - Remaining RYD follow-ups are tracked in `docs/known-issues.md` (native
-  Like/Dislike button injection/compact styling, percentage/estimated-likes
-  visual retest, persistent cache/API error UX).
+  Like/Dislike button injection/compact styling, hidden-likes edge case,
+  Shorts gating live check, persistent cache/API error UX).
 
 ### SponsorBlock (ReVanced Extended-style)
 

@@ -4,20 +4,43 @@ Last updated: 2026-12-26
 
 ## Current release state
 
-- Latest source code commit on `main`: `8cc398a` — `feat(runtime): wire
-  thumbnail URL rewrites, tap-hold speed and image host bypass`
-- Latest published signed patch bundle: **`1.9.20-patches22`** on release
+- Latest source code commit on `main`: `269178f` — `feat(alt-thumbnails):
+  add DeArrow branding cache, miss fallback and API toast`
+- Latest published signed patch bundle: **`1.9.20-patches23`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches22`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches23`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous runtime fix bundle `1.9.20-patches21` came from
-  `3904ee9`.
+  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches22` from
+  `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches22`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches23`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test builds `test-2123-final10` / `test-2123-final11` for `269178f`:
+- RYD overlay formatting verified visually with all three formatting toggles
+  enabled (`Dislikes as percentage`, `Show estimated likes`): logcat
+  `AppForgePlayer: Overlay bar ryd:Likes: 20M  Dislikes: 2.6%` and OCR of the
+  watch page top-right label `Likes: 20M  Dislikes: 2.6%`.
+- Alternative thumbnails DeArrow branding/cache/fallback verified:
+  - Home (DeArrow & Original): first pass requests
+    `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=<id>` and
+    fetches branding asynchronously; videos with no DeArrow submission return
+    HTTP 404 and log `Branding miss (404) for <id>` / `DeArrow miss for <id>;
+    using fallback`, then subsequent Home reloads rewrite to the original
+    `i.ytimg.com` URLs.
+  - Search (DeArrow & Original): `dQw4w9WgXcQ` logged
+    `Branding loaded for dQw4w9WgXcQ time=3.92349 hasThumbnail=true`,
+    `DeArrow cached dQw4w9WgXcQ time=3.92349`; after returning to Home and
+    repeating the search, the rewrite used
+    `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=dQw4w9WgXcQ&time=3.92`.
+  - Existing rewrite/fallback log from `test-2123-final7` also remains valid.
+  - Still captures / DeArrow & Still captures fallback path is coded and uses
+    the existing still URL builder but still needs a focused visual check;
+    API-unavailable toast path (non-200/network failure with Show toast ON) has
+    not been triggered on device yet.
 
 Using local test builds `test-2123-final7`, `test-2123-final8` and
 `test-2123-final9` for `3904ee9` + `8cc398a` runtime batch:
@@ -25,10 +48,8 @@ Using local test builds `test-2123-final7`, `test-2123-final8` and
   (`Seekbar seek to 77937ms (37%)`, `106500ms (50%)`, etc.) using the fixed
   `time_bar_total_time` duration parsing and `AppForgePlayer.seekPlayerToMs`;
   pull-up precise-seeking guard is wired best-effort in the shared touch hook.
-- RYD Shorts gating and Misc `Client: ...` overlay label are wired; RYD page
-  taps for percentage/estimated-likes labels used wrong row centers earlier and
-  still need a focused visual retest (`row 1 ~y350`, percentage row ~y950,
-  estimated likes ~y1380 on the RYD page).
+- RYD percentage/estimated labels were earlier unverified; verified on
+  `test-2123-final10` (`Likes: 20M  Dislikes: 2.6%`).
 - Alternative thumbnails rewrite now works through
   `SpoofStreams.prepareRequest`: on `test-2123-final7` switching DeArrow off
   logged `AppForgeAlternativeThumbnails` rewrite to the original thumbnail and
@@ -42,8 +63,8 @@ Using local test builds `test-2123-final7`, `test-2123-final8` and
 - Misc Bypass image region restrictions is wired into the same
   `SpoofStreams.prepareRequest` image URL path (`AppForgeMisc.rewriteImageHost`
   for yt3/lh3 URLs) but no live yt3/lh3 request log was captured yet.
-- SponsorBlock skip/undo overlay visual retest, Seekbar hide/large/color visuals
-  and RYD percentage/estimated labels remain pending on device.
+- SponsorBlock skip/undo overlay visual retest and Seekbar hide/large/color
+  visuals remain pending on device.
 
 Using local test build `test-2123-final2` (Seekbar + Alternative thumbnails
 final menus, `bff7063`):
@@ -316,11 +337,11 @@ options from `fefc86c`):
 
 1. Remaining runtime follow-ups (complete runtime wiring before theme work, per
    user sequence; details in `docs/known-issues.md`):
-   - RYD: focused device retest of Dislikes as percentage / estimated likes;
-     native Like/Dislike button injection and compact styling still open.
-   - Alternative thumbnails: verify fresh DeArrow and Still capture requests on
-     Home/Search/Player surfaces; DeArrow branding timestamp/cache and HTTP 204
-     fallback; API-unavailable toast wiring.
+   - RYD: native Like/Dislike button injection and compact styling still open
+     (percentage/estimated-likes overlay formatting is verified).
+   - Alternative thumbnails: verify Still captures / DeArrow & Still captures
+     fallback and API-unavailable toast on device; verify Subscriptions/You/
+     Player playlist surface requests.
    - Misc: verify a live yt3/lh3 image-host rewrite; Bypass URL redirects,
      debug logging gates/proto summaries/toast-on-error, feature-flags editor,
      GmsCore update check, Android Studio client verification, App language

@@ -152,38 +152,40 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `8cc398a` (runtime wiring: Alternative thumbnails image
-  URL rewrite via SpoofStreams, Video tap-and-hold speed + Shorts quality
-  selection, Misc image-host rewrite; previous `3904ee9` finished Seekbar
+- Latest code commit: `269178f` (Alternative thumbnails DeArrow branding async
+  cache, 404 miss/fallback and API-unavailable toast; previous `8cc398a` wired
+  thumbnail URL rewrite via SpoofStreams, Video tap-and-hold speed + Shorts
+  quality selection, Misc image-host rewrite; `3904ee9` finished Seekbar
   tap/slide seek and RYD Shorts gating/Misc client overlay label; `bff7063`
   ported Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches22` on release `v1.9.20`
+- Latest published bundle: `1.9.20-patches23` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`;
-  previous runtime fix bundle was `1.9.20-patches21` from `3904ee9`).
+  previous runtime bundles were `1.9.20-patches22` from `8cc398a` and
+  `1.9.20-patches21` from `3904ee9`).
 - Manager APK remains `1.9.20`.
 - Known open UI issues are tracked in `docs/known-issues.md` (Seekbar
   follow-ups: custom-drawn timebar coloring, large seekbar/thumbnail seekbar
   visuals, precise-seeking guard visual test; Alternative thumbnails
-  follow-ups: fresh DeArrow/Still surface request verification, DeArrow
-  branding timestamp/cache and 204 fallback, API-unavailable toast; Swipe
-  controls follow-ups: fullscreen reach/restore edge cases, press-to-swipe
-  semantics, overlay visual checks, portrait gesture decision, color/number
-  validation; Return YouTube Dislike follow-ups: native Like/Dislike button
-  injection/compact styling, percentage/estimated-likes visual retest,
-  persistent cache/API error UX; SponsorBlock follow-ups: seekbar segment
-  colors/markers, voting/square/length/create segment UI, leaderboard skip
-  submission, undo/skip overlay visual test, mute/full action types, external
-  SponsorBlock JSON compatibility, numeric dialogs; Miscellaneous follow-ups:
-  live image-host log check, URL-redirect hook, debug toggle gating/proto
-  logging, feature-flag editor, GmsCore update check, Android Studio client
-  verification, App language translation, share-sheet sanitisation,
-  device-dimension spoofing, real Sign in to TV popup test; Video follow-ups:
-  quality selection/toasts/advanced/Premium/audio-language hooks, native speed
-  menu customisation, old speed menu, Shorts quality runtime verification;
-  General follow-ups: viewer-discretion test video, old settings menu hook,
-  settings search history, visual status bar/gradient/splash checks, start-page
-  category links, Spoof targets; theme-only: community post Subscribe accent;
-  external: Location resets to US; Player follow-ups: quality selection
-  application, exit-fullscreen-at-end test, miniplayer visual and external
-  downloader launch; Feed follow-ups such as You may like, related/history
-  filter bar and show more button visual checks).
+  follow-ups: Still/DeArrow & Still captures fallback and API-toast device
+  verification, Subscriptions/You/Player surface checks, persistent branding
+  cache; Swipe controls follow-ups: fullscreen reach/restore edge cases,
+  press-to-swipe semantics, overlay visual checks, portrait gesture decision,
+  color/number validation; Return YouTube Dislike follow-ups: native
+  Like/Dislike button injection/compact styling, hidden-likes edge case, Shorts
+  gating live check, persistent cache/API error UX; SponsorBlock follow-ups:
+  seekbar segment colors/markers, voting/square/length/create segment UI,
+  leaderboard skip submission, undo/skip overlay visual test, mute/full action
+  types, external SponsorBlock JSON compatibility, numeric dialogs;
+  Miscellaneous follow-ups: live image-host log check, URL-redirect hook, debug
+  toggle gating/proto logging, feature-flag editor, GmsCore update check,
+  Android Studio client verification, App language translation, share-sheet
+  sanitisation, device-dimension spoofing, real Sign in to TV popup test; Video
+  follow-ups: quality selection/toasts/advanced/Premium/audio-language hooks,
+  native speed menu customisation, old speed menu, Shorts quality runtime
+  verification; General follow-ups: viewer-discretion test video, old settings
+  menu hook, settings search history, visual status bar/gradient/splash checks,
+  start-page category links, Spoof targets; theme-only: community post
+  Subscribe accent; external: Location resets to US; Player follow-ups:
+  quality selection application, exit-fullscreen-at-end test, miniplayer visual
+  and external downloader launch; Feed follow-ups such as You may like,
+  related/history filter bar and show more button visual checks).

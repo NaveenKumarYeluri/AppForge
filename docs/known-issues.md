@@ -639,10 +639,11 @@ Use this template when adding an issue:
     overlay on Shorts unless the toggle is enabled; verify on a live Shorts
     player still pending.
   - Compact Like button is stored only (no native like-button compact layout
-    change); Dislikes as percentage and Show estimated likes are wired to the
-    overlay label format but the device verification focused on the default
-    count label. Earlier tap attempts missed row centers; retest percentage row
-    (~y950) and estimated likes row (~y1380) on the RYD page.
+    change); Dislikes as percentage and Show estimated likes are now verified
+    visually on Android 9 (`test-2123-final10`): enabling both produced
+    `Overlay bar ryd:Likes: 20M  Dislikes: 2.6%` and OCR confirmed the label at
+    the top-right of the watch page. Hidden/disabled-likes edge case still
+    needs a focused video check.
   - API results are cached only in memory (cleared on app restart); no
     persistent cache or offline stale fallback yet. Rate-limit/429 retry is
     basic (one retry after 700 ms).
@@ -656,8 +657,8 @@ Use this template when adding an issue:
      `segmented_like_dislike_button` elements/Android 9 view tree.
   2. Test the Shorts surface gating on a live Shorts player and honor Show
      dislikes on Shorts.
-  3. Verify Dislikes as percentage and Show estimated likes visually on device,
-     including videos with hidden/disabled likes.
+  3. Verify Dislikes as percentage / Show estimated likes with videos whose
+     likes are hidden or disabled (formatting itself is verified on Android 9).
   4. Add persistent/offline cache and configurable retry/backoff for RYD API
      errors; optionally allow custom API endpoint if needed.
   5. Verify 404/zero-data and timeout toast behavior with network disabled or
@@ -776,10 +777,12 @@ Use this template when adding an issue:
   4. Verify hide seekbar/timestamp/thumbnail visuals in portrait and fullscreen.
 
 ### Alternative thumbnails (ReVanced-style options)
-- Status: **Menu + runtime URL rewrite implemented** (local test build
-  `test-2123-final2`, Android 9, commit `bff7063`, bundle
+- Status: **Menu + runtime URL rewrite + DeArrow branding cache implemented**
+  (local test build `test-2123-final2`, Android 9, commit `bff7063`, bundle
   `1.9.20-patches20`); runtime rewrite wired in `8cc398a` /
-  `1.9.20-patches22` (verified rewrite + request path on `test-2123-final7`).
+  `1.9.20-patches22` (verified rewrite + request path on `test-2123-final7`);
+  DeArrow branding cache, miss fallback and API toast wired in `269178f` /
+  `1.9.20-patches23` (verified `test-2123-final10`/`final11`).
 - Settings: AppForge Settings -> Alternative thumbnails mirrors ReVanced
   Extended's page: Home tab, Subscriptions tab, You tab, Player playlists &
   recommendations, Search results (each opens a choice dialog: Original
@@ -816,26 +819,39 @@ Use this template when adding an issue:
     ids and original fallback when DeArrow is off. Verified `test-2123-final7`:
     rewrite log to `https://i.ytimg.com/vi/_euGKc9xGJA/maxres2.jpg` and spoof
     request path `/vi/_euGKc9xGJA/maxres2.jpg`.
-  - DeArrow URL uses the no-timestamp endpoint (`?videoID=<id>`) because
-    `time=0` can return HTTP 204 while no-time returns 200 for valid videos.
-    DeArrow branding timestamp lookup/cache, automatic HTTP 204 fallback to
-    still/original, and the API-unavailable toast are not wired yet.
+  - DeArrow URL uses the no-timestamp endpoint (`?videoID=<id>`) on the first
+    request because `time=0` can return HTTP 204 while no-time returns 200 for
+    valid videos. `269178f` / `1.9.20-patches23` now fetches
+    `sponsor.ajay.app/api/branding` asynchronously on a single-thread executor,
+    deduplicates pending fetches, caches successes/misses in an in-memory LRU
+    (24h success freshness, 60s retry after failure), uses the best branding
+    timestamp on later requests (`&time=3.92` for `dQw4w9WgXcQ`), and treats
+    HTTP 404 as a DeArrow miss. DeArrow miss/failure falls back to original
+    thumbnails for `DeArrow & Original` and still captures for
+    `DeArrow & Still captures`; the API-unavailable toast is throttled and
+    gated by Show a toast if API is not available.
+  - Verified Android 9 (`test-2123-final11`): Home videos without DeArrow
+    submissions logged `Branding miss (404) for ...`, `DeArrow miss for ...;
+    using fallback`, and subsequent Home reload rewrote to original i.ytimg
+    URLs; Search for `dQw4w9WgXcQ` logged `Branding loaded ... time=3.92349
+    hasThumbnail=true`, `DeArrow cached ...`, and a repeated search rewrite
+    used `getThumbnail?videoID=dQw4w9WgXcQ&time=3.92`.
   - Per-surface mode resolution is best-effort based on search active/watch
-    page/navigation tab; fresh DeArrow/Still capture request logs on
-    Home/Subscriptions/You/Search/Player surfaces need focused verification.
+    page/navigation tab; Home and Search request paths are verified, while
+    Subscriptions/You/Player playlist surfaces still need focused checks.
   - Still capture URL quality mapping uses maxres1-3 (high quality) and hq1-3
-    (fast/medium); verify which YouTube still images look best on device.
+    (fast/medium); Still / DeArrow & Still captures fallback and the
+    API-unavailable toast path still need focused device verification.
 - Follow-up tasks (for a later session):
-  1. Verify fresh DeArrow and Still capture request logs per surface after
-     toggling modes (Home/Subscriptions/You/Search/Player playlists).
-  2. Wire DeArrow branding fetch (async + cache) to choose the best thumbnail
-     timestamp, add automatic fallback to still captures/original when DeArrow
-     misses/returns 204, and show API-unavailable toast when enabled.
-  3. Tune per-surface detection if Player playlists/recommendations or
-     Subscriptions are misclassified on 21.23/21.47.
-  4. Verify fast vs high-quality still captures and Beginning/Middle/End still
+  1. Verify Still captures / DeArrow & Still captures fallback and the
+     API-unavailable toast (non-200/network failure with Show toast ON) on
+     device.
+  2. Verify fresh DeArrow/Still request logs on Subscriptions, You and Player
+     playlist surfaces; tune surface detection if misclassified on 21.23/21.47.
+  3. Verify fast vs high-quality still captures and Beginning/Middle/End still
      timing on device; ensure no network requests when all surfaces are
      Original/disabled.
+  4. Consider persisting DeArrow branding cache across app restarts if needed.
 
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client
