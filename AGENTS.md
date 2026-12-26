@@ -152,18 +152,20 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `f18ef72` (Seekbar custom-drawn InlineTimeBar paint
-  tinting for custom/accent colors; previous `efc9449` wired Miscellaneous
-  centralized debug logging toggles; `269178f` added Alternative thumbnails
-  DeArrow branding async cache, 404 miss/fallback and API-unavailable toast;
-  `8cc398a` wired thumbnail URL rewrite via SpoofStreams, Video tap-and-hold
-  speed + Shorts quality selection, Misc image-host rewrite; `3904ee9`
-  finished Seekbar tap/slide seek and RYD Shorts gating/Misc client overlay
-  label; `bff7063` ported Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches25` on release `v1.9.20`
+- Latest code commit: `9a261b8` (RYD persistent SharedPreferences cache, stale
+  fallback and retry backoff; previous `f18ef72` added Seekbar custom-drawn
+  InlineTimeBar paint tinting; `efc9449` wired Miscellaneous centralized debug
+  logging toggles; `269178f` added Alternative thumbnails DeArrow branding
+  async cache, 404 miss/fallback and API-unavailable toast; `8cc398a` wired
+  thumbnail URL rewrite via SpoofStreams, Video tap-and-hold speed + Shorts
+  quality selection, Misc image-host rewrite; `3904ee9` finished Seekbar
+  tap/slide seek and RYD Shorts gating/Misc client overlay label; `bff7063`
+  ported Seekbar and Alternative thumbnails menus).
+- Latest published bundle: `1.9.20-patches26` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  runtime bundles were `patches24` from `efc9449`, `patches23` from `269178f`,
-  `patches22` from `8cc398a` and `patches21` from `3904ee9`).
+  runtime bundles were `patches25` from `f18ef72`, `patches24` from `efc9449`,
+  `patches23` from `269178f`, `patches22` from `8cc398a` and `patches21` from
+  `3904ee9`).
 - Manager APK remains `1.9.20`.
 - Debug logging defaults OFF; enable Miscellaneous -> Debugging -> Debug
   logging before relying on `AppForge*` logcat lines in device tests.
@@ -177,7 +179,7 @@ Helper DEX outputs are generated under
   press-to-swipe semantics, overlay visual checks, portrait gesture decision,
   color/number validation; Return YouTube Dislike follow-ups: native
   Like/Dislike button injection/compact styling, hidden-likes edge case, Shorts
-  gating live check, persistent cache/API error UX; SponsorBlock follow-ups:
+  gating live check, stale/offline cache toast trigger check; SponsorBlock follow-ups:
   seekbar segment colors/markers, voting/square/length/create segment UI,
   leaderboard skip submission, undo/skip overlay visual test, mute/full action
   types, external SponsorBlock JSON compatibility, numeric dialogs;

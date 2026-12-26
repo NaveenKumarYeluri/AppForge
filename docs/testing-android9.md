@@ -271,11 +271,15 @@ not a stale build.
   Android 9 (`test-2123-final10`, log `Overlay bar ryd:Likes: 20M  Dislikes:
   2.6%` and OCR of the label). Toggle rows are at `row 1 ~y350`, percentage
   ~y950, estimated likes ~y1380 on the RYD page.
+- Persistent cache check (`test-2123-final14`): fetch a video once, force-stop
+  and relaunch it; logcat should show `AppForgeRYD: Loaded cached likes=...
+  stale=false for <id>` and the overlay label should populate from cache.
 - API failures should not crash; with Show a toast if API is not available on,
-  a toast should appear; logcat logs `AppForgeRYD: API not available for ...`.
+  a toast should appear; logcat logs `AppForgeRYD: API not available for ...`
+  (or `keeping cached data` when persisted data exists).
 - Remaining RYD follow-ups are tracked in `docs/known-issues.md` (native
   Like/Dislike button injection/compact styling, hidden-likes edge case,
-  Shorts gating live check, persistent cache/API error UX).
+  Shorts gating live check, offline/stale fallback trigger check).
 
 ### SponsorBlock (ReVanced Extended-style)
 

@@ -4,21 +4,31 @@ Last updated: 2026-12-26
 
 ## Current release state
 
-- Latest source code commit on `main`: `f18ef72` — `fix(seekbar): tint
-  custom-drawn InlineTimeBar paints`
-- Latest published signed patch bundle: **`1.9.20-patches25`** on release
+- Latest source code commit on `main`: `9a261b8` — `feat(ryd): add
+  persistent cache, stale fallback and retry backoff`
+- Latest published signed patch bundle: **`1.9.20-patches26`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches25`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches26`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches24` from
-  `efc9449`, `1.9.20-patches23` from `269178f`, `1.9.20-patches22` from
-  `8cc398a` and `1.9.20-patches21` from `3904ee9`.
+  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches25` from
+  `f18ef72`, `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from
+  `269178f`, `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from
+  `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches25`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches26`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-final14` for `9a261b8`:
+- RYD persistent cache: first launch fetched and displayed `dQw4w9WgXcQ`
+  (`Loaded likes=19602347 dislikes=524513 ...`); after force-stop/relaunch the
+  app logged `AppForgeRYD: Loaded cached likes=19602347 dislikes=524513
+  stale=false for dQw4w9WgXcQ` and immediately refreshed the overlay label
+  (`Overlay bar ryd:Likes: 20M  Dislikes: 2.6%`) from SharedPreferences without
+  waiting for a network fetch. Stale-cache fallback + API unavailable toast were
+  not triggered on device yet.
 
 Using local test build `test-2123-final13` for `f18ef72`:
 - Seekbar custom color on the custom-drawn `iuu` InlineTimeBar: enabling
@@ -362,7 +372,8 @@ options from `fefc86c`):
 1. Remaining runtime follow-ups (complete runtime wiring before theme work, per
    user sequence; details in `docs/known-issues.md`):
    - RYD: native Like/Dislike button injection and compact styling still open
-     (percentage/estimated-likes overlay formatting is verified).
+     (percentage/estimated-likes overlay formatting and persistent cache are
+     verified); trigger stale-cache/API-offline fallback once on device.
    - Alternative thumbnails: verify Still captures / DeArrow & Still captures
      fallback and API-unavailable toast on device; verify Subscriptions/You/
      Player playlist surface requests.

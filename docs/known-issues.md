@@ -607,16 +607,19 @@ Use this template when adding an issue:
 
 ### Return YouTube Dislike (ReVanced-style options)
 - Status: **Implemented** (local test build `test-2123-ryd3`, Android 9,
-  commit `be66c76`, bundle `1.9.20-patches18`).
+  commit `be66c76`, bundle `1.9.20-patches18`); persistent cache/retry backoff
+  added in `9a261b8` / `1.9.20-patches26` (verified `test-2123-final14`).
 - API assessment before porting: `https://returnyoutubedislikeapi.com/votes?videoId=...`
   was tested from the workstation for multiple videos and returned HTTP 200
   with valid likes/dislikes/rating/viewCount JSON in ~100-2200 ms; a missing-video
   probe returned HTTP 200 with zero counts. The Android 9 clone later fetched
   `dQw4w9WgXcQ` successfully (`likes=19599733 dislikes=524443`). API calls are
-  cached in memory per video, run on a background executor with 8 s connect/read
-  timeouts, retry once on HTTP 429/5xx, and surface an optional toast if the API
-  is unavailable. Limitation remains: RYD data may be unavailable in incognito
-  mode and depends on the external public API.
+  cached in memory and persisted per video to SharedPreferences, run on a
+  background executor with 8 s connect/read timeouts, retry up to 3 times with
+  exponential backoff on HTTP 429/5xx (honoring Retry-After for 429), refresh
+  after a 12 h TTL while keeping cached data visible, and surface an optional
+  toast if the API is unavailable. Limitation remains: RYD data may be
+  unavailable in incognito mode and depends on the external public API.
 - Settings: AppForge Settings -> Return YouTube Dislike mirrors ReVanced
   Extended's page: Return YouTube Dislike (enable), Show dislikes on Shorts,
   Limitation: Dislikes may not appear in incognito mode, Dislikes as percentage,
@@ -638,6 +641,11 @@ Use this template when adding an issue:
   - All 28 patches apply on 21.23.485; no `VerifyError`/crash.
   - API fetch/load for a sidebar video (`wP7SJogt1Ic`) also succeeded
     (`likes=732117 dislikes=11727`), showing cache/video-change handling.
+  - Persistent cache verified (`test-2123-final14`, `9a261b8` /
+    `1.9.20-patches26`): first launch fetched and displayed `dQw4w9WgXcQ`; after
+    force-stop/relaunch logcat showed `Loaded cached likes=19602347
+    dislikes=524513 stale=false for dQw4w9WgXcQ` and the overlay label refreshed
+    from cache immediately (`Overlay bar ryd:Likes: 20M  Dislikes: 2.6%`).
 - Known limitations / follow-up:
   - Dislikes are shown in the AppForge player overlay bar (top-right) rather
     than injected into YouTube's native Like/Dislike button text; native
@@ -653,9 +661,11 @@ Use this template when adding an issue:
     `Overlay bar ryd:Likes: 20M  Dislikes: 2.6%` and OCR confirmed the label at
     the top-right of the watch page. Hidden/disabled-likes edge case still
     needs a focused video check.
-  - API results are cached only in memory (cleared on app restart); no
-    persistent cache or offline stale fallback yet. Rate-limit/429 retry is
-    basic (one retry after 700 ms).
+  - API results are persisted per video in `appforge_ryd_cache`
+    SharedPreferences (memory + disk LRU around 64 entries, 12 h freshness,
+    oldest-entry pruning). Stale cache stays displayed while refreshing and is
+    retained if the API is unavailable; offline/stale fallback toast path still
+    needs a focused device trigger check.
   - RYD public API uptime/latency is external; if it becomes unavailable,
     dislikes disappear and the optional toast fires when enabled. Native
     Like/Dislike counts/metadata are unaffected.
@@ -668,10 +678,8 @@ Use this template when adding an issue:
      dislikes on Shorts.
   3. Verify Dislikes as percentage / Show estimated likes with videos whose
      likes are hidden or disabled (formatting itself is verified on Android 9).
-  4. Add persistent/offline cache and configurable retry/backoff for RYD API
-     errors; optionally allow custom API endpoint if needed.
-  5. Verify 404/zero-data and timeout toast behavior with network disabled or
-     API unavailable.
+  4. Trigger stale-cache fallback / offline API-unavailable toast with network
+     disabled or an old cached entry, and verify 404/zero-data behavior.
 
 ### Swipe controls (ReVanced-style options)
 - Status: **Implemented** (local test build `test-2123-swipe5`, Android 9,
