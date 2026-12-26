@@ -5,6 +5,7 @@ import dev.appforge.patches.AppPatchBundle
 import dev.appforge.patches.PatchDescription
 import dev.appforge.patches.patchDescription
 import dev.appforge.patches.youtube.ad.HideAdsPatch
+import dev.appforge.patches.youtube.alternativethumbnails.AlternativeThumbnailsPatch
 import dev.appforge.patches.youtube.background.BackgroundPlayPatch
 import dev.appforge.patches.youtube.captions.DisableForcedAutoCaptionsPatch
 import dev.appforge.patches.youtube.clone.CloneManifestPatch
@@ -25,6 +26,7 @@ import dev.appforge.patches.youtube.general.GeneralPatch
 import dev.appforge.patches.youtube.misc.MiscPatch
 import dev.appforge.patches.youtube.player.PlayerPatch
 import dev.appforge.patches.youtube.returnyoutubedislike.ReturnYouTubeDislikePatch
+import dev.appforge.patches.youtube.seekbar.SeekbarPatch
 import dev.appforge.patches.youtube.sponsorblock.SponsorBlockPatch
 import dev.appforge.patches.youtube.swipecontrols.SwipeControlsPatch
 import dev.appforge.patches.youtube.theme.ThemePatch
@@ -77,6 +79,8 @@ object YouTubePatches : AppPatchBundle {
         SponsorBlockPatch::class.java,
         ReturnYouTubeDislikePatch::class.java,
         SwipeControlsPatch::class.java,
+        SeekbarPatch::class.java,
+        AlternativeThumbnailsPatch::class.java,
         DisableLayoutUpdatesPatch::class.java,
         DiagnosticLoggingPatch::class.java,
         ThemePatch::class.java
@@ -157,6 +161,14 @@ object YouTubePatches : AppPatchBundle {
         patchDescription(
             defaultEnabled = true,
             factory = { _ -> SwipeControlsPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> SeekbarPatch() }
+        ),
+        patchDescription(
+            defaultEnabled = true,
+            factory = { _ -> AlternativeThumbnailsPatch() }
         ),
         patchDescription(
             defaultEnabled = true,

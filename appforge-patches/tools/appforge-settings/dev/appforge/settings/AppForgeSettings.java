@@ -432,6 +432,38 @@ public final class AppForgeSettings {
     public static final String KEY_SWIPE_VOLUME_SENSITIVITY = "swipe_controls_volume_sensitivity";
     public static final String SWIPE_OVERLAY_HORIZONTAL = "HORIZONTAL";
     public static final String SWIPE_OVERLAY_VERTICAL = "VERTICAL";
+
+    // Seekbar menu (ported from ReVanced Extended's Seekbar page)
+    public static final String KEY_SEEKBAR_DISABLE_PRECISE_SEEKING = "seekbar_disable_precise_seeking";
+    public static final String KEY_SEEKBAR_ENABLE_CUSTOM_COLOR = "seekbar_enable_custom_color";
+    public static final String KEY_SEEKBAR_CUSTOM_COLOR = "seekbar_custom_color";
+    public static final String KEY_SEEKBAR_CUSTOM_ACCENT_COLOR = "seekbar_custom_accent_color";
+    public static final String KEY_SEEKBAR_ENABLE_LARGE_FULLSCREEN = "seekbar_enable_large_fullscreen";
+    public static final String KEY_SEEKBAR_ENABLE_SLIDE_TO_SEEK = "seekbar_enable_slide_to_seek";
+    public static final String KEY_SEEKBAR_ENABLE_TAP_TO_SEEK = "seekbar_enable_tap_to_seek";
+    public static final String KEY_SEEKBAR_HIDE_PLAYER_SEEKBAR = "seekbar_hide_player_seekbar";
+    public static final String KEY_SEEKBAR_HIDE_THUMBNAILS_SEEKBAR = "seekbar_hide_thumbnails_seekbar";
+    public static final String KEY_SEEKBAR_HIDE_TIMESTAMP = "seekbar_hide_timestamp";
+
+    // Alternative thumbnails menu (ported from ReVanced Extended's page)
+    public static final String KEY_ALT_THUMB_HOME = "alt_thumbnails_home_tab";
+    public static final String KEY_ALT_THUMB_SUBSCRIPTIONS = "alt_thumbnails_subscriptions_tab";
+    public static final String KEY_ALT_THUMB_YOU = "alt_thumbnails_you_tab";
+    public static final String KEY_ALT_THUMB_PLAYER = "alt_thumbnails_player_playlists";
+    public static final String KEY_ALT_THUMB_SEARCH = "alt_thumbnails_search_results";
+    public static final String KEY_ALT_THUMB_DEARROW_ENABLED = "alt_thumbnails_dearrow_enabled";
+    public static final String KEY_ALT_THUMB_SHOW_API_TOAST = "alt_thumbnails_show_toast_if_api_not_available";
+    public static final String KEY_ALT_THUMB_API_ENDPOINT = "alt_thumbnails_dearrow_api_endpoint";
+    public static final String KEY_ALT_THUMB_FAST_STILLS = "alt_thumbnails_use_fast_still_captures";
+    public static final String KEY_ALT_THUMB_STILL_TIME = "alt_thumbnails_video_time_to_take_still_captures";
+    public static final String ALT_THUMB_ORIGINAL = "ORIGINAL";
+    public static final String ALT_THUMB_DEARROW_ORIGINAL = "DEARROW_ORIGINAL";
+    public static final String ALT_THUMB_DEARROW_STILLS = "DEARROW_STILLS";
+    public static final String ALT_THUMB_STILLS = "STILLS";
+    public static final String ALT_THUMB_TIME_BEGINNING = "BEGINNING";
+    public static final String ALT_THUMB_TIME_MIDDLE = "MIDDLE";
+    public static final String ALT_THUMB_TIME_END = "END";
+    public static final String DEARROW_DEFAULT_ENDPOINT = "https://dearrow-thumb.ajay.app";
     public static final String SPONSORBLOCK_BEHAVIOR_SKIP = "skip";
     public static final String SPONSORBLOCK_BEHAVIOR_SKIP_ONCE = "skip_once";
     public static final String SPONSORBLOCK_BEHAVIOR_BUTTON = "button";
@@ -781,6 +813,29 @@ public final class AppForgeSettings {
         DEFAULTS.put(KEY_SWIPE_TIMEOUT, "1000");
         DEFAULTS.put(KEY_SWIPE_MAGNITUDE_THRESHOLD, "45");
         DEFAULTS.put(KEY_SWIPE_VOLUME_SENSITIVITY, "1.0");
+        String[] seekbarOffByDefault = new String[] {
+                KEY_SEEKBAR_DISABLE_PRECISE_SEEKING,
+                KEY_SEEKBAR_ENABLE_CUSTOM_COLOR,
+                KEY_SEEKBAR_ENABLE_LARGE_FULLSCREEN,
+                KEY_SEEKBAR_ENABLE_SLIDE_TO_SEEK,
+                KEY_SEEKBAR_ENABLE_TAP_TO_SEEK,
+                KEY_SEEKBAR_HIDE_PLAYER_SEEKBAR,
+                KEY_SEEKBAR_HIDE_THUMBNAILS_SEEKBAR,
+                KEY_SEEKBAR_HIDE_TIMESTAMP
+        };
+        for (String key : seekbarOffByDefault) DEFAULTS.put(key, "false");
+        DEFAULTS.put(KEY_SEEKBAR_CUSTOM_COLOR, "#FFFF0000");
+        DEFAULTS.put(KEY_SEEKBAR_CUSTOM_ACCENT_COLOR, "#FFFF0000");
+        DEFAULTS.put(KEY_ALT_THUMB_HOME, ALT_THUMB_ORIGINAL);
+        DEFAULTS.put(KEY_ALT_THUMB_SUBSCRIPTIONS, ALT_THUMB_ORIGINAL);
+        DEFAULTS.put(KEY_ALT_THUMB_YOU, ALT_THUMB_ORIGINAL);
+        DEFAULTS.put(KEY_ALT_THUMB_PLAYER, ALT_THUMB_ORIGINAL);
+        DEFAULTS.put(KEY_ALT_THUMB_SEARCH, ALT_THUMB_ORIGINAL);
+        DEFAULTS.put(KEY_ALT_THUMB_DEARROW_ENABLED, "false");
+        DEFAULTS.put(KEY_ALT_THUMB_SHOW_API_TOAST, "false");
+        DEFAULTS.put(KEY_ALT_THUMB_API_ENDPOINT, DEARROW_DEFAULT_ENDPOINT);
+        DEFAULTS.put(KEY_ALT_THUMB_FAST_STILLS, "false");
+        DEFAULTS.put(KEY_ALT_THUMB_STILL_TIME, ALT_THUMB_TIME_MIDDLE);
     }
     private static volatile Context appContext;
     private static volatile SharedPreferences prefs;

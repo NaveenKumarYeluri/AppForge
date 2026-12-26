@@ -97,6 +97,9 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_RYD = 50;
     private static final int PAGE_SWIPE = 51;
     private static final int PAGE_SWIPE_OVERLAY_STYLE = 52;
+    private static final int PAGE_SEEKBAR = 53;
+    private static final int PAGE_ALT_THUMB = 54;
+    private static final int PAGE_ALT_THUMB_STILL_TIME = 55;
 
     private int colorBg;
     private int colorSurface;
@@ -328,6 +331,7 @@ public class AppForgeSettingsActivity extends Activity {
         if (page == PAGE_SPONSORBLOCK_SKIP_BUTTON_DURATION
                 || page == PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION) return PAGE_SPONSORBLOCK;
         if (page == PAGE_SWIPE_OVERLAY_STYLE) return PAGE_SWIPE;
+        if (page == PAGE_ALT_THUMB_STILL_TIME) return PAGE_ALT_THUMB;
         return PAGE_HOME;
     }
 
@@ -404,6 +408,12 @@ public class AppForgeSettingsActivity extends Activity {
             buildSwipeControlsPage();
         } else if (currentPage == PAGE_SWIPE_OVERLAY_STYLE) {
             buildSwipeOverlayStylePage();
+        } else if (currentPage == PAGE_SEEKBAR) {
+            buildSeekbarPage();
+        } else if (currentPage == PAGE_ALT_THUMB) {
+            buildAlternativeThumbnailsPage();
+        } else if (currentPage == PAGE_ALT_THUMB_STILL_TIME) {
+            buildAltThumbStillTimePage();
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -500,6 +510,9 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_RYD: return "Return YouTube Dislike";
             case PAGE_SWIPE: return "Swipe controls";
             case PAGE_SWIPE_OVERLAY_STYLE: return "Swipe overlay style";
+            case PAGE_SEEKBAR: return "Seekbar";
+            case PAGE_ALT_THUMB: return "Alternative thumbnails";
+            case PAGE_ALT_THUMB_STILL_TIME: return "Video time to take still captures from";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -569,6 +582,18 @@ public class AppForgeSettingsActivity extends Activity {
             addMenuCard("\u21C5", "Swipe controls",
                     "Brightness and volume gestures",
                     PAGE_SWIPE, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_SEEKBAR_DISABLE_PRECISE_SEEKING)) {
+            addMenuCard("\u25AC", "Seekbar",
+                    "Seekbar gestures, colors, size and visibility",
+                    PAGE_SEEKBAR, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_ALT_THUMB_HOME)) {
+            addMenuCard("\u25A3", "Alternative thumbnails",
+                    "DeArrow and still-capture thumbnails by surface",
+                    PAGE_ALT_THUMB, true);
             categories++;
         }
         List<Entry> player = visibleEntries(playerEntries());
@@ -2531,6 +2556,152 @@ public class AppForgeSettingsActivity extends Activity {
             return "Vertical overlay";
         }
         return "Horizontal overlay";
+    }
+
+    // ------------------------------------------------------------------
+    // Seekbar (ported from ReVanced Extended's Seekbar page)
+    // ------------------------------------------------------------------
+
+    private void buildSeekbarPage() {
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_DISABLE_PRECISE_SEEKING,
+                "Disable precise seeking gesture",
+                "Precise seeking gesture is enabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_ENABLE_CUSTOM_COLOR,
+                "Enable custom seekbar color",
+                "Original seekbar color is shown."));
+        addTextInputRow(AppForgeSettings.KEY_SEEKBAR_CUSTOM_COLOR,
+                "Custom seekbar color",
+                "The color of the seekbar",
+                "#FFFF0000");
+        addTextInputRow(AppForgeSettings.KEY_SEEKBAR_CUSTOM_ACCENT_COLOR,
+                "Custom seekbar accent color",
+                "The accent color of the seekbar",
+                "#FFFF0000");
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_ENABLE_LARGE_FULLSCREEN,
+                "Enable fullscreen large seekbar",
+                "Fullscreen seekbar is normal size."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_ENABLE_SLIDE_TO_SEEK,
+                "Enable slide to seek",
+                "Slide to seek is not enabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_ENABLE_TAP_TO_SEEK,
+                "Enable tap to seek",
+                "Tap to seek is disabled."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_HIDE_PLAYER_SEEKBAR,
+                "Hide video player seekbar",
+                "Video player seekbar is shown."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_HIDE_THUMBNAILS_SEEKBAR,
+                "Hide video thumbnails seekbar",
+                "Video thumbnails seekbar is shown."));
+        addToggleRow(new Entry(AppForgeSettings.KEY_SEEKBAR_HIDE_TIMESTAMP,
+                "Hide video timestamp",
+                "Timestamp is shown."));
+    }
+
+    // ------------------------------------------------------------------
+    // Alternative thumbnails (ported from ReVanced Extended's page)
+    // ------------------------------------------------------------------
+
+    private void buildAlternativeThumbnailsPage() {
+        addAltThumbSurfaceRow("Home tab", AppForgeSettings.KEY_ALT_THUMB_HOME);
+        addAltThumbSurfaceRow("Subscriptions tab", AppForgeSettings.KEY_ALT_THUMB_SUBSCRIPTIONS);
+        addAltThumbSurfaceRow("You tab", AppForgeSettings.KEY_ALT_THUMB_YOU);
+        addAltThumbSurfaceRow("Player playlists & recommendations",
+                AppForgeSettings.KEY_ALT_THUMB_PLAYER);
+        addAltThumbSurfaceRow("Search results", AppForgeSettings.KEY_ALT_THUMB_SEARCH);
+        addToggleRow(new Entry(AppForgeSettings.KEY_ALT_THUMB_DEARROW_ENABLED,
+                "DeArrow",
+                "DeArrow provides crowdsourced thumbnails for YouTube videos. These thumbnails are often more relevant than those provided by YouTube."));
+        addActionRow("Tap here to learn more about DeArrow",
+                "If enabled, video URLs will be sent to the API server and no other data is sent. If a video does not have DeArrow thumbnails, then the original or still captures are shown.",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        openExternalUrl("https://dearrow.ajay.app");
+                    }
+                });
+        addToggleRow(new Entry(AppForgeSettings.KEY_ALT_THUMB_SHOW_API_TOAST,
+                "Show a toast if API is not available",
+                "Toast is shown if DeArrow is not available."));
+        addTextInputRow(AppForgeSettings.KEY_ALT_THUMB_API_ENDPOINT,
+                "DeArrow API endpoint",
+                "The URL of the DeArrow thumbnail cache endpoint",
+                AppForgeSettings.DEARROW_DEFAULT_ENDPOINT);
+        addInfoRow("Still video captures",
+                "Still captures are taken from the beginning/middle/end of each video. These images are built into YouTube and no external API is used.");
+        addToggleRow(new Entry(AppForgeSettings.KEY_ALT_THUMB_FAST_STILLS,
+                "Use fast still captures",
+                "Using high quality still captures."));
+        addMenuCard("\u25B6", "Video time to take still captures from",
+                AppForgeAlternativeThumbnails.stillTimeLabel(AppForgeSettings.getString(
+                        AppForgeSettings.KEY_ALT_THUMB_STILL_TIME,
+                        AppForgeSettings.ALT_THUMB_TIME_MIDDLE)),
+                PAGE_ALT_THUMB_STILL_TIME, true);
+    }
+
+    private void addAltThumbSurfaceRow(String title, final String key) {
+        String current = AppForgeAlternativeThumbnails.modeLabel(
+                AppForgeSettings.getString(key, AppForgeSettings.ALT_THUMB_ORIGINAL));
+        addDialogRow("\u25A3", title, current, new Runnable() {
+            @Override
+            public void run() {
+                showAltThumbSurfaceDialog(key);
+            }
+        });
+    }
+
+    private void showAltThumbSurfaceDialog(final String key) {
+        final String[] values = new String[] {
+                AppForgeSettings.ALT_THUMB_ORIGINAL,
+                AppForgeSettings.ALT_THUMB_DEARROW_ORIGINAL,
+                AppForgeSettings.ALT_THUMB_DEARROW_STILLS,
+                AppForgeSettings.ALT_THUMB_STILLS
+        };
+        final String[] labels = new String[values.length];
+        for (int i = 0; i < values.length; i++) {
+            labels[i] = AppForgeAlternativeThumbnails.modeLabel(values[i]);
+        }
+        String current = AppForgeSettings.getString(key, AppForgeSettings.ALT_THUMB_ORIGINAL);
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Alternative thumbnails")
+                .setSingleChoiceItems(labels, checked,
+                        new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                AppForgeSettings.setString(key, values[which]);
+                                dialog.dismiss();
+                                renderPage();
+                            }
+                        })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void buildAltThumbStillTimePage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_ALT_THUMB_STILL_TIME,
+                AppForgeSettings.ALT_THUMB_TIME_MIDDLE,
+                new String[] {
+                        AppForgeSettings.ALT_THUMB_TIME_BEGINNING,
+                        AppForgeSettings.ALT_THUMB_TIME_MIDDLE,
+                        AppForgeSettings.ALT_THUMB_TIME_END
+                },
+                new String[] {
+                        "Beginning of video",
+                        "Middle of video",
+                        "End of video"
+                },
+                new String[] {
+                        "Take still captures from the beginning of each video.",
+                        "Take still captures from the middle of each video.",
+                        "Take still captures from the end of each video."
+                });
     }
 
     private Entry[] videoEntries() {
