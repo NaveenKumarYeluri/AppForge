@@ -192,11 +192,15 @@ not a stale build.
   timestamp.
 - Toggle custom seekbar color / large fullscreen seekbar / slide-to-seek /
   tap-to-seek / hide seekbar options and verify player overlay behavior.
+- Enable custom seekbar color, open fullscreen playback and check logcat for
+  `AppForgeSeekbar: Tinted custom timebar main=... accent=...`; the custom-drawn
+  timebar progress should show the configured color (verified red pixels across
+  the timebar on `test-2123-final13`).
 - In fullscreen, tap or drag on the timebar when tap/slide-to-seek is enabled;
   logcat should show `AppForgeSeekbar: Seekbar seek to ...ms (NN%)`.
 - Remaining follow-ups are tracked in `docs/known-issues.md` (precise seeking
-  gesture guard retest, custom-drawn timebar coloring, large seekbar/thumbnail
-  seekbar visuals).
+  gesture guard retest, distinct custom vs accent color check, large
+  seekbar/thumbnail seekbar visuals).
 
 ### Alternative thumbnails (ReVanced Extended-style)
 

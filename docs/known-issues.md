@@ -734,7 +734,8 @@ Use this template when adding an issue:
 - Status: **Menu + runtime implemented** (local test build `test-2123-final2`,
   Android 9, commit `bff7063`, bundle `1.9.20-patches20`); runtime fixes for
   duration parsing, tap/slide-to-seek and precise-seeking guard in `3904ee9` /
-  `1.9.20-patches21` (verified `test-2123-final7`).
+  `1.9.20-patches21` (verified `test-2123-final7`); custom-drawn timebar paint
+  tinting in `f18ef72` / `1.9.20-patches25` (verified `test-2123-final13`).
 - Settings: AppForge Settings -> Seekbar mirrors ReVanced Extended's Seekbar
   page: Disable precise seeking gesture, Enable custom seekbar color, Custom
   seekbar color, Custom seekbar accent color, Enable fullscreen large seekbar,
@@ -760,10 +761,15 @@ Use this template when adding an issue:
   - Disable precise seeking gesture now consumes a pull-up vertical MOVE over a
     visible timebar in `AppForgeSeekbar.onTouchEvent` as a best-effort guard;
     it is not a native fine-scrub hook and needs a focused gesture retest.
-  - Custom seekbar colors are applied best-effort to ProgressBar/background
-    views; YouTube's custom-drawn `Liuu` timebar may not be tinted until a
-    dedicated hook is found. Custom seekbar color vs accent color distinction is
-    approximate.
+  - Custom seekbar colors now recolor YouTube's custom-drawn InlineTimeBar
+    (`iuu` view on 21.23.485): `AppForgeSeekbar` reflectively sets the `Liuv`
+    palette Paint fields and `Lkdc` rounded-bar paint, and restores originals
+    when disabled. Verified Android 9 (`test-2123-final13`): log
+    `Tinted custom timebar main=ffff0000 accent=ffff0000` and red pixels across
+    timebar bounds `36,845-1505,949`. Normal ProgressBar/background tint
+    fallback uses custom seekbar color for the bar and accent for background.
+    Distinct custom color vs accent color visuals still need a focused check
+    (both default to red; mapping uses separate palette fields).
   - Fullscreen large seekbar uses a scaleY transform on the timebar child;
     visual alignment/size needs focused device verification.
   - Enable tap to seek / Enable slide to seek are now runtime verified on
@@ -777,8 +783,8 @@ Use this template when adding an issue:
     hides `time_bar_current_time`/`time_bar_total_time`. Visual verification in
     portrait/fullscreen remains pending.
 - Follow-up tasks (for a later session):
-  1. Locate the custom timebar drawable/progress methods (`iuu`/InlineTimeBar)
-     and tint custom/accent colors accurately.
+  1. Verify custom seekbar color vs custom accent color with two distinct colors
+     on the custom-drawn timebar and tune palette field mapping if needed.
   2. Retest the precise-seeking pull-up guard on device and tune direction/
      threshold if stock pull-up seeking still appears.
   3. Verify large fullscreen seekbar alignment and refine thumbnail-seekbar

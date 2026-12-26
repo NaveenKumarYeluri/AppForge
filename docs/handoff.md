@@ -4,21 +4,31 @@ Last updated: 2026-12-26
 
 ## Current release state
 
-- Latest source code commit on `main`: `efc9449` — `feat(misc): wire
-  centralized debug logging toggles and snapshot logs`
-- Latest published signed patch bundle: **`1.9.20-patches24`** on release
+- Latest source code commit on `main`: `f18ef72` — `fix(seekbar): tint
+  custom-drawn InlineTimeBar paints`
+- Latest published signed patch bundle: **`1.9.20-patches25`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches24`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches25`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches23` from
-  `269178f`, `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from
-  `3904ee9`.
+  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches24` from
+  `efc9449`, `1.9.20-patches23` from `269178f`, `1.9.20-patches22` from
+  `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches24`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches25`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-final13` for `f18ef72`:
+- Seekbar custom color on the custom-drawn `iuu` InlineTimeBar: enabling
+  Enable custom seekbar color logged
+  `AppForgeSeekbar: Tinted custom timebar main=ffff0000 accent=ffff0000`
+  in fullscreen `dQw4w9WgXcQ`; screenshot pixel analysis confirmed red pixels
+  across the timebar bounds `36,845-1505,949` (progress bar area). The helper
+  reflects into the `iuu` palette (`Liuv`/`Lkdc` Paint fields), preserving
+  originals for restore when disabled. Custom accent uses the same palette
+  mapping; a distinct main/accent color visual check is still pending.
 
 Using local test build `test-2123-final12` for `efc9449`:
 - Debug logging OFF (default): launching/playing `dQw4w9WgXcQ` produced no
@@ -366,8 +376,9 @@ options from `fefc86c`):
      hooks, native speed menu customisation, old speed menu, stream filter
      verification on VP9/AV1/HDR and mobile/Wi-Fi, Shorts quality runtime
      verification.
-   - Seekbar: custom-drawn timebar color hook, fullscreen large seekbar visual
-     check, thumbnail-only seekbar hiding, precise seeking guard visual test.
+   - Seekbar: fullscreen large seekbar visual check, thumbnail-only seekbar
+     hiding, precise seeking guard visual test, distinct custom vs accent color
+     visual check.
    - SponsorBlock: seekbar segment colors/markers, voting/square/length/create
      segment UI, leaderboard skip submission, undo/skip overlay visual test,
      mute/full actions, external JSON compatibility, numeric dialogs, refetch

@@ -152,24 +152,25 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `efc9449` (Miscellaneous centralized debug logging
-  toggles: Debug logging gate, proto summaries, stack traces, error toast and
-  recent-log debug snapshot; previous `269178f` added Alternative thumbnails
+- Latest code commit: `f18ef72` (Seekbar custom-drawn InlineTimeBar paint
+  tinting for custom/accent colors; previous `efc9449` wired Miscellaneous
+  centralized debug logging toggles; `269178f` added Alternative thumbnails
   DeArrow branding async cache, 404 miss/fallback and API-unavailable toast;
   `8cc398a` wired thumbnail URL rewrite via SpoofStreams, Video tap-and-hold
   speed + Shorts quality selection, Misc image-host rewrite; `3904ee9`
   finished Seekbar tap/slide seek and RYD Shorts gating/Misc client overlay
   label; `bff7063` ported Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches24` on release `v1.9.20`
+- Latest published bundle: `1.9.20-patches25` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  runtime bundles were `patches23` from `269178f`, `patches22` from `8cc398a`
-  and `patches21` from `3904ee9`).
+  runtime bundles were `patches24` from `efc9449`, `patches23` from `269178f`,
+  `patches22` from `8cc398a` and `patches21` from `3904ee9`).
 - Manager APK remains `1.9.20`.
 - Debug logging defaults OFF; enable Miscellaneous -> Debugging -> Debug
   logging before relying on `AppForge*` logcat lines in device tests.
 - Known open UI issues are tracked in `docs/known-issues.md` (Seekbar
-  follow-ups: custom-drawn timebar coloring, large seekbar/thumbnail seekbar
-  visuals, precise-seeking guard visual test; Alternative thumbnails
+  follow-ups: distinct custom vs accent color visual check, large
+  seekbar/thumbnail seekbar visuals, precise-seeking guard visual test;
+  Alternative thumbnails
   follow-ups: Still/DeArrow & Still captures fallback and API-toast device
   verification, Subscriptions/You/Player surface checks, persistent branding
   cache; Swipe controls follow-ups: fullscreen reach/restore edge cases,
