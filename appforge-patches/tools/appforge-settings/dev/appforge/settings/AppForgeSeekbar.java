@@ -15,6 +15,9 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -35,6 +38,10 @@ public final class AppForgeSeekbar {
             new WeakHashMap<View, Float>();
     private static final WeakHashMap<View, Drawable> TINTED_BACKGROUNDS =
             new WeakHashMap<View, Drawable>();
+    private static final WeakHashMap<Object, Integer> ORIGINAL_PAINT_COLORS =
+            new WeakHashMap<Object, Integer>();
+    private static final WeakHashMap<View, String> TINT_SIGNATURES =
+            new WeakHashMap<View, String>();
 
     private static volatile boolean gestureActive;
     private static volatile long gestureDurationMs;
@@ -377,10 +384,15 @@ public final class AppForgeSeekbar {
                         Float original = ORIGINAL_SCALE_Y.remove(bar);
                         if (original != null) bar.setScaleY(original);
                     }
-                    if (customColor) {
-                        tintSeekbar(bar);
-                    }
                 }
+                if (customColor) {
+                    if (bar != null) tintSeekbar(bar);
+                    tintCustomTimeBar(wrapper, bar);
+                } else {
+                    restoreCustomTimeBar();
+                }
+            } else {
+                restoreCustomTimeBar();
             }
         } catch (Throwable ignored) {
         }
@@ -412,13 +424,16 @@ public final class AppForgeSeekbar {
     private static void tintSeekbar(View bar) {
         try {
             int color = parseColor(AppForgeSettings.getString(
+                    AppForgeSettings.KEY_SEEKBAR_CUSTOM_COLOR, "#FFFF0000"),
+                    0xFFFF0000);
+            int accent = parseColor(AppForgeSettings.getString(
                     AppForgeSettings.KEY_SEEKBAR_CUSTOM_ACCENT_COLOR, "#FFFF0000"),
                     0xFFFF0000);
             if (bar instanceof ProgressBar) {
                 ((ProgressBar) bar).setProgressTintList(
                         android.content.res.ColorStateList.valueOf(color));
                 ((ProgressBar) bar).setProgressBackgroundTintList(
-                        android.content.res.ColorStateList.valueOf(0x55FFFFFF));
+                        android.content.res.ColorStateList.valueOf(accent));
             }
             Drawable background = bar.getBackground();
             if (background != null) {
@@ -431,6 +446,134 @@ public final class AppForgeSeekbar {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * Tints YouTube's custom-drawn InlineTimeBar view (obfuscated `iuu` on
+     * 21.23.485) by recoloring the Paint objects held in its `Liuv` palette.
+     */
+    private static void tintCustomTimeBar(View wrapper, View bar) {
+        try {
+            int mainColor = parseColor(AppForgeSettings.getString(
+                    AppForgeSettings.KEY_SEEKBAR_CUSTOM_COLOR, "#FFFF0000"),
+                    0xFFFF0000);
+            int accentColor = parseColor(AppForgeSettings.getString(
+                    AppForgeSettings.KEY_SEEKBAR_CUSTOM_ACCENT_COLOR, "#FFFF0000"),
+                    0xFFFF0000);
+            View target = findCustomTimeBarView(wrapper, bar);
+            if (target == null) return;
+            Object palette = findTimeBarPalette(target);
+            if (palette == null) return;
+            String signature = mainColor + ":" + accentColor;
+            if (signature.equals(TINT_SIGNATURES.get(target))) return;
+            String[] mainPaints = new String[] { "a", "b", "c", "d" };
+            String[] accentPaints = new String[] { "e", "f", "g", "h", "i", "l" };
+            for (String name : mainPaints) {
+                tintPaintField(palette, name, mainColor);
+            }
+            for (String name : accentPaints) {
+                tintPaintField(palette, name, accentColor);
+            }
+            // Rounded progress bar renderer (Kdc.a paint).
+            Object renderer = getFieldObject(palette, "z");
+            if (renderer != null) tintPaintField(renderer, "a", mainColor);
+            TINT_SIGNATURES.put(target, signature);
+            target.invalidate();
+            logAction("Tinted custom timebar main=" + Integer.toHexString(mainColor)
+                    + " accent=" + Integer.toHexString(accentColor));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static View findCustomTimeBarView(View wrapper, View bar) {
+        if (isCustomTimeBar(bar)) return bar;
+        if (isCustomTimeBar(wrapper)) return wrapper;
+        if (wrapper instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) wrapper;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (isCustomTimeBar(child)) return child;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isCustomTimeBar(View view) {
+        if (view == null) return false;
+        String name = view.getClass().getName();
+        if (name.endsWith(".iuu") || "iuu".equals(name)) return true;
+        return getFieldObject(view, "c") != null
+                && getFieldObject(view, "h") != null;
+    }
+
+    private static Object findTimeBarPalette(View view) {
+        Object direct = getFieldObject(view, "c");
+        if (direct != null && hasField(direct, "a")) return direct;
+        Object holder = getFieldObject(view, "h");
+        if (holder != null) {
+            Object nested = getFieldObject(holder, "a");
+            if (nested != null && hasField(nested, "a")) return nested;
+        }
+        return direct;
+    }
+
+    private static void tintPaintField(Object target, String fieldName, int color) {
+        try {
+            Object value = getFieldObject(target, fieldName);
+            if (!(value instanceof android.graphics.Paint)) return;
+            android.graphics.Paint paint = (android.graphics.Paint) value;
+            Integer original = ORIGINAL_PAINT_COLORS.get(paint);
+            if (original == null) {
+                original = paint.getColor();
+                ORIGINAL_PAINT_COLORS.put(paint, original);
+            }
+            if (paint.getColor() != color) paint.setColor(color);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void restoreCustomTimeBar() {
+        try {
+            if (ORIGINAL_PAINT_COLORS.isEmpty() && TINT_SIGNATURES.isEmpty()) return;
+            List<Object> paints = new ArrayList<Object>(ORIGINAL_PAINT_COLORS.keySet());
+            for (Object key : paints) {
+                if (!(key instanceof android.graphics.Paint)) continue;
+                Integer original = ORIGINAL_PAINT_COLORS.remove(key);
+                if (original != null) ((android.graphics.Paint) key).setColor(original);
+            }
+            TINT_SIGNATURES.clear();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean hasField(Object target, String name) {
+        return findField(target, name) != null;
+    }
+
+    private static Object getFieldObject(Object target, String name) {
+        try {
+            Field field = findField(target, name);
+            if (field == null) return null;
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Field findField(Object target, String name) {
+        if (target == null) return null;
+        Class<?> cls = target.getClass();
+        while (cls != null && cls != Object.class) {
+            try {
+                return cls.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                cls = cls.getSuperclass();
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static int parseColor(String value, int fallback) {
