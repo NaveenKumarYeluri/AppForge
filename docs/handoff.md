@@ -1,20 +1,49 @@
 # Session Handoff
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 ## Current release state
 
-- Latest source code commit on `main`: `bff7063` — `feat(seekbar,alt-thumbnails): port final ReVanced Extended seam menus`
-- Latest published signed patch bundle: **`1.9.20-patches20`** on release
+- Latest source code commit on `main`: `8cc398a` — `feat(runtime): wire
+  thumbnail URL rewrites, tap-hold speed and image host bypass`
+- Latest published signed patch bundle: **`1.9.20-patches22`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json`, contains `Seekbar`, `Alternative thumbnails`,
-  `Swipe controls`, `Return YouTube Dislike`, `SponsorBlock`, `Miscellaneous`,
-  `Video`, `General`, `FeedPatch` and `PlayerPatch`).
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches22`; contains
+  `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
+  Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
+  and `PlayerPatch`). Previous runtime fix bundle `1.9.20-patches21` came from
+  `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches20`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches22`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test builds `test-2123-final7`, `test-2123-final8` and
+`test-2123-final9` for `3904ee9` + `8cc398a` runtime batch:
+- Seekbar tap-to-seek and slide-to-seek verified in fullscreen `dQw4w9WgXcQ`
+  (`Seekbar seek to 77937ms (37%)`, `106500ms (50%)`, etc.) using the fixed
+  `time_bar_total_time` duration parsing and `AppForgePlayer.seekPlayerToMs`;
+  pull-up precise-seeking guard is wired best-effort in the shared touch hook.
+- RYD Shorts gating and Misc `Client: ...` overlay label are wired; RYD page
+  taps for percentage/estimated-likes labels used wrong row centers earlier and
+  still need a focused visual retest (`row 1 ~y350`, percentage row ~y950,
+  estimated likes ~y1380 on the RYD page).
+- Alternative thumbnails rewrite now works through
+  `SpoofStreams.prepareRequest`: on `test-2123-final7` switching DeArrow off
+  logged `AppForgeAlternativeThumbnails` rewrite to the original thumbnail and
+  the spoof request path `/vi/_euGKc9xGJA/maxres2.jpg`. DeArrow/Still fresh
+  request logs from the Home feed still need a focused check after toggling the
+  surfaces (uninstall/cache limits prevented observing the fresh DeArrow fetch).
+- Video custom tap-and-hold speed verified on `test-2123-final9`: holding the
+  player logged `AppForgeVideo: Touch hold speed 2.0x` and releasing logged
+  `AppForgeVideo: Touch hold speed restored 1.0x`. Three touch hooks coexist in
+  `qhd.s` in order Seekbar -> SwipeControls -> Video -> original.
+- Misc Bypass image region restrictions is wired into the same
+  `SpoofStreams.prepareRequest` image URL path (`AppForgeMisc.rewriteImageHost`
+  for yt3/lh3 URLs) but no live yt3/lh3 request log was captured yet.
+- SponsorBlock skip/undo overlay visual retest, Seekbar hide/large/color visuals
+  and RYD percentage/estimated labels remain pending on device.
 
 Using local test build `test-2123-final2` (Seekbar + Alternative thumbnails
 final menus, `bff7063`):
@@ -285,52 +314,55 @@ options from `fefc86c`):
 
 ## Next steps
 
-1. General menu follow-ups (see `docs/known-issues.md`):
-   - Implement/verify Remove viewer discretion dialog and Restore old settings
-     menus hooks when a stable target/video surface is available.
-   - Visual pass for Disable translucent status bar, gradient loading screen,
-     Splash screen style (Disabled/Color/Black and white), Phone/Automotive
-     form factors and Regular/Premium header logos.
-   - Verify start-page category deep links and the Spoof app version rows with
-     the optional Spoof app version patch applied; decide whether to add
-     ReVanced Extended's 20.05.46 / 20.13.41 targets.
-   - Add settings search/history if wanted so Show settings search history has
-     a visible effect.
-2. Remaining non-theme follow-ups:
-   - Exit fullscreen at end of video: needs a focused fullscreen playback test;
-     loop-video end-of-playback is verified.
-   - Player video quality overlay still opens an informational dialog rather
-     than changing YouTube's internal quality selection.
-   - Miniplayer style switching and External downloads launch need visual /
-     real downloader-package checks on device.
-   - Feed signed-in surfaces (You may like, related/history filter bars, show
-     more/album/Latest videos) and the search-bar suggestion keyword edge case
-     remain to be verified on a signed-in account.
-2. Remaining theme/UI item (explicitly excluded from the known-issues pass):
+1. Remaining runtime follow-ups (complete runtime wiring before theme work, per
+   user sequence; details in `docs/known-issues.md`):
+   - RYD: focused device retest of Dislikes as percentage / estimated likes;
+     native Like/Dislike button injection and compact styling still open.
+   - Alternative thumbnails: verify fresh DeArrow and Still capture requests on
+     Home/Search/Player surfaces; DeArrow branding timestamp/cache and HTTP 204
+     fallback; API-unavailable toast wiring.
+   - Misc: verify a live yt3/lh3 image-host rewrite; Bypass URL redirects,
+     debug logging gates/proto summaries/toast-on-error, feature-flags editor,
+     GmsCore update check, Android Studio client verification, App language
+     translation, share-sheet sanitise hook, device-dimension spoof and real
+     Sign in to TV popup test.
+   - Video: native quality selection/toasts/advanced/Premium/audio-language
+     hooks, native speed menu customisation, old speed menu, stream filter
+     verification on VP9/AV1/HDR and mobile/Wi-Fi, Shorts quality runtime
+     verification.
+   - Seekbar: custom-drawn timebar color hook, fullscreen large seekbar visual
+     check, thumbnail-only seekbar hiding, precise seeking guard visual test.
+   - SponsorBlock: seekbar segment colors/markers, voting/square/length/create
+     segment UI, leaderboard skip submission, undo/skip overlay visual test,
+     mute/full actions, external JSON compatibility, numeric dialogs, refetch
+     after settings change.
+   - Player: quality selection application, exit-fullscreen-at-end test,
+     miniplayer visuals, external downloader real launch.
+   - Feed: signed-in You may like / related/history filter bars / show more /
+     album cards / Latest videos visual checks and search suggestion edge case.
+   - General: viewer-discretion test video, old settings menu hook, settings
+     search history, status bar/gradient/splash visual checks, start-page
+     category links, Spoof target list.
+   - Swipe controls: fullscreen rotation/miniplayer restore edge cases,
+     press-to-swipe semantics, overlay visual checks, portrait decision,
+     color/number validation.
+2. Remaining theme/UI item (after runtime work):
    - Community post header "Subscribe" is Litho-rendered text (no TextView);
      stale-theme-cache was ruled out. Find its RichText/component paint color or
      drawable hook and map to accent.
    - Keep Chandan White default and Disable layout updates ON on the local test
      device between sessions.
-3. Test the full ad blocker on real ad surfaces and verify on 21.47.483 when
-   available:
-   - Feed/search promoted cards, shopping/merchandise shelves, Shorts ads,
-     video preroll/midroll, fullscreen interstitials and Shorts paid-promotion
-     labels.
-   - Watch `adb logcat -d | Select-String 'AppForgeAds'`; add any leaked
-     component identifier/path to `AppForgeAds.java`, rebuild helper DEX
-     (`-Target settings`) and rebuild local APK.
-   - Verify Shorts stays ad-free and the bottom nav remains 4 tabs (no
-     Notifications tab).
-4. After Java helper edits run:
-   `powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1`.
-5. Run `gradle test jar` in `appforge-patches`, build local APK with
-   `scripts/build-local-apk.ps1`, install and verify on Android 9.
-6. Commit, push, publish next bundle with
-   `gh workflow run patch-bundle.yml -f bundleVersion=1.9.20-patches13 -f releaseTag=v1.9.20`
-   (increment suffix for later releases).
-7. Update this file and `docs/known-issues.md`.
-8. Keep `%TEMP%` clean of obsolete screenshots/test build dirs.
+3. Device verification / build loop:
+   - After Java helper edits run
+     `powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1`.
+   - Run `gradle test jar` in `appforge-patches`, build a local APK with
+     `scripts/build-local-apk.ps1`, install and verify on Android 9.
+   - Commit, push and publish the next signed bundle with
+     `gh workflow run patch-bundle.yml -f bundleVersion=1.9.20-patches23 -f releaseTag=v1.9.20`
+     (increment suffix for later releases); verify `patch-bundle.json` after the
+     workflow finishes.
+   - Update `docs/handoff.md` and `docs/known-issues.md`.
+   - Keep `%TEMP%` clean of obsolete screenshots/test build dirs.
 
 ## Pending decisions / context
 

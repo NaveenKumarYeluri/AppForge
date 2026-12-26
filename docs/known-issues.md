@@ -376,20 +376,27 @@ Use this template when adding an issue:
     `SpoofStreams`, but the IOS_PRODUCER stream source returned no filtered
     formats in the test window (already AVC / no HDR or non-Wi-Fi max height);
     verify with a VP9/AV1/HDR source or mobile/Wi-Fi switch.
-  - Default Shorts quality settings are stored only; stream filtering currently
-    uses the regular video mobile/Wi-Fi quality keys.
+  - Default Shorts quality now selects the Shorts mobile/Wi-Fi quality keys
+    when the Shorts surface (`reel_watch_player`/`reel_recycler`) is active
+    (`8cc398a` / `1.9.20-patches22`); stream filtering verification on a real
+    Shorts feed is still pending.
   - Remember quality changes, quality change toasts, advanced quality menu,
-    Hide Premium quality options, Force original audio language, custom
-    tap-and-hold speed and Restore old playback speed menu are present in the
-    menu but runtime hooks are not fully wired/verified yet.
+    Hide Premium quality options, Force original audio language and Restore old
+    playback speed menu are present in the menu but runtime hooks are not fully
+    wired/verified yet.
+  - Custom tap-and-hold speed is wired (`8cc398a` / `1.9.20-patches22`) through
+    the shared player touch dispatcher hook (`AppForgeVideo.onPlayerTouch`):
+    after a 350 ms hold it applies the configured speed (default 2.0x) and
+    restores the previous speed on release/cancel/move. Verified Android 9
+    (`test-2123-final9`): `AppForgeVideo: Touch hold speed 2.0x` and
+    `Touch hold speed restored 1.0x`. The touch hook coexists in `qhd.s` in
+    order Seekbar -> SwipeControls -> Video -> original.
   - Custom playback speed menu currently affects the AppForge overlay Speed
     dialog (not YouTube's native speed menu); the speed change hook is injected
     but user-menu speed change/remember verification is still pending.
 - Follow-up tasks (for a later session):
-  1. Shorts quality runtime: track the Shorts player/stream quality picker,
-     apply `video_default_shorts_quality_mobile`/`_wifi` height filtering in
-     `SpoofStreams` (or a Shorts-specific filter hook), and verify remembered
-     Shorts quality across Shorts.
+  1. Verify Shorts quality height filtering on a live Shorts playback stream
+     and remembered Shorts quality across Shorts.
   2. Wire `Remember video quality changes`, `Show toast on video quality
      changes`, `Show advanced video quality menu` and `Hide Premium quality
      options` to the native YouTube quality menu/selection callbacks (find
@@ -398,9 +405,9 @@ Use this template when adding an issue:
   3. Force original audio language: pick the original/default audio track in
      the parsed streamingData/audio format list (inspect format fields and
      audioTrack metadata reflectively, then verify multi-language videos).
-  4. Custom tap-and-hold speed and Restore old playback speed menu: find the
-     player tap-and-hold speed callback and the old/native speed menu entry
-     points; route them through `AppForgeVideo` and test hold-to-2x.
+  4. Restore old playback speed menu and native speed menu hooks: find the
+     old/native speed menu entry points and route them through
+     `AppForgeVideo`; custom tap-and-hold speed is already verified.
   5. Native playback speed menu customisation: expose custom speeds/old menu in
      YouTube's own speed menu/sheet, not only the AppForge overlay dialog, and
      verify `Remember playback speed changes` after a native menu choice.
@@ -449,9 +456,10 @@ Use this template when adding an issue:
     `Fetched preferred ANDROID_REEL streams` and stays playable.
   - All 26 patches apply on 21.23.485; no `VerifyError`/crash.
 - Known limitations / follow-up:
-  - Bypass image region restrictions: `AppForgeMisc.rewriteImageHost` exists
-    (yt3/lh3 -> yt4.ggpht.com) but no stock image-loader hook is injected yet;
-    toggle is stored and currently UI-only.
+  - Bypass image region restrictions: `AppForgeMisc.rewriteImageHost`
+    (yt3/lh3 -> yt4.ggpht.com) is now wired into
+    `SpoofStreams.prepareRequest` image URL handling (`8cc398a` /
+    `1.9.20-patches22`); a live yt3/lh3 request log still needs verification.
   - Bypass URL redirects is stored; hooking YouTube's redirect URLs/intents is
     not wired yet.
   - Debug logging/protocol buffer/stack traces/show-toast-on-error are stored
@@ -460,8 +468,9 @@ Use this template when adding an issue:
   - Feature flags manager is an informational action; boolean feature-flag
     editing UI is not implemented.
   - Check for GmsCore updates is a stored toggle only (no update check intent).
-  - Show in Stats for nerds is stored only; client name is not injected into
-    YouTube's stats panel.
+  - Show in Stats for nerds is wired as a `Client: <name>` label in the AppForge
+    player overlay bar (`3904ee9` / `1.9.20-patches21`), not injected into
+    YouTube's native Stats for nerds panel yet.
   - Android Studio preferred client uses a best-effort `ANDROID_STUDIO` client
     request and falls back to AppForge's default clients if it fails; verify.
   - App language is stored only (Default/English); AppForge Settings UI is not
@@ -477,9 +486,8 @@ Use this template when adding an issue:
     playback keeps IOS_PRODUCER instead of switching to Android VR; exact
     ReVanced client option behavior differs.
 - Follow-up tasks (for a later session):
-  1. Bypass image region restrictions: inject a stock image-URL hook (e.g.
-     ImageView/loader URL or network request URL rewrite) that calls
-     `AppForgeMisc.rewriteImageHost` and verify yt3/lh3 -> yt4.ggpht.com images.
+  1. Bypass image region restrictions: verify a live yt3/lh3 image request is
+     rewritten to yt4.ggpht.com now that the SpoofStreams request hook is wired.
   2. Bypass URL redirects: locate YouTube's redirect URL/intent path and unwrap
      `youtube.com/redirect?q=` when the toggle is enabled.
   3. Debug toggles: gate AppForge `Log.i` output behind Debug logging, include
@@ -626,13 +634,15 @@ Use this template when adding an issue:
     than injected into YouTube's native Like/Dislike button text; native
     Like/Dislike button injection (and styling for `Compact Like button`) is
     not implemented yet.
-  - Show dislikes on Shorts is stored as a UI toggle; current overlay display
-    does not reliably distinguish Shorts vs regular watch page, so dislike text
-    may show on both surfaces (pending Shorts-specific surface detection).
+  - Show dislikes on Shorts is wired with `reel_watch_player`/`reel_recycler`
+    surface detection (`3904ee9` / `1.9.20-patches21`) and hides/disables the
+    overlay on Shorts unless the toggle is enabled; verify on a live Shorts
+    player still pending.
   - Compact Like button is stored only (no native like-button compact layout
     change); Dislikes as percentage and Show estimated likes are wired to the
     overlay label format but the device verification focused on the default
-    count label. Verify percentage/estimated-likes toggles visually.
+    count label. Earlier tap attempts missed row centers; retest percentage row
+    (~y950) and estimated likes row (~y1380) on the RYD page.
   - API results are cached only in memory (cleared on app restart); no
     persistent cache or offline stale fallback yet. Rate-limit/429 retry is
     basic (one retry after 700 ms).
@@ -644,7 +654,8 @@ Use this template when adding an issue:
   1. Inject dislikes into YouTube's native Like/Dislike button text/Litho
      converter (and implement Compact Like button styling) after inspecting
      `segmented_like_dislike_button` elements/Android 9 view tree.
-  2. Detect Shorts player surface reliably and honor Show dislikes on Shorts.
+  2. Test the Shorts surface gating on a live Shorts player and honor Show
+     dislikes on Shorts.
   3. Verify Dislikes as percentage and Show estimated likes visually on device,
      including videos with hidden/disabled likes.
   4. Add persistent/offline cache and configurable retry/backoff for RYD API
@@ -710,9 +721,10 @@ Use this template when adding an issue:
   5. Consider validation/error feedback for malformed hex colors/numbers.
 
 ### Seekbar (ReVanced-style options)
-- Status: **Menu + best-effort runtime implemented** (local test build
-  `test-2123-final2`, Android 9, commit `bff7063`, bundle
-  `1.9.20-patches20`).
+- Status: **Menu + runtime implemented** (local test build `test-2123-final2`,
+  Android 9, commit `bff7063`, bundle `1.9.20-patches20`); runtime fixes for
+  duration parsing, tap/slide-to-seek and precise-seeking guard in `3904ee9` /
+  `1.9.20-patches21` (verified `test-2123-final7`).
 - Settings: AppForge Settings -> Seekbar mirrors ReVanced Extended's Seekbar
   page: Disable precise seeking gesture, Enable custom seekbar color, Custom
   seekbar color, Custom seekbar accent color, Enable fullscreen large seekbar,
@@ -735,38 +747,39 @@ Use this template when adding an issue:
     `AppForgeSwipeControls.onTouchEvent` hooks are injected before the
     original player touch dispatcher (`qhd.s`).
 - Known limitations / follow-up:
-  - Disable precise seeking gesture is stored only; no bytecode hook disables
-    YouTube's precise-scrubbing gesture yet.
+  - Disable precise seeking gesture now consumes a pull-up vertical MOVE over a
+    visible timebar in `AppForgeSeekbar.onTouchEvent` as a best-effort guard;
+    it is not a native fine-scrub hook and needs a focused gesture retest.
   - Custom seekbar colors are applied best-effort to ProgressBar/background
-    views; YouTube's custom-drawn timebar may not be tinted until a dedicated
-    hook is found. Custom seekbar color vs accent color distinction is
+    views; YouTube's custom-drawn `Liuu` timebar may not be tinted until a
+    dedicated hook is found. Custom seekbar color vs accent color distinction is
     approximate.
   - Fullscreen large seekbar uses a scaleY transform on the timebar child;
     visual alignment/size needs focused device verification.
-  - Enable tap to seek / Enable slide to seek hook is injected and uses
-    `time_bar_total_time` parsing plus `AppForgePlayer.seekPlayerToMs`; focused
-    Android 9 runtime verification test still needed (tap/slide on fullscreen
-    timebar, ensure stock touch is not broken when disabled).
+  - Enable tap to seek / Enable slide to seek are now runtime verified on
+    Android 9 (`test-2123-final7`): duration parsing handles combined
+    `time_bar_total_time` text with controller duration fallback, and taps/slides
+    log `Seekbar seek to ...` calls to `AppForgePlayer.seekPlayerToMs` in
+    fullscreen `dQw4w9WgXcQ`.
   - Hide video player seekbar hides `watch_while_time_bar_view`; Hide video
     thumbnails seekbar currently hides `watch_while_time_bar_view_overlay`
     (approximate; may not hide only thumbnail previews); Hide video timestamp
-    hides `time_bar_current_time`/`time_bar_total_time`. Verify visuals in
-    portrait/fullscreen.
+    hides `time_bar_current_time`/`time_bar_total_time`. Visual verification in
+    portrait/fullscreen remains pending.
 - Follow-up tasks (for a later session):
-  1. Find/implement the precise-seeking gesture hook to honor Disable precise
-     seeking gesture.
-  2. Locate the custom timebar drawable/progress methods (`iuu`/InlineTimeBar)
+  1. Locate the custom timebar drawable/progress methods (`iuu`/InlineTimeBar)
      and tint custom/accent colors accurately.
-  3. Device-test tap/slide-to-seek timing, fullscreen rect detection and
-     duration parsing; verify no regressions when disabled and song/live
-     timestamps.
-  4. Verify large fullscreen seekbar alignment and refine thumbnail-seekbar
+  2. Retest the precise-seeking pull-up guard on device and tune direction/
+     threshold if stock pull-up seeking still appears.
+  3. Verify large fullscreen seekbar alignment and refine thumbnail-seekbar
      hiding to target only preview thumbnails.
+  4. Verify hide seekbar/timestamp/thumbnail visuals in portrait and fullscreen.
 
 ### Alternative thumbnails (ReVanced-style options)
-- Status: **Menu + settings/API helper implemented; thumbnail replacement hook
-  pending** (local test build `test-2123-final2`, Android 9, commit `bff7063`,
-  bundle `1.9.20-patches20`).
+- Status: **Menu + runtime URL rewrite implemented** (local test build
+  `test-2123-final2`, Android 9, commit `bff7063`, bundle
+  `1.9.20-patches20`); runtime rewrite wired in `8cc398a` /
+  `1.9.20-patches22` (verified rewrite + request path on `test-2123-final7`).
 - Settings: AppForge Settings -> Alternative thumbnails mirrors ReVanced
   Extended's page: Home tab, Subscriptions tab, You tab, Player playlists &
   recommendations, Search results (each opens a choice dialog: Original
@@ -797,31 +810,32 @@ Use this template when adding an issue:
     DeArrow & Still captures and Still captures; selecting stores the mode.
   - All 31 patches apply on 21.23.485; no `VerifyError`/crash.
 - Known limitations / follow-up:
-  - **Thumbnail replacement is not wired into YouTube's image loader yet**;
-    the menu/settings helper (`resolveThumbnailUrl`, API and still URL
-    builders) is ready but no stock thumbnail ImageView/URL hook is injected,
-    so thumbnails remain original at runtime.
-  - Show a toast if API is not available, DeArrow fallback-to-original/still
-    logic, and actual DeArrow thumbnail timestamp lookup need wiring once the
-    image hook exists.
+  - Thumbnail replacement is wired into `SpoofStreams.prepareRequest` (which
+    image requests already pass through) via
+    `AppForgeAlternativeThumbnails.resolveThumbnailUrl`, including `/vi_webp/`
+    ids and original fallback when DeArrow is off. Verified `test-2123-final7`:
+    rewrite log to `https://i.ytimg.com/vi/_euGKc9xGJA/maxres2.jpg` and spoof
+    request path `/vi/_euGKc9xGJA/maxres2.jpg`.
+  - DeArrow URL uses the no-timestamp endpoint (`?videoID=<id>`) because
+    `time=0` can return HTTP 204 while no-time returns 200 for valid videos.
+    DeArrow branding timestamp lookup/cache, automatic HTTP 204 fallback to
+    still/original, and the API-unavailable toast are not wired yet.
   - Per-surface mode resolution is best-effort based on search active/watch
-    page/navigation tab; feed/player playlist surfaces need verification after
-    hook wiring.
+    page/navigation tab; fresh DeArrow/Still capture request logs on
+    Home/Subscriptions/You/Search/Player surfaces need focused verification.
   - Still capture URL quality mapping uses maxres1-3 (high quality) and hq1-3
     (fast/medium); verify which YouTube still images look best on device.
 - Follow-up tasks (for a later session):
-  1. Locate YouTube's image loader/thumbnail URL construction hook (Glide/
-     Litho/Fresco request URL) and call
-     `AppForgeAlternativeThumbnails.resolveThumbnailUrl(originalUrl)` to
-     replace thumbnail URLs per surface; verify Home/Subscriptions/You/Search/
-     Player playlists.
+  1. Verify fresh DeArrow and Still capture request logs per surface after
+     toggling modes (Home/Subscriptions/You/Search/Player playlists).
   2. Wire DeArrow branding fetch (async + cache) to choose the best thumbnail
-     timestamp; fall back to still captures/original when DeArrow misses and
-     show API-unavailable toast when enabled.
-  3. Verify per-surface selection, fast vs high-quality still captures, and
-     Beginning/Middle/End still timing on device; tune mapping if needed.
-  4. Ensure original thumbnail fallback and no network requests when all
-     surfaces are Original or feature disabled.
+     timestamp, add automatic fallback to still captures/original when DeArrow
+     misses/returns 204, and show API-unavailable toast when enabled.
+  3. Tune per-surface detection if Player playlists/recommendations or
+     Subscriptions are misclassified on 21.23/21.47.
+  4. Verify fast vs high-quality still captures and Beginning/Middle/End still
+     timing on device; ensure no network requests when all surfaces are
+     Original/disabled.
 
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client

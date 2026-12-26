@@ -152,31 +152,34 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `bff7063` (final menus: Seekbar and Alternative
-  thumbnails menu ports; previous `55375e9` ported Swipe controls, `be66c76`
-  Return YouTube Dislike, `a49f099` SponsorBlock, `cf0aef3` Miscellaneous).
-- Latest published bundle: `1.9.20-patches20` on release `v1.9.20`
-  (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`).
+- Latest code commit: `8cc398a` (runtime wiring: Alternative thumbnails image
+  URL rewrite via SpoofStreams, Video tap-and-hold speed + Shorts quality
+  selection, Misc image-host rewrite; previous `3904ee9` finished Seekbar
+  tap/slide seek and RYD Shorts gating/Misc client overlay label; `bff7063`
+  ported Seekbar and Alternative thumbnails menus).
+- Latest published bundle: `1.9.20-patches22` on release `v1.9.20`
+  (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`;
+  previous runtime fix bundle was `1.9.20-patches21` from `3904ee9`).
 - Manager APK remains `1.9.20`.
 - Known open UI issues are tracked in `docs/known-issues.md` (Seekbar
-  follow-ups: precise seeking gesture hook, custom-drawn timebar coloring,
-  tap/slide-to-seek device test, large seekbar/thumbnail seekbar visuals;
-  Alternative thumbnails follow-ups: image-loader thumbnail URL hook, DeArrow
-  branding caching/fallback/toast wiring, per-surface verification, still
-  quality/timing tuning; Swipe controls follow-ups: fullscreen reach/restore
-  edge cases, press-to-swipe semantics, overlay visual checks, portrait gesture
-  decision, color/number validation; Return YouTube Dislike follow-ups: native
-  Like/Dislike button injection/compact styling, Shorts surface detection,
-  percentage/estimated-likes visual checks, persistent cache/API error UX;
-  SponsorBlock follow-ups: seekbar segment colors/markers, voting/square/length/
-  create segment UI, leaderboard skip submission, undo visual test, mute/full
-  action types, external SponsorBlock JSON compatibility, numeric dialogs;
-  Miscellaneous follow-ups: image-host/URL-redirect hooks, debug toggle gating/
-  proto logging, feature-flag editor, GmsCore update check, stats client label,
-  Android Studio client verification, App language translation, share-sheet
-  sanitisation, device-dimension spoofing, real Sign in to TV popup test;
-  Video follow-ups: Shorts quality runtime, quality hint/menu/audio-language
-  hooks, custom tap-hold/old speed menu hooks, native speed menu customisation;
+  follow-ups: custom-drawn timebar coloring, large seekbar/thumbnail seekbar
+  visuals, precise-seeking guard visual test; Alternative thumbnails
+  follow-ups: fresh DeArrow/Still surface request verification, DeArrow
+  branding timestamp/cache and 204 fallback, API-unavailable toast; Swipe
+  controls follow-ups: fullscreen reach/restore edge cases, press-to-swipe
+  semantics, overlay visual checks, portrait gesture decision, color/number
+  validation; Return YouTube Dislike follow-ups: native Like/Dislike button
+  injection/compact styling, percentage/estimated-likes visual retest,
+  persistent cache/API error UX; SponsorBlock follow-ups: seekbar segment
+  colors/markers, voting/square/length/create segment UI, leaderboard skip
+  submission, undo/skip overlay visual test, mute/full action types, external
+  SponsorBlock JSON compatibility, numeric dialogs; Miscellaneous follow-ups:
+  live image-host log check, URL-redirect hook, debug toggle gating/proto
+  logging, feature-flag editor, GmsCore update check, Android Studio client
+  verification, App language translation, share-sheet sanitisation,
+  device-dimension spoofing, real Sign in to TV popup test; Video follow-ups:
+  quality selection/toasts/advanced/Premium/audio-language hooks, native speed
+  menu customisation, old speed menu, Shorts quality runtime verification;
   General follow-ups: viewer-discretion test video, old settings menu hook,
   settings search history, visual status bar/gradient/splash checks, start-page
   category links, Spoof targets; theme-only: community post Subscribe accent;

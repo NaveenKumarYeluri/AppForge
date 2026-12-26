@@ -173,9 +173,13 @@ not a stale build.
 - Stream filters (Force AVC / Disable HDR / default quality max height) are
   applied in `SpoofStreams`; look for `Filtered video formats removed=...` when
   the spoofed stream offers filtered formats.
+- Custom tap and hold speed: hold on the player; check logcat for
+  `AppForgeVideo: Touch hold speed 2.0x` and
+  `AppForgeVideo: Touch hold speed restored 1.0x` (verified
+  `test-2123-final9`).
 - Remaining verification/limitations are tracked in `docs/known-issues.md`
   (Shorts quality runtime, quality toasts/advanced/premium/audio-language hooks,
-  custom tap-hold/old speed menu hooks, native YouTube speed menu).
+  old/native speed menu hooks, native YouTube speed menu).
 
 ### Player
 
@@ -191,8 +195,8 @@ not a stale build.
 - In fullscreen, tap or drag on the timebar when tap/slide-to-seek is enabled;
   logcat should show `AppForgeSeekbar: Seekbar seek to ...ms (NN%)`.
 - Remaining follow-ups are tracked in `docs/known-issues.md` (precise seeking
-  gesture hook, custom-drawn timebar coloring, tap/slide device test, large
-  seekbar/thumbnail seekbar visuals).
+  gesture guard retest, custom-drawn timebar coloring, large seekbar/thumbnail
+  seekbar visuals).
 
 ### Alternative thumbnails (ReVanced Extended-style)
 
@@ -207,9 +211,12 @@ not a stale build.
   returns JSON titles/thumbnails; `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=dQw4w9WgXcQ&time=10`
   returns image/webp; still capture URLs `i.ytimg.com/vi/<id>/maxres2.jpg` and
   `hq2.jpg` return 200.
-- Runtime thumbnail replacement hook is still pending (documented in
-  `docs/known-issues.md`); current verification covers menu/settings, surface
-  dialogs, API helper and still URL builders.
+- Runtime thumbnail replacement is wired through
+  `SpoofStreams.prepareRequest`: switch a surface to a mode/DeArrow and check
+  logcat for `AppForgeAlternativeThumbnails` rewrite lines and spoof request
+  paths (`/vi/<id>/maxres2.jpg` verified in original fallback on
+  `test-2123-final7`). Fresh DeArrow/Still requests and remaining follow-ups
+  are tracked in `docs/known-issues.md`.
 
 ### Swipe controls (ReVanced Extended-style)
 
@@ -251,8 +258,8 @@ not a stale build.
 - API failures should not crash; with Show a toast if API is not available on,
   a toast should appear; logcat logs `AppForgeRYD: API not available for ...`.
 - Remaining RYD follow-ups are tracked in `docs/known-issues.md` (native
-  Like/Dislike button injection/compact styling, Shorts surface detection,
-  percentage/estimated-likes visual checks, persistent cache/API error UX).
+  Like/Dislike button injection/compact styling, percentage/estimated-likes
+  visual retest, persistent cache/API error UX).
 
 ### SponsorBlock (ReVanced Extended-style)
 
@@ -310,6 +317,11 @@ not a stale build.
   client must return to Spoof video streams.
   - Default/AppForge client logs `Fetched IOS_PRODUCER streams` on watch.
   - Selecting Android Reel logs `Fetched preferred ANDROID_REEL streams`.
+  - With Show in Stats for nerds enabled, the AppForge overlay bar shows
+    `Client: <name>` (`3904ee9` / `1.9.20-patches21`).
+- Bypass image region restrictions rewrites yt3/lh3 image URLs in
+  `SpoofStreams.prepareRequest` (`AppForgeMisc.rewriteImageHost`); verify a
+  live yt3/lh3 request log if one appears.
 - Import / Export dialog: Copy copies JSON to clipboard (`AppForge settings
   copied`), Import validates JSON and toasts `Imported N settings`.
 - Disable 'Sign in to TV' popup: enable and launch a video; check
