@@ -4,20 +4,34 @@ Last updated: 2026-12-26
 
 ## Current release state
 
-- Latest source code commit on `main`: `269178f` — `feat(alt-thumbnails):
-  add DeArrow branding cache, miss fallback and API toast`
-- Latest published signed patch bundle: **`1.9.20-patches23`** on release
+- Latest source code commit on `main`: `efc9449` — `feat(misc): wire
+  centralized debug logging toggles and snapshot logs`
+- Latest published signed patch bundle: **`1.9.20-patches24`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches23`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches24`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches22` from
-  `8cc398a` and `1.9.20-patches21` from `3904ee9`.
+  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches23` from
+  `269178f`, `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from
+  `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches23`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches24`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-final12` for `efc9449`:
+- Debug logging OFF (default): launching/playing `dQw4w9WgXcQ` produced no
+  `AppForge*` runtime logs in logcat.
+- Enabled Debug logging + Log protocol buffer + Log stack traces + Show toast
+  on AppForge error in Miscellaneous -> Debugging: playback restored helper
+  logs (`AppForgeSpoof`, `AppForgeRYD`, `AppForgePlayer` overlay label) and
+  added compact proto summaries (`request body len=... preview=...`,
+  `ios_producer response len=12380 preview=...`).
+- Export debug logs logged `AppForgeMisc: Exported debug snapshot to clipboard`;
+  the snapshot now appends `Recent AppForge logs` from the in-memory ring.
+  Clear debug logs clears the ring. Show toast on error path is wired through
+  `AppForgeLog.warn(..., Throwable)` but was not triggered on device yet.
 
 Using local test builds `test-2123-final10` / `test-2123-final11` for `269178f`:
 - RYD overlay formatting verified visually with all three formatting toggles
@@ -343,10 +357,11 @@ options from `fefc86c`):
      fallback and API-unavailable toast on device; verify Subscriptions/You/
      Player playlist surface requests.
    - Misc: verify a live yt3/lh3 image-host rewrite; Bypass URL redirects,
-     debug logging gates/proto summaries/toast-on-error, feature-flags editor,
-     GmsCore update check, Android Studio client verification, App language
-     translation, share-sheet sanitise hook, device-dimension spoof and real
-     Sign in to TV popup test.
+     feature-flags editor, GmsCore update check, Android Studio client
+     verification, App language translation, share-sheet sanitise hook,
+     device-dimension spoof and real Sign in to TV popup test. Debug logging
+     gates, proto summaries, stack traces and recent-log snapshots are wired;
+     trigger the error-toast path once on device.
    - Video: native quality selection/toasts/advanced/Premium/audio-language
      hooks, native speed menu customisation, old speed menu, stream filter
      verification on VP9/AV1/HDR and mobile/Wi-Fi, Shorts quality runtime

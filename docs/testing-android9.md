@@ -316,9 +316,15 @@ not a stale build.
   App language, Sanitize sharing links, Spoof device dimensions.
 - Debugging submenu: Debug logging, Log protocol buffer, Log stack traces,
   Show toast on AppForge error, Export debug logs, Clear debug logs, Feature
-  flags manager. Export should toast `AppForge debug snapshot copied` and log
-  `AppForgeMisc: Exported debug snapshot to clipboard`; Clear logs
-  `Debug logs cleared`; Feature flags manager shows info toast.
+  flags manager. Debug logging defaults OFF: AppForge runtime logcat output
+  should be silent until it is enabled (verified `test-2123-final12`). With
+  Debug logging + Log protocol buffer ON, playback should log helper messages
+  and `request body len=... preview=...` / client `response len=...` summaries.
+  Export should toast `AppForge debug snapshot copied`, log
+  `AppForgeMisc: Exported debug snapshot to clipboard`, and append
+  `Recent AppForge logs`; Clear logs clears the snapshot; Feature flags manager
+  shows info toast. Show toast on error surfaces caught helper errors
+  (`AppForgeLog.warn(..., Throwable)`).
 - GmsCore submenu: Open GmsCore Settings launches microG settings
   (`app.revanced.android.gms/org.microg.gms.ui.SettingsActivity`); Check for
   GmsCore updates toggle is stored.

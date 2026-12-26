@@ -419,7 +419,8 @@ Use this template when adding an issue:
 
 ### Miscellaneous (ReVanced-style options)
 - Status: **Implemented** (local test build `test-2123-misc2`, Android 9,
-  commit `cf0aef3`, bundle `1.9.20-patches16`).
+  commit `cf0aef3`, bundle `1.9.20-patches16`); debug logging toggles wired in
+  `efc9449` / `1.9.20-patches24` (verified `test-2123-final12`).
 - Settings: AppForge Settings -> Miscellaneous mirrors ReVanced Extended's
   Miscellaneous page: Debugging (Debug logging, Log protocol buffer, Log stack
   traces, Show toast on AppForge error, Export debug logs, Clear debug logs,
@@ -462,9 +463,18 @@ Use this template when adding an issue:
     `1.9.20-patches22`); a live yt3/lh3 request log still needs verification.
   - Bypass URL redirects is stored; hooking YouTube's redirect URLs/intents is
     not wired yet.
-  - Debug logging/protocol buffer/stack traces/show-toast-on-error are stored
-    toggles; AppForge logging still logs at its normal info level and does not
-    yet gate/serialize proto buffers into exported snapshots.
+  - Debug logging toggles are wired through `AppForgeLog`
+    (`efc9449` / `1.9.20-patches24`): Debug logging gates all AppForge runtime
+    `Log.i`/`Log.w` output (helpers + SpoofStreams), Log protocol buffer adds
+    compact request/response byte summaries, Log stack traces appends throwable
+    stacks to warnings, and Show toast on AppForge error surfaces caught helper
+    errors via a throttled toast. Export debug logs appends `Recent AppForge
+    logs` from the in-memory ring; Clear debug logs clears it. Verified Android
+    9 (`test-2123-final12`): default OFF produced no AppForge runtime logs;
+    enabling Debug logging + Log protocol buffer restored helper logs and
+    proto summaries on playback; Export still logs its snapshot toast. Error
+    toast path is wired but not yet triggered on device, and stack-trace
+    formatting was not visually checked in logcat.
   - Feature flags manager is an informational action; boolean feature-flag
     editing UI is not implemented.
   - Check for GmsCore updates is a stored toggle only (no update check intent).
@@ -490,10 +500,9 @@ Use this template when adding an issue:
      rewritten to yt4.ggpht.com now that the SpoofStreams request hook is wired.
   2. Bypass URL redirects: locate YouTube's redirect URL/intent path and unwrap
      `youtube.com/redirect?q=` when the toggle is enabled.
-  3. Debug toggles: gate AppForge `Log.i` output behind Debug logging, include
-     proto buffer summaries when Log protocol buffer is on, include stack
-     traces when enabled, and show a toast on caught AppForge exceptions when
-     Show toast on error is on.
+  3. Debug toggles: trigger a caught AppForge error with Show toast on error
+     enabled to verify the toast, and inspect stack-trace logcat output with
+     Log stack traces enabled.
   4. Feature flags manager: build a boolean feature-flag list/editor page backed
      by AppForge settings or YouTube's flag overrides.
   5. GmsCore updates: implement Check for GmsCore updates (launch microG updater
