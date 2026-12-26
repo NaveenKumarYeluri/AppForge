@@ -4,16 +4,32 @@ Last updated: 2026-12-25
 
 ## Current release state
 
-- Latest source code commit on `main`: `be66c76` — `feat(ryd): port ReVanced Extended Return YouTube Dislike settings menu`
-- Latest published signed patch bundle: **`1.9.20-patches18`** on release
+- Latest source code commit on `main`: `55375e9` — `feat(swipecontrols): port ReVanced Extended Swipe controls settings menu`
+- Latest published signed patch bundle: **`1.9.20-patches19`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json`, contains `Return YouTube Dislike`, `SponsorBlock`,
-  `Miscellaneous`, `Video`, `General`, `FeedPatch` and `PlayerPatch`).
+  `patch-bundle.json`, contains `Swipe controls`, `Return YouTube Dislike`,
+  `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch` and
+  `PlayerPatch`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches18`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches19`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Using local test build `test-2123-swipe5` (Swipe controls menu port, `55375e9`):
+- Swipe controls page renders Enable brightness gesture, Enable volume gesture,
+  Enable press to swipe gesture, Enable haptic feedback, Save and restore
+  brightness, Enable auto-brightness gesture, Swipe overlay style, opacity,
+  brightness/volume colors, text size, timeout, magnitude threshold and volume
+  sensitivity.
+- In fullscreen `dQw4w9WgXcQ`, left-side upward swipe logged
+  `AppForgeSwipe: Swipe start kind=1`, `Brightness set 45% ... 100%` and OCR
+  confirmed `Brightness: 100%` overlay.
+- Right-side upward swipe logged `Volume set 2/16 ... 10/16` and OCR confirmed
+  `Volume: 63%` overlay.
+- Exiting fullscreen restored brightness (`Restored brightness -1.0`).
+- All 29 patches apply on 21.23.485; no `VerifyError`/crash. Remaining Swipe
+  controls follow-ups are tracked in `docs/known-issues.md`.
 
 Using local test build `test-2123-ryd3` (Return YouTube Dislike menu port,
 `be66c76`):

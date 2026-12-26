@@ -52,6 +52,8 @@ with a selectable theme engine and an in-app AppForge Settings screen.
   - `.../sponsorblock/SponsorBlockPatch.kt` — SponsorBlock menu keys and runtime registration.
   - `.../returnyoutubedislike/ReturnYouTubeDislikePatch.kt` — Return YouTube
     Dislike menu keys and runtime registration.
+  - `.../swipecontrols/SwipeControlsPatch.kt` — Swipe controls menu keys and
+    player touch-dispatcher hook.
   - `.../spoof/SpoofVideoStreamsPatch.kt` — playback hook wiring.
   - `.../settings/AppForgeSettingsDex.kt` — generated Base64 helper DEX.
   - `.../spoof/SpoofStreamsDex.kt` — generated Base64 helper DEX.
@@ -67,6 +69,8 @@ with a selectable theme engine and an in-app AppForge Settings screen.
     auto-skip/once-skip, overlay Skip/Undo, stats and JSON import/export),
     `AppForgeReturnYouTubeDislike.java` (Return YouTube Dislike runtime: public
     RYD API fetch/cache, overlay count/percentage/estimated likes),
+    `AppForgeSwipeControls.java` (Swipe controls runtime: fullscreen
+    brightness/volume swipe gestures, overlay, haptics, brightness restore),
     `AppForgeMisc.java`
     (Miscellaneous menu runtime: GmsCore launch, debug actions, Sign in to TV
     watcher, sharing URL sanitisation).
@@ -141,31 +145,33 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `be66c76` (Return YouTube Dislike menu port: enable,
-  Shorts dislikes, percentage, compact Like, estimated likes, API toast,
-  about link; RYD API background fetch/cache with timeout/retry, video-id/
-  playback-state hooks, overlay label, fallback overlay container resolution;
-  previous `a49f099` ported SponsorBlock, `cf0aef3` ported Miscellaneous,
-  `b85e8de` ported Video).
-- Latest published bundle: `1.9.20-patches18` on release `v1.9.20`
+- Latest code commit: `55375e9` (Swipe controls menu port: brightness/volume
+  fullscreen gestures, press-to-swipe, haptics, brightness save/restore,
+  auto-brightness, overlay style/opacity/colors/text/timeout, magnitude
+  threshold and volume sensitivity; previous `be66c76` ported Return YouTube
+  Dislike, `a49f099` ported SponsorBlock, `cf0aef3` ported Miscellaneous).
+- Latest published bundle: `1.9.20-patches19` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`).
 - Manager APK remains `1.9.20`.
-- Known open UI issues are tracked in `docs/known-issues.md` (Return YouTube
-  Dislike follow-ups: native Like/Dislike button injection/compact styling,
-  Shorts surface detection, percentage/estimated-likes visual checks,
-  persistent cache/API error UX; SponsorBlock follow-ups: seekbar segment
-  colors/markers, voting/square/length/create segment UI, leaderboard skip
-  submission, undo visual test, mute/full action types, external SponsorBlock
-  JSON compatibility, numeric dialogs; Miscellaneous follow-ups: image-host/
-  URL-redirect hooks, debug toggle gating/proto logging, feature-flag editor,
-  GmsCore update check, stats client label, Android Studio client verification,
-  App language translation, share-sheet sanitisation, device-dimension spoofing,
-  real Sign in to TV popup test; Video follow-ups: Shorts quality runtime,
-  quality hint/menu/audio-language hooks, custom tap-hold/old speed menu hooks,
-  native speed menu customisation; General follow-ups: viewer-discretion test
-  video, old settings menu hook, settings search history, visual status bar/
-  gradient/splash checks, start-page category links, Spoof targets; theme-only:
-  community post Subscribe accent; external: Location resets to US; Player
-  follow-ups: quality selection application, exit-fullscreen-at-end test,
-  miniplayer visual and external downloader launch; Feed follow-ups such as You
-  may like, related/history filter bar and show more button visual checks).
+- Known open UI issues are tracked in `docs/known-issues.md` (Swipe controls
+  follow-ups: fullscreen enter/exit brightness restore edge cases,
+  press-to-swipe semantics, overlay style/threshold/sensitivity visual checks,
+  portrait gesture decision, color/number validation; Return YouTube Dislike
+  follow-ups: native Like/Dislike button injection/compact styling, Shorts
+  surface detection, percentage/estimated-likes visual checks, persistent
+  cache/API error UX; SponsorBlock follow-ups: seekbar segment colors/markers,
+  voting/square/length/create segment UI, leaderboard skip submission, undo
+  visual test, mute/full action types, external SponsorBlock JSON compatibility,
+  numeric dialogs; Miscellaneous follow-ups: image-host/URL-redirect hooks,
+  debug toggle gating/proto logging, feature-flag editor, GmsCore update check,
+  stats client label, Android Studio client verification, App language
+  translation, share-sheet sanitisation, device-dimension spoofing, real Sign in
+  to TV popup test; Video follow-ups: Shorts quality runtime, quality hint/menu/
+  audio-language hooks, custom tap-hold/old speed menu hooks, native speed menu
+  customisation; General follow-ups: viewer-discretion test video, old settings
+  menu hook, settings search history, visual status bar/gradient/splash checks,
+  start-page category links, Spoof targets; theme-only: community post Subscribe
+  accent; external: Location resets to US; Player follow-ups: quality selection
+  application, exit-fullscreen-at-end test, miniplayer visual and external
+  downloader launch; Feed follow-ups such as You may like, related/history
+  filter bar and show more button visual checks).

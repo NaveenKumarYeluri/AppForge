@@ -652,6 +652,63 @@ Use this template when adding an issue:
   5. Verify 404/zero-data and timeout toast behavior with network disabled or
      API unavailable.
 
+### Swipe controls (ReVanced-style options)
+- Status: **Implemented** (local test build `test-2123-swipe5`, Android 9,
+  commit `55375e9`, bundle `1.9.20-patches19`).
+- Settings: AppForge Settings -> Swipe controls mirrors ReVanced Extended's
+  Swipe controls page: Enable brightness gesture, Enable volume gesture, Enable
+  press to swipe gesture, Enable haptic feedback, Save and restore brightness,
+  Enable auto-brightness gesture, Swipe overlay style (Horizontal overlay /
+  Vertical overlay), Swipe overlay background opacity (0-100), Swipe overlay
+  brightness color, Swipe overlay volume color, Swipe overlay text size (1-30),
+  Swipe overlay timeout (ms), Swipe magnitude threshold, Volume swipe
+  sensitivity.
+- Implementation: `SwipeControlsPatch.kt` marks all 14 keys applied and hooks
+  the player touch dispatcher (`qhd.s(MotionEvent)Z`, anchored on the
+  `"MA.dispatchTouchEvent"` string) before YouTube's touch handling;
+  `AppForgeSwipeControls.java` detects fullscreen via the decor/watch-player
+  bounds, handles left-half brightness and right-half volume vertical swipes,
+  press-to-swipe hold threshold, haptic ticks, brightness save/restore on
+  fullscreen exit/root detach, auto-brightness at minimum, and a custom
+  horizontal/vertical progress overlay with configurable colors/opacity/text
+  size/timeout. `AppForgePlayer` also calls brightness restore on player root
+  detach.
+- Verified Android 9 (`test-2123-swipe5`):
+  - Swipe controls category/page renders all toggles, style card, and text
+    inputs; toggling brightness/volume persisted.
+  - In fullscreen `dQw4w9WgXcQ`, left-side upward swipe logged
+    `AppForgeSwipe: Swipe start kind=1`, `Brightness set 45% ... 100%`, and
+    rendered `Brightness: 100%` overlay (OCR).
+  - Right-side upward swipe logged `Volume set 2/16 ... 10/16` and rendered
+    `Volume: 63%` overlay (OCR).
+  - Exiting fullscreen restored brightness (`AppForgeSwipe: Restored brightness
+    -1.0`).
+  - All 29 patches apply on 21.23.485; no `VerifyError`/crash.
+- Known limitations / follow-up:
+  - Gestures currently work only in fullscreen (matching the Reference option
+    descriptions); portrait player gestures are not supported.
+  - Brightness save/restore stores the window brightness override and restores
+    it when the player root detaches or a non-fullscreen touch occurs; full
+    enter/exit fullscreen edge cases (rotation changes while playing) need
+    focused verification.
+  - Press-to-swipe uses a 180 ms hold threshold; exact ReVanced semantics may
+    differ and need testing.
+  - Haptic feedback uses `HapticFeedbackConstants.VIRTUAL_KEY` ticks; overlays
+    are AppForge-drawn text/progress bars, not ReVanced pixel-identical styles.
+  - Volume sensitivity scales full-range vertical swipes (default 1.0); custom
+    tuning and stream selection (media volume only) need user verification.
+  - Invalid colors/numbers in text inputs fall back to defaults silently; no
+    validation toast.
+- Follow-up tasks (for a later session):
+  1. Test brightness save/restore entering/exiting fullscreen via rotation and
+     miniplayer transitions; restore on Activity stop as fallback.
+  2. Verify press-to-swipe semantics and tune hold threshold if needed.
+  3. Verify overlay style/opacity/color/text size/timeout/magnitude threshold
+     and volume sensitivity inputs on device (including Vertical overlay).
+  4. Add gesture support for portrait player if ReVanced parity requires it;
+     decide whether fullscreen-only matches target behavior.
+  5. Consider validation/error feedback for malformed hex colors/numbers.
+
 ### Location resets to US (external, not theme-related)
 - Status: Open / external. `SetClientSettingCommand: Failed to update client
   setting: I18N_REGION` occurs even with Default White stock theme and all

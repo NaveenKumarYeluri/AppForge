@@ -179,6 +179,28 @@ not a stale build.
 
 ### Player
 
+### Swipe controls (ReVanced Extended-style)
+
+- AppForge Settings -> Swipe controls should show: Enable brightness gesture,
+  Enable volume gesture, Enable press to swipe gesture, Enable haptic feedback,
+  Save and restore brightness, Enable auto-brightness gesture, Swipe overlay
+  style (Horizontal overlay / Vertical overlay), Swipe overlay background
+  opacity, Swipe overlay brightness color, Swipe overlay volume color, Swipe
+  overlay text size, Swipe overlay timeout, Swipe magnitude threshold, Volume
+  swipe sensitivity.
+- Enable brightness and volume gestures, open a video, enter fullscreen and
+  swipe vertically on the left half for brightness / right half for volume:
+  check logcat for `AppForgeSwipe: Swipe start kind=1/2`,
+  `Brightness set NN%` / `Volume set N/M`, and OCR the custom overlay text.
+- Brightness restore: after adjusting brightness, exit fullscreen and check
+  `AppForgeSwipe: Restored brightness ...`.
+- Toggle overlay style to Vertical overlay, adjust opacity/colors/text size/
+  timeout/threshold/sensitivity and verify visual changes.
+- Remaining follow-ups are tracked in `docs/known-issues.md` (fullscreen
+  rotation/enter-exit restore edge cases, press-to-swipe semantics, overlay
+  style/threshold/sensitivity visual checks, portrait gesture decision,
+  color/number validation).
+
 ### Return YouTube Dislike (ReVanced Extended-style)
 
 - AppForge Settings -> Return YouTube Dislike should show: Return YouTube
