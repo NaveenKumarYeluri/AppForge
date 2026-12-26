@@ -263,7 +263,35 @@ public final class AppForgeReturnYouTubeDislike {
             if (id != null && !id.isEmpty()) ensureFetch(id);
             return "";
         }
+        if (isShortsActive()) {
+            if (!showOnShorts()) return "";
+        } else {
+            try {
+                if (!AppForgePlayer.isWatchPageActive()) return "";
+            } catch (Throwable ignored) {
+            }
+        }
         return buildLabel(data);
+    }
+
+    private static boolean isShortsActive() {
+        try {
+            android.app.Activity activity = AppForgeSettings.getCurrentActivity();
+            if (activity == null) return false;
+            String pkg = activity.getPackageName();
+            String[] ids = new String[] { "reel_watch_player", "reel_recycler" };
+            for (String name : ids) {
+                int id = activity.getResources().getIdentifier(name, "id", pkg);
+                if (id == 0) continue;
+                android.view.View view = activity.findViewById(id);
+                if (view != null && view.getVisibility() == android.view.View.VISIBLE
+                        && view.getWidth() > 0 && view.getHeight() > 0) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static boolean showOnShorts() {

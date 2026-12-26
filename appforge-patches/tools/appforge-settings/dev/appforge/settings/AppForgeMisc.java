@@ -220,6 +220,38 @@ public final class AppForgeMisc {
         }
     }
 
+    /** Client indicator shown in AppForge's player overlay when enabled. */
+    public static String getStatsClientLabel() {
+        try {
+            if (!AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_MISC_SHOW_CLIENT_IN_STATS)) {
+                return "";
+            }
+            String client = AppForgeSettings.getString(
+                    AppForgeSettings.KEY_MISC_SPOOF_CLIENT_TYPE,
+                    AppForgeSettings.MISC_CLIENT_DEFAULT);
+            String name;
+            if (client == null || AppForgeSettings.MISC_CLIENT_DEFAULT.equals(client)) {
+                name = "IOS_PRODUCER";
+            } else if (AppForgeSettings.MISC_CLIENT_ANDROID_REEL.equals(client)) {
+                name = "ANDROID_REEL";
+            } else if (AppForgeSettings.MISC_CLIENT_ANDROID_REEL_NO_AUTH.equals(client)) {
+                name = "ANDROID_REEL_NO_AUTH";
+            } else if (AppForgeSettings.MISC_CLIENT_ANDROID_STUDIO.equals(client)) {
+                name = "ANDROID_STUDIO";
+            } else if (AppForgeSettings.MISC_CLIENT_ANDROID_VR.equals(client)) {
+                name = "ANDROID_VR";
+            } else if (AppForgeSettings.MISC_CLIENT_VISIONOS.equals(client)) {
+                name = "VISIONOS";
+            } else {
+                name = client;
+            }
+            return "Client: " + name;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
     // ------------------------------------------------------------------
     // Network / sharing helpers used by SpoofStreams and player helpers
     // ------------------------------------------------------------------

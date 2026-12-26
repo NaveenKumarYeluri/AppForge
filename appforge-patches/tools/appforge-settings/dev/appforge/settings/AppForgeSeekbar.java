@@ -42,6 +42,9 @@ public final class AppForgeSeekbar {
     private static volatile float gestureWidth;
     private static volatile long lastSeekTime;
     private static volatile WeakReference<Activity> activeActivityRef;
+    private static volatile boolean preciseGuardActive;
+    private static volatile float preciseDownX;
+    private static volatile float preciseDownY;
 
     private AppForgeSeekbar() {
     }
@@ -54,11 +57,46 @@ public final class AppForgeSeekbar {
     public static boolean onTouchEvent(MotionEvent event) {
         if (event == null) return false;
         try {
+            Activity activity = AppForgeSettings.getCurrentActivity();
+            if (activity != null && preciseSeekingDisabled()) {
+                int guardAction = event.getActionMasked();
+                if (guardAction == MotionEvent.ACTION_DOWN) {
+                    preciseGuardActive = false;
+                    if (isPlayerUiActive(activity) && isFullscreenActive(activity)) {
+                        Rect rect = findTimeBarRect(activity);
+                        if (rect != null) {
+                            float pad = 28f * activity.getResources().getDisplayMetrics().density;
+                            float gx = event.getRawX();
+                            float gy = event.getRawY();
+                            if (gx >= rect.left - pad && gx <= rect.right + pad
+                                    && gy >= rect.top - pad && gy <= rect.bottom + pad) {
+                                preciseGuardActive = true;
+                                preciseDownX = gx;
+                                preciseDownY = gy;
+                            }
+                        }
+                    }
+                } else if (guardAction == MotionEvent.ACTION_MOVE && preciseGuardActive) {
+                    float dx = event.getRawX() - preciseDownX;
+                    float dy = event.getRawY() - preciseDownY;
+                    float threshold = 28f
+                            * activity.getResources().getDisplayMetrics().density;
+                    if (dy < -threshold && Math.abs(dy) > Math.abs(dx) * 1.1f) {
+                        logAction("Blocked pull-up precise seeking gesture");
+                        return true;
+                    }
+                } else if (guardAction == MotionEvent.ACTION_UP
+                        || guardAction == MotionEvent.ACTION_CANCEL) {
+                    if (preciseGuardActive) {
+                        preciseGuardActive = false;
+                        return false;
+                    }
+                }
+            }
             if (!tapToSeekEnabled() && !slideToSeekEnabled()) {
                 gestureActive = false;
                 return false;
             }
-            Activity activity = AppForgeSettings.getCurrentActivity();
             if (activity == null) return false;
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
@@ -136,6 +174,15 @@ public final class AppForgeSeekbar {
     private static boolean slideToSeekEnabled() {
         try {
             return AppForgeSettings.isEnabled(AppForgeSettings.KEY_SEEKBAR_ENABLE_SLIDE_TO_SEEK);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean preciseSeekingDisabled() {
+        try {
+            return AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_SEEKBAR_DISABLE_PRECISE_SEEKING);
         } catch (Throwable ignored) {
             return false;
         }
@@ -230,12 +277,18 @@ public final class AppForgeSeekbar {
         try {
             int id = activity.getResources().getIdentifier(
                     "time_bar_total_time", "id", activity.getPackageName());
-            if (id == 0) return 0L;
-            View v = activity.findViewById(id);
-            if (!(v instanceof TextView)) return 0L;
-            CharSequence text = ((TextView) v).getText();
-            if (text == null) return 0L;
-            return parseTimeMs(text.toString());
+            if (id != 0) {
+                View v = activity.findViewById(id);
+                if (v instanceof TextView) {
+                    CharSequence text = ((TextView) v).getText();
+                    if (text != null) {
+                        long parsed = parseTimeMs(text.toString());
+                        if (parsed > 0L) return parsed;
+                    }
+                }
+            }
+            long duration = AppForgePlayer.playbackDurationMsQuiet();
+            return duration > 1000L ? duration : 0L;
         } catch (Throwable ignored) {
             return 0L;
         }
@@ -245,6 +298,19 @@ public final class AppForgeSeekbar {
         if (value == null) return 0L;
         String text = value.trim();
         if (text.isEmpty()) return 0L;
+        int slash = text.lastIndexOf('/');
+        if (slash >= 0 && slash + 1 < text.length()) {
+            text = text.substring(slash + 1).trim();
+        }
+        // Keep only the final time token (e.g. "3:33" from "1:20 / 3:33").
+        String[] tokens = text.split("\\s+");
+        for (int i = tokens.length - 1; i >= 0; i--) {
+            String token = tokens[i].trim();
+            if (token.matches("\\d+(?::\\d+){1,2}")) {
+                text = token;
+                break;
+            }
+        }
         String[] parts = text.split(":");
         try {
             long seconds = 0L;

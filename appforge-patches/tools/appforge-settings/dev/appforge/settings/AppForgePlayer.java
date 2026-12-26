@@ -1189,6 +1189,10 @@ public final class AppForgePlayer {
             if (rydLabel != null && !rydLabel.isEmpty()) {
                 bar.addView(makeStatusLabel(bar, rydLabel));
             }
+            final String clientLabel = AppForgeMisc.getStatsClientLabel();
+            if (clientLabel != null && !clientLabel.isEmpty()) {
+                bar.addView(makeStatusLabel(bar, clientLabel));
+            }
             ViewGroup.LayoutParams params;
             if (group instanceof FrameLayout) {
                 FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
@@ -1268,6 +1272,10 @@ public final class AppForgePlayer {
         String rydLabel = AppForgeReturnYouTubeDislike.getOverlayLabel();
         if (rydLabel != null && !rydLabel.isEmpty()) {
             sb.append("ryd:").append(rydLabel);
+        }
+        String clientLabel = AppForgeMisc.getStatsClientLabel();
+        if (clientLabel != null && !clientLabel.isEmpty()) {
+            sb.append("cs:").append(clientLabel);
         }
         return sb.toString();
     }
@@ -1350,6 +1358,35 @@ public final class AppForgePlayer {
     /** Quiet playback-time lookup used by the SponsorBlock polling loop. */
     static long playbackTimeMsQuiet() {
         return currentPlaybackTimeMsInternal(false);
+    }
+
+    /** Best-effort playback duration lookup via the player controller. */
+    static long playbackDurationMsQuiet() {
+        Object controller = getPlayerController();
+        if (controller == null) return 0L;
+        String[] methods = new String[] { "bf", "i", "g" };
+        for (String name : methods) {
+            try {
+                Class<?> type = controller.getClass();
+                while (type != null && type != Object.class) {
+                    try {
+                        Method method = type.getDeclaredMethod(name);
+                        if (method.getParameterTypes().length != 0) break;
+                        method.setAccessible(true);
+                        Object value = method.invoke(controller);
+                        if (value instanceof Long) {
+                            long duration = ((Long) value).longValue();
+                            if (duration > 1000L) return duration;
+                        }
+                        break;
+                    } catch (NoSuchMethodException missing) {
+                        type = type.getSuperclass();
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return 0L;
     }
 
     private static long currentPlaybackTimeMsInternal(boolean logErrors) {
