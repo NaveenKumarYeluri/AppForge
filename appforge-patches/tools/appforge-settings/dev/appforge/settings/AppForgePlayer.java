@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Handler;
@@ -133,6 +134,10 @@ public final class AppForgePlayer {
     private static volatile String currentVideoId = "";
     private static volatile boolean applyingViews;
     private static volatile String overlayBarSignature = "";
+    private static volatile WeakReference<View> overlayBarRef;
+    private static volatile WeakReference<TextView> rydInlineViewRef;
+    private static volatile WeakReference<View> rydInlineParentRef;
+    private static volatile String rydInlineSignature = "";
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private AppForgePlayer() {
@@ -1099,6 +1104,10 @@ public final class AppForgePlayer {
     // ------------------------------------------------------------------
 
     private static void installOverlayButtons() {
+        if (!isWatchPlayerVisible()) {
+            removeOverlayBar();
+            return;
+        }
         WeakReference<View> ref = overlayContainerRef;
         View container = ref == null ? null : ref.get();
         if (container == null || !(container instanceof ViewGroup)
@@ -1110,12 +1119,19 @@ public final class AppForgePlayer {
         try {
             String signature = buildOverlayBarSignature();
             View existing = group.findViewWithTag("appforge_overlay_bar");
+            if (existing == null) {
+                WeakReference<View> existingRef = overlayBarRef;
+                existing = existingRef == null ? null : existingRef.get();
+            }
             if (existing != null && signature.equals(overlayBarSignature)) return;
             if (existing != null && existing.getParent() instanceof ViewGroup) {
                 ((ViewGroup) existing.getParent()).removeView(existing);
             }
             overlayBarSignature = signature;
-            if (signature.isEmpty()) return;
+            if (signature.isEmpty()) {
+                overlayBarRef = null;
+                return;
+            }
             LinearLayout bar = new LinearLayout(container.getContext());
             bar.setTag("appforge_overlay_bar");
             bar.setOrientation(LinearLayout.HORIZONTAL);
@@ -1185,10 +1201,6 @@ public final class AppForgePlayer {
                     }
                 }));
             }
-            final String rydLabel = AppForgeReturnYouTubeDislike.getOverlayLabel();
-            if (rydLabel != null && !rydLabel.isEmpty()) {
-                bar.addView(makeStatusLabel(bar, rydLabel));
-            }
             final String clientLabel = AppForgeMisc.getStatsClientLabel();
             if (clientLabel != null && !clientLabel.isEmpty()) {
                 bar.addView(makeStatusLabel(bar, clientLabel));
@@ -1208,14 +1220,40 @@ public final class AppForgePlayer {
                         ViewGroup.LayoutParams.WRAP_CONTENT);
             }
             group.addView(bar, params);
+            overlayBarRef = new WeakReference<View>(bar);
             logAction("Overlay bar " + signature);
         } catch (Throwable error) {
             logAction("overlay buttons failed: " + error);
         }
     }
 
+    private static void removeOverlayBar() {
+        try {
+            WeakReference<View> ref = overlayBarRef;
+            View bar = ref == null ? null : ref.get();
+            if (bar != null && bar.getParent() instanceof ViewGroup) {
+                ((ViewGroup) bar.getParent()).removeView(bar);
+            }
+            if (bar == null) {
+                Activity activity = AppForgeSettings.getCurrentActivity();
+                View decor = activity != null && activity.getWindow() != null
+                        ? activity.getWindow().getDecorView() : null;
+                if (decor instanceof ViewGroup) {
+                    View tagged = decor.findViewWithTag("appforge_overlay_bar");
+                    if (tagged != null && tagged.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) tagged.getParent()).removeView(tagged);
+                    }
+                }
+            }
+            overlayBarRef = null;
+            overlayBarSignature = "";
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static View resolveFallbackOverlayContainer() {
         try {
+            if (!isWatchPlayerVisible()) return null;
             Activity activity = AppForgeSettings.getCurrentActivity();
             if (activity == null) return null;
             String className = activity.getClass().getName();
@@ -1268,10 +1306,6 @@ public final class AppForgePlayer {
         String sponsorLabel = AppForgeSponsorBlock.getOverlayButtonLabel();
         if (sponsorLabel != null && !sponsorLabel.isEmpty()) {
             sb.append("sb:").append(sponsorLabel);
-        }
-        String rydLabel = AppForgeReturnYouTubeDislike.getOverlayLabel();
-        if (rydLabel != null && !rydLabel.isEmpty()) {
-            sb.append("ryd:").append(rydLabel);
         }
         String clientLabel = AppForgeMisc.getStatsClientLabel();
         if (clientLabel != null && !clientLabel.isEmpty()) {
@@ -1416,9 +1450,202 @@ public final class AppForgePlayer {
         return 0L;
     }
 
-    /** Rebuilds the overlay button bar so Return YouTube Dislike text appears promptly. */
+    /** Rebuilds/updates the inline Return YouTube Dislike label below Like/Dislike. */
     static void refreshReturnYouTubeDislikeOverlay() {
-        refreshSponsorOverlay();
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Activity activity = AppForgeSettings.getCurrentActivity();
+                    View decor = activity != null && activity.getWindow() != null
+                            ? activity.getWindow().getDecorView() : null;
+                    updateInlineRyd(activity, decor);
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
+    /** Called from AppForgeTheme's throttled UI pass for the current screen. */
+    public static void applyRuntimeUi(Activity activity, View decor) {
+        try {
+            updateInlineRyd(activity, decor);
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (!isWatchPlayerVisible(activity)) {
+                removeOverlayBar();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** True when the current Activity has a visible attached watch player. */
+    public static boolean isWatchPlayerVisible() {
+        try {
+            return isWatchPlayerVisible(AppForgeSettings.getCurrentActivity());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isWatchPlayerVisible(Activity activity) {
+        try {
+            if (activity == null) return false;
+            String className = activity.getClass().getName();
+            if (className.startsWith("dev.appforge.")) return false;
+            if (activity.getWindow() == null) return false;
+            View decor = activity.getWindow().getDecorView();
+            if (decor == null) return false;
+            String pkg = decor.getContext().getPackageName();
+            int playerId = decor.getResources().getIdentifier(
+                    "watch_player", "id", pkg);
+            if (playerId == 0) return false;
+            View player = decor.findViewById(playerId);
+            if (player == null || !player.isAttachedToWindow()
+                    || player.getVisibility() != View.VISIBLE
+                    || player.getWidth() <= 0 || player.getHeight() <= 0) {
+                return false;
+            }
+            Rect visible = new Rect();
+            if (!player.getGlobalVisibleRect(visible)) return false;
+            return visible.width() > 0 && visible.height() > 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void updateInlineRyd(Activity activity, View decor) {
+        try {
+            if (activity == null || decor == null || !isWatchPlayerVisible(activity)) {
+                removeInlineRyd();
+                return;
+            }
+            String label = AppForgeReturnYouTubeDislike.getOverlayLabel();
+            if (label == null || label.isEmpty()) {
+                removeInlineRyd();
+                return;
+            }
+            View likeButton = findTextContentDescView(decor, "like this video");
+            if (likeButton == null) {
+                removeInlineRyd();
+                return;
+            }
+            Rect likeRect = new Rect();
+            if (!likeButton.getGlobalVisibleRect(likeRect)
+                    || likeRect.width() <= 0 || likeRect.height() <= 0) {
+                removeInlineRyd();
+                return;
+            }
+            FrameLayout container = findInlineRydContainer(decor);
+            if (container == null) {
+                removeInlineRyd();
+                return;
+            }
+            Rect containerRect = new Rect();
+            if (!container.getGlobalVisibleRect(containerRect)) {
+                removeInlineRyd();
+                return;
+            }
+            int density = (int) Math.max(1f,
+                    activity.getResources().getDisplayMetrics().density);
+            int left = likeRect.left - containerRect.left + density;
+            int top = likeRect.bottom - containerRect.top + density;
+            int maxTop = container.getHeight() - 20 * density;
+            if (maxTop > 0 && top > maxTop) {
+                removeInlineRyd();
+                return;
+            }
+            String signature = label + "@" + left + "," + top;
+            WeakReference<TextView> viewRef = rydInlineViewRef;
+            TextView view = viewRef == null ? null : viewRef.get();
+            if (view == null) {
+                view = new TextView(container.getContext());
+                view.setTag("appforge_ryd_inline");
+                view.setTextSize(11f);
+                view.setTextColor(0xFF606060);
+                view.setSingleLine(true);
+                view.setIncludeFontPadding(false);
+                view.setBackgroundColor(0x00000000);
+                view.setPadding(0, 0, 0, 0);
+                rydInlineViewRef = new WeakReference<TextView>(view);
+                rydInlineParentRef = new WeakReference<View>(container);
+            } else {
+                WeakReference<View> parentRef = rydInlineParentRef;
+                View oldParent = parentRef == null ? null : parentRef.get();
+                if (oldParent != container && view.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) view.getParent()).removeView(view);
+                }
+                rydInlineParentRef = new WeakReference<View>(container);
+            }
+            if (view.getParent() == null) {
+                container.addView(view);
+            }
+            if (!signature.equals(rydInlineSignature)) {
+                view.setText(label);
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START);
+                params.leftMargin = left;
+                params.topMargin = Math.max(0, top);
+                view.setLayoutParams(params);
+                rydInlineSignature = signature;
+            }
+            if (view.getVisibility() != View.VISIBLE) view.setVisibility(View.VISIBLE);
+        } catch (Throwable ignored) {
+            removeInlineRyd();
+        }
+    }
+
+    private static void removeInlineRyd() {
+        try {
+            WeakReference<TextView> ref = rydInlineViewRef;
+            TextView view = ref == null ? null : ref.get();
+            if (view != null && view.getParent() instanceof ViewGroup) {
+                ((ViewGroup) view.getParent()).removeView(view);
+            }
+            rydInlineViewRef = null;
+            rydInlineParentRef = null;
+            rydInlineSignature = "";
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static View findTextContentDescView(View root, String needle) {
+        try {
+            if (root == null || root.getVisibility() != View.VISIBLE) return null;
+            CharSequence desc = root.getContentDescription();
+            if (desc != null && desc.toString().toLowerCase(java.util.Locale.ROOT)
+                    .contains(needle)) {
+                return root;
+            }
+            if (root instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) root;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View found = findTextContentDescView(group.getChildAt(i), needle);
+                    if (found != null) return found;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static FrameLayout findInlineRydContainer(View decor) {
+        try {
+            String pkg = decor.getContext().getPackageName();
+            int id = decor.getResources().getIdentifier(
+                    "bottom_ui_container", "id", pkg);
+            if (id != 0) {
+                View found = decor.findViewById(id);
+                if (found instanceof FrameLayout) return (FrameLayout) found;
+            }
+            View content = decor.findViewById(android.R.id.content);
+            if (content instanceof FrameLayout) return (FrameLayout) content;
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /** Rebuilds the overlay button bar so SponsorBlock Skip/Undo actions appear promptly. */

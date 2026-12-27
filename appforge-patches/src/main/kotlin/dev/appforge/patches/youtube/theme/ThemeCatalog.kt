@@ -475,18 +475,19 @@ internal object ThemeCatalog {
             put("yt_white2", bg)
             put("yt_white3", bg)
             put("yt_white4", bg)
-            // In light themes yt_black1 is YouTube's brand-black / filled
-            // button background role (subscribe, selected controls). Map it to
-            // the accent while body text stays neutral.
-            put("yt_black1", accent)
+            // Keep dark neutral roles neutral: yt_black1 / material_grey_850/900
+            // are used by default profile placeholders, image placeholders and
+            // neutral icons as well as filled buttons. Accent is applied to
+            // Subscribe buttons/selected controls at runtime instead of here.
+            put("yt_black1", text)
             put("yt_black1_opacity95", withAlpha(text, 0xF2))
             put("yt_black1_opacity98", withAlpha(text, 0xFA))
             put("yt_black0", text)
             put("yt_black2", text)
             put("yt_black3", text)
             put("yt_black4", text)
-            put("material_grey_850", accent)
-            put("material_grey_900", accent)
+            put("material_grey_850", text)
+            put("material_grey_900", text)
         } else {
             putWithOpacityVariants("yt_black1", bg)
             put("yt_black0", bg)
@@ -560,7 +561,7 @@ internal object ThemeCatalog {
         // aliases above. Override them per light/dark mode so subscribe,
         // comments sort, channel tabs and community buttons remain readable.
         put("yt_ref_color_constants_baseline_black_black0", if (light) text else bg)
-        put("yt_ref_color_constants_baseline_black_black1", if (light) accent else bg)
+        put("yt_ref_color_constants_baseline_black_black1", if (light) text else bg)
         put("yt_ref_color_constants_baseline_black_black2", if (light) text else bg)
         put("yt_ref_color_constants_baseline_black_black3", if (light) text else bg)
         put("yt_ref_color_constants_baseline_black_black4", if (light) text else bg)

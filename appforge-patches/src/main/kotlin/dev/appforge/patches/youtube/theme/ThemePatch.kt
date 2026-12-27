@@ -133,63 +133,59 @@ class ThemePatch : BytecodePatch() {
         injectHardcodedColorHook(context)
         injectInterfaceThemeHook(context)
         injectPivotBarHook(context)
-        injectRichTextAccentHook(context)
+        injectTextDrawableBackgroundHook(context)
     }
 
     /**
-     * Community post headers render their "Subscribe" action as Litho RichText
-     * with a ForegroundColorSpan whose neutral text color ignores the normal
-     * resource overrides. Hook the RichText style-to-spannable converter so
-     * AppForgeTheme.tintSubscribeText can recolor a neutral Subscribe span to
-     * the active theme accent (custom themes only; stock themes stay intact).
+     * Litho renders text through a TextDrawable (a Drawable holding a Layout and
+     * CharSequence). Hook its draw(Canvas) entry so AppForgeTheme can paint an
+     * accent pill background and white text for community post "Subscribe"
+     * actions without replacing the drawable (preserving touch/click spans).
      */
-    private fun injectRichTextAccentHook(context: BytecodeContext) {
-        val adjustMethod = ImmutableMethodReference(
+    private fun injectTextDrawableBackgroundHook(context: BytecodeContext) {
+        val beforeDraw = ImmutableMethodReference(
             THEME_HELPER_CLASS,
-            "tintSubscribeText",
-            listOf("Ljava/lang/CharSequence;"),
-            "Ljava/lang/CharSequence;"
+            "beforeTextDrawableDraw",
+            listOf("Ljava/lang/Object;", "Landroid/graphics/Canvas;"),
+            "V"
         )
+        val hooked = HashSet<String>()
         for (classDef in context.classes.toList()) {
             if (classDef.type.startsWith("Ldev/appforge/")) continue
-            for (method in classDef.methods.toList()) {
-                if (method.returnType != "Ljava/lang/CharSequence;") continue
-                if (method.parameterTypes.isEmpty() ||
-                    method.parameterTypes[0] != "Ljava/lang/String;"
-                ) {
-                    continue
-                }
-                val impl = method.implementation ?: continue
-                val instructions = impl.instructions.toList()
-                val buildsForegroundSpan = instructions.any { instruction ->
-                    val reference =
-                        (instruction as? ReferenceInstruction)?.reference
-                    when (reference) {
-                        is TypeReference ->
-                            reference.type == "Landroid/text/style/ForegroundColorSpan;"
-                        is MethodReference ->
-                            reference.definingClass == "Landroid/text/style/ForegroundColorSpan;"
-                        else -> false
-                    }
-                }
-                if (!buildsForegroundSpan) continue
-                val returnObjects = instructions.withIndex().filter {
-                    it.value.opcode == Opcode.RETURN_OBJECT
-                }
-                if (returnObjects.isEmpty()) continue
-                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
-                for ((index, instruction) in returnObjects.sortedByDescending { it.index }) {
-                    val register = (instruction as? OneRegisterInstruction)?.registerA ?: continue
-                    mutable.insertInstruction(
-                        index,
-                        SettingsRuntime.singleRegisterInvoke(register, adjustMethod)
-                    )
-                    mutable.insertInstruction(
-                        index + 1,
-                        BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, register)
-                    )
-                }
+            if (hooked.contains(classDef.type)) continue
+            val hasLayoutField = classDef.fields.any { it.type == "Landroid/text/Layout;" }
+            val hasText = classDef.fields.any { it.type == "Ljava/lang/CharSequence;" }
+            if (!hasLayoutField || !hasText) continue
+            val drawMethod = classDef.methods.firstOrNull { method ->
+                method.name == "draw" &&
+                    method.returnType == "V" &&
+                    method.parameterTypes == listOf("Landroid/graphics/Canvas;") &&
+                    method.implementation != null
+            } ?: continue
+            val mutable = SettingsRuntime.mutableMethod(context, classDef, drawMethod)
+            val impl = mutable.implementation ?: continue
+            val thisReg = impl.registerCount - 2
+            val canvasReg = impl.registerCount - 1
+            if (thisReg < 0 || canvasReg < 0) continue
+            val invoke = if (thisReg <= 15 && canvasReg <= 15) {
+                BuilderInstruction35c(
+                    Opcode.INVOKE_STATIC,
+                    2,
+                    thisReg,
+                    canvasReg,
+                    0, 0, 0,
+                    beforeDraw
+                )
+            } else {
+                com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction3rc(
+                    Opcode.INVOKE_STATIC_RANGE,
+                    thisReg,
+                    2,
+                    beforeDraw
+                )
             }
+            mutable.insertInstruction(0, invoke)
+            hooked.add(classDef.type)
         }
     }
 

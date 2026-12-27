@@ -315,7 +315,7 @@ public final class AppForgeReturnYouTubeDislike {
             if (!showOnShorts()) return "";
         } else {
             try {
-                if (!AppForgePlayer.isWatchPageActive()) return "";
+                if (!AppForgePlayer.isWatchPlayerVisible()) return "";
             } catch (Throwable ignored) {
             }
         }
