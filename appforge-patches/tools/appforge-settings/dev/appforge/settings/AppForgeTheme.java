@@ -84,8 +84,8 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Map<Drawable, Boolean> UI_SUBSCRIBE_MOUNT_LOGGED =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
-    private static final Map<View, Boolean> UI_AVATAR_FILTERED =
-            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<Drawable, Integer> UI_AVATAR_FILTERED =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Map<Drawable, Boolean> UI_PLACEHOLDER_FILTERED =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
     private static final Map<Object, Integer> UI_COMPONENT_HOST_TEXT =
@@ -1049,11 +1049,15 @@ public final class AppForgeTheme {
             if (!text.startsWith("go to channel")) return;
             Drawable drawable = image.getDrawable();
             if (drawable instanceof android.graphics.drawable.VectorDrawable) {
-                if (UI_AVATAR_FILTERED.put(image, Boolean.TRUE) == null) {
-                    image.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                Integer applied = UI_AVATAR_FILTERED.get(drawable);
+                if (applied == null || applied.intValue() != neutralColor) {
+                    // Filter the placeholder drawable itself, not the ImageView,
+                    // so a real avatar bitmap loaded later is never tinted/held
+                    // back waiting for a UI pass to clear the filter.
+                    drawable.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                    drawable.invalidateSelf();
+                    UI_AVATAR_FILTERED.put(drawable, Integer.valueOf(neutralColor));
                 }
-            } else if (UI_AVATAR_FILTERED.remove(image) != null) {
-                image.clearColorFilter();
             }
         } catch (Throwable ignored) {
         }
@@ -1163,13 +1167,18 @@ public final class AppForgeTheme {
     private static void maybeTintShortsShelfIcon(Activity activity, ImageView image,
                                                  int accent) {
         if (!(image.getParent() instanceof ViewGroup)) return;
+        // The Shorts shelf logo is unlabeled. Channel/profile avatars are larger
+        // labeled rows ("Go to channel ...", 204px tall) and must never be
+        // replaced by the Shorts icon or their pending image load disturbed.
+        CharSequence description = image.getContentDescription();
+        if (description != null && description.toString().trim().length() > 0) return;
         ViewGroup parent = (ViewGroup) image.getParent();
         int width = image.getWidth();
         int height = image.getHeight();
         if (width < 90 || width > 130 || height < 90 || height > 130) return;
         if (image.getLeft() > parent.getWidth() / 4) return;
         if (parent.getWidth() < 800 || parent.getHeight() < 120
-                || parent.getHeight() > 220) return;
+                || parent.getHeight() > 190) return;
         boolean hasTrailingIcon = false;
         for (int i = 0; i < parent.getChildCount(); i++) {
             View sibling = parent.getChildAt(i);
@@ -1202,12 +1211,14 @@ public final class AppForgeTheme {
                 image.setImageDrawable(icon);
                 image.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
                 UI_SHORTS_ICON.put(image, Integer.valueOf(accent));
+                AppForgeLog.info("AppForgeTheme", "Tinted Shorts shelf icon");
                 return;
             }
         } catch (Throwable ignored) {
         }
         image.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
         UI_SHORTS_ICON.put(image, Integer.valueOf(accent));
+        AppForgeLog.info("AppForgeTheme", "Tinted Shorts shelf icon (fallback)");
     }
 
     private static void fixYoutubeSettingsRows(Activity activity, View root) {

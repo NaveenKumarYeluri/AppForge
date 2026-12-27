@@ -228,11 +228,13 @@ public final class AppForgeAlternativeThumbnails {
                         rewritten = fallbackUrlForMode(originalUrl, videoId, mode);
                     }
                 } else {
-                    // First request for this video: use DeArrow immediately and
-                    // resolve branding asynchronously so later requests can use
-                    // the best timestamp or fall back on a miss.
+                    // First request for this video: load the immediate fallback
+                    // (original thumbnail / still capture) while resolving DeArrow
+                    // branding asynchronously. Requesting DeArrow before knowing
+                    // it exists returned 404s and left placeholders stuck until a
+                    // later scroll/rebind retried the fallback.
                     scheduleBrandingFetch(videoId, endpoint);
-                    rewritten = buildDeArrowThumbnailUrl(videoId, -1.0);
+                    rewritten = fallbackUrlForMode(originalUrl, videoId, mode);
                 }
             } else if (AppForgeSettings.ALT_THUMB_DEARROW_ORIGINAL.equals(mode)) {
                 return originalUrl;
