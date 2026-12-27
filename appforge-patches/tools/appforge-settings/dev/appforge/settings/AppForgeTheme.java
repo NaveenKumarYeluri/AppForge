@@ -17,6 +17,8 @@ import android.view.Window;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import java.lang.reflect.Field;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -73,6 +75,8 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<View, Integer> UI_SHORTS_ICON =
             Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<Object, Integer> UI_COMPONENT_HOST_TEXT =
+            Collections.synchronizedMap(new WeakHashMap<Object, Integer>());
 
     private AppForgeTheme() {
     }
@@ -559,6 +563,47 @@ public final class AppForgeTheme {
     }
 
     /**
+     * Recolors Litho RichText "Subscribe" actions (community post headers) to
+     * the active custom theme accent. Only existing dark ForegroundColorSpans
+     * are rewritten so white labels on filled accent buttons stay untouched.
+     */
+    public static CharSequence tintSubscribeText(CharSequence input) {
+        try {
+            if (input == null) return null;
+            if (!(input instanceof android.text.Spannable)) return input;
+            String plain = input.toString().trim();
+            if (!"Subscribe".equalsIgnoreCase(plain)) return input;
+            Context context = AppForgeSettings.getAppContext();
+            if (context == null) return input;
+            ThemeInfo theme = findTheme(context, selectedThemeId(context));
+            if (theme == null || theme.stock) return input;
+            android.text.Spannable spannable = (android.text.Spannable) input;
+            android.text.style.ForegroundColorSpan[] spans = spannable.getSpans(
+                    0, input.length(), android.text.style.ForegroundColorSpan.class);
+            if (spans == null || spans.length == 0) return input;
+            int accent = paletteFor(context, theme)[3];
+            boolean changed = false;
+            int darkColor = 0;
+            for (android.text.style.ForegroundColorSpan span : spans) {
+                int color = span.getForegroundColor();
+                if (isDarkTextColor(color)) {
+                    darkColor = color;
+                    spannable.removeSpan(span);
+                    changed = true;
+                }
+            }
+            if (!changed) return input;
+            spannable.setSpan(new android.text.style.ForegroundColorSpan(accent),
+                    0, input.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            AppForgeLog.info("AppForgeTheme", "Tinted RichText Subscribe from "
+                    + Integer.toHexString(darkColor) + " to " + Integer.toHexString(accent));
+            return input;
+        } catch (Throwable ignored) {
+            return input;
+        }
+    }
+
+    /**
      * Applies small runtime UI fixes without needing per-view resource rewrites:
      * accent filter/sidebar controls and community Subscribe text, hide the
      * stock Download action that spins on microG clones, tint the Shorts shelf
@@ -685,6 +730,9 @@ public final class AppForgeTheme {
         if (customTheme && view instanceof ImageView) {
             maybeTintShortsShelfIcon(activity, (ImageView) view, accent);
         }
+        if (customTheme && isLithoComponentHost(view)) {
+            tintComponentHostSubscribe(view, accent);
+        }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
@@ -692,6 +740,109 @@ public final class AppForgeTheme {
                         customTheme, youtubeSettings);
             }
         }
+    }
+
+    private static boolean isLithoComponentHost(View view) {
+        return view != null
+                && "com.facebook.litho.ComponentHost".equals(view.getClass().getName());
+    }
+
+    /**
+     * Litho mounts text as TextDrawable instances inside ComponentHost rather
+     * than as TextView children. Find mounted drawables whose text is
+     * "Subscribe" (community post header action) and recolor their Layout
+     * TextPaint from the neutral body color to the active theme accent.
+     */
+    private static void tintComponentHostSubscribe(View host, int accent) {
+        try {
+            Object mounts = getFieldObject(host, "g");
+            if (!(mounts instanceof List)) return;
+            List<?> snapshot = new ArrayList<Object>((List<?>) mounts);
+            for (Object mount : snapshot) {
+                Object drawable = getFieldObject(mount, "a");
+                if (!(drawable instanceof Drawable)) continue;
+                Object textValue = getFieldObject(drawable, "f");
+                if (!(textValue instanceof CharSequence)) continue;
+                String plain = textValue.toString().trim();
+                if (!"Subscribe".equalsIgnoreCase(plain)) continue;
+                Object layout = getFieldObject(drawable, "a");
+                if (!(layout instanceof android.text.Layout)) continue;
+                android.text.TextPaint paint =
+                        ((android.text.Layout) layout).getPaint();
+                if (paint == null) continue;
+                int current = paint.getColor();
+                if (!isDarkTextColor(current)) continue;
+                Integer applied = UI_COMPONENT_HOST_TEXT.get(drawable);
+                if (applied != null && applied.intValue() == accent
+                        && current == accent) {
+                    continue;
+                }
+                paint.setColor(accent);
+                // Also rewrite dark ForegroundColorSpans when the text is
+                // spannable so spans do not override the Layout TextPaint.
+                if (textValue instanceof android.text.Spannable) {
+                    android.text.Spannable spannable = (android.text.Spannable) textValue;
+                    android.text.style.ForegroundColorSpan[] spans = spannable.getSpans(
+                            0, spannable.length(),
+                            android.text.style.ForegroundColorSpan.class);
+                    if (spans != null) {
+                        for (android.text.style.ForegroundColorSpan span : spans) {
+                            if (isDarkTextColor(span.getForegroundColor())) {
+                                spannable.setSpan(
+                                        new android.text.style.ForegroundColorSpan(accent),
+                                        spannable.getSpanStart(span),
+                                        spannable.getSpanEnd(span),
+                                        spannable.getSpanFlags(span));
+                            }
+                        }
+                    }
+                }
+                setFieldObject(drawable, "g",
+                        android.content.res.ColorStateList.valueOf(accent));
+                ((Drawable) drawable).invalidateSelf();
+                UI_COMPONENT_HOST_TEXT.put(drawable, Integer.valueOf(accent));
+                AppForgeLog.info("AppForgeTheme", "Tinted Litho Subscribe from "
+                        + Integer.toHexString(current) + " to "
+                        + Integer.toHexString(accent));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Object getFieldObject(Object target, String name) {
+        try {
+            Field field = findField(target, name);
+            if (field == null) return null;
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void setFieldObject(Object target, String name, Object value) {
+        try {
+            Field field = findField(target, name);
+            if (field == null) return;
+            field.setAccessible(true);
+            field.set(target, value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Field findField(Object target, String name) {
+        if (target == null) return null;
+        Class<?> cls = target.getClass();
+        while (cls != null && cls != Object.class) {
+            try {
+                return cls.getDeclaredField(name);
+            } catch (NoSuchFieldException ignored) {
+                cls = cls.getSuperclass();
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static void styleFilterBar(ViewGroup bar, int accent, int background) {

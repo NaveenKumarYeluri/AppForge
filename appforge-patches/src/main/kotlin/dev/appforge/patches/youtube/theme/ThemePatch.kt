@@ -7,10 +7,12 @@ import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction11x
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21c
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction21t
 import com.android.tools.smali.dexlib2.builder.instruction.BuilderInstruction35c
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableFieldReference
 import com.android.tools.smali.dexlib2.immutable.reference.ImmutableMethodReference
 import dev.appforge.patcher.bytecode.BytecodeContext
@@ -131,6 +133,64 @@ class ThemePatch : BytecodePatch() {
         injectHardcodedColorHook(context)
         injectInterfaceThemeHook(context)
         injectPivotBarHook(context)
+        injectRichTextAccentHook(context)
+    }
+
+    /**
+     * Community post headers render their "Subscribe" action as Litho RichText
+     * with a ForegroundColorSpan whose neutral text color ignores the normal
+     * resource overrides. Hook the RichText style-to-spannable converter so
+     * AppForgeTheme.tintSubscribeText can recolor a neutral Subscribe span to
+     * the active theme accent (custom themes only; stock themes stay intact).
+     */
+    private fun injectRichTextAccentHook(context: BytecodeContext) {
+        val adjustMethod = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "tintSubscribeText",
+            listOf("Ljava/lang/CharSequence;"),
+            "Ljava/lang/CharSequence;"
+        )
+        for (classDef in context.classes.toList()) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            for (method in classDef.methods.toList()) {
+                if (method.returnType != "Ljava/lang/CharSequence;") continue
+                if (method.parameterTypes.isEmpty() ||
+                    method.parameterTypes[0] != "Ljava/lang/String;"
+                ) {
+                    continue
+                }
+                val impl = method.implementation ?: continue
+                val instructions = impl.instructions.toList()
+                val buildsForegroundSpan = instructions.any { instruction ->
+                    val reference =
+                        (instruction as? ReferenceInstruction)?.reference
+                    when (reference) {
+                        is TypeReference ->
+                            reference.type == "Landroid/text/style/ForegroundColorSpan;"
+                        is MethodReference ->
+                            reference.definingClass == "Landroid/text/style/ForegroundColorSpan;"
+                        else -> false
+                    }
+                }
+                if (!buildsForegroundSpan) continue
+                val returnObjects = instructions.withIndex().filter {
+                    it.value.opcode == Opcode.RETURN_OBJECT
+                }
+                if (returnObjects.isEmpty()) continue
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                for ((index, instruction) in returnObjects.sortedByDescending { it.index }) {
+                    val register = (instruction as? OneRegisterInstruction)?.registerA ?: continue
+                    mutable.insertInstruction(
+                        index,
+                        SettingsRuntime.singleRegisterInvoke(register, adjustMethod)
+                    )
+                    mutable.insertInstruction(
+                        index + 1,
+                        BuilderInstruction11x(Opcode.MOVE_RESULT_OBJECT, register)
+                    )
+                }
+            }
+        }
     }
 
     /**
