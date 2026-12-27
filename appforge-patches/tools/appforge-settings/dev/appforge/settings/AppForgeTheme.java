@@ -18,6 +18,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -755,58 +756,187 @@ public final class AppForgeTheme {
      */
     private static void tintComponentHostSubscribe(View host, int accent) {
         try {
-            Object mounts = getFieldObject(host, "g");
-            if (!(mounts instanceof List)) return;
-            List<?> snapshot = new ArrayList<Object>((List<?>) mounts);
+            List<Object> snapshot = componentHostMountItems(host);
+            if (snapshot.isEmpty()) return;
             for (Object mount : snapshot) {
-                Object drawable = getFieldObject(mount, "a");
+                Object drawable = findMountedDrawable(mount);
                 if (!(drawable instanceof Drawable)) continue;
                 Object textValue = getFieldObject(drawable, "f");
                 if (!(textValue instanceof CharSequence)) continue;
-                String plain = textValue.toString().trim();
-                if (!"Subscribe".equalsIgnoreCase(plain)) continue;
+                String raw = textValue.toString();
+                String lower = raw.toLowerCase(java.util.Locale.ROOT);
+                int wordIndex = findWholeWord(lower, "subscribe");
+                if (wordIndex < 0) continue;
+                boolean wholeText = raw.trim().equalsIgnoreCase("Subscribe");
                 Object layout = getFieldObject(drawable, "a");
-                if (!(layout instanceof android.text.Layout)) continue;
-                android.text.TextPaint paint =
-                        ((android.text.Layout) layout).getPaint();
-                if (paint == null) continue;
-                int current = paint.getColor();
-                if (!isDarkTextColor(current)) continue;
+                android.text.Layout textLayout = layout instanceof android.text.Layout
+                        ? (android.text.Layout) layout : null;
+                android.text.TextPaint paint = textLayout == null
+                        ? null : textLayout.getPaint();
+                int current = paint == null ? 0 : paint.getColor();
                 Integer applied = UI_COMPONENT_HOST_TEXT.get(drawable);
-                if (applied != null && applied.intValue() == accent
-                        && current == accent) {
-                    continue;
+                if (applied != null && applied.intValue() == accent) continue;
+                boolean changed = false;
+                if (wholeText && paint != null && isDarkTextColor(current)) {
+                    paint.setColor(accent);
+                    changed = true;
                 }
-                paint.setColor(accent);
-                // Also rewrite dark ForegroundColorSpans when the text is
-                // spannable so spans do not override the Layout TextPaint.
                 if (textValue instanceof android.text.Spannable) {
-                    android.text.Spannable spannable = (android.text.Spannable) textValue;
-                    android.text.style.ForegroundColorSpan[] spans = spannable.getSpans(
-                            0, spannable.length(),
-                            android.text.style.ForegroundColorSpan.class);
-                    if (spans != null) {
-                        for (android.text.style.ForegroundColorSpan span : spans) {
-                            if (isDarkTextColor(span.getForegroundColor())) {
-                                spannable.setSpan(
-                                        new android.text.style.ForegroundColorSpan(accent),
-                                        spannable.getSpanStart(span),
-                                        spannable.getSpanEnd(span),
-                                        spannable.getSpanFlags(span));
-                            }
-                        }
+                    android.text.Spannable spannable =
+                            (android.text.Spannable) textValue;
+                    if (recolorSubscribeSpans(spannable, wordIndex, accent)) {
+                        changed = true;
                     }
+                } else if (!wholeText && wordIndex >= 0) {
+                    // The header can combine channel name and Subscribe in one
+                    // text run. Rebuild a Spannable copy and update the Layout
+                    // text reference so only this word takes the accent.
+                    android.text.SpannableString spannable =
+                            new android.text.SpannableString(raw);
+                    spannable.setSpan(
+                            new android.text.style.ForegroundColorSpan(accent),
+                            wordIndex, wordIndex + "Subscribe".length(),
+                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    setFieldObject(drawable, "f", spannable);
+                    if (textLayout != null) {
+                        setFieldObject(textLayout, "mText", spannable);
+                    }
+                    changed = true;
+                } else if (wholeText && paint != null) {
+                    android.text.SpannableString spannable =
+                            new android.text.SpannableString(raw);
+                    spannable.setSpan(
+                            new android.text.style.ForegroundColorSpan(accent),
+                            0, raw.length(),
+                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    setFieldObject(drawable, "f", spannable);
+                    if (textLayout != null) {
+                        setFieldObject(textLayout, "mText", spannable);
+                    }
+                    changed = true;
                 }
-                setFieldObject(drawable, "g",
-                        android.content.res.ColorStateList.valueOf(accent));
+                if (!changed) continue;
+                if (wholeText) {
+                    setFieldObject(drawable, "g",
+                            android.content.res.ColorStateList.valueOf(accent));
+                }
                 ((Drawable) drawable).invalidateSelf();
+                host.invalidate();
                 UI_COMPONENT_HOST_TEXT.put(drawable, Integer.valueOf(accent));
                 AppForgeLog.info("AppForgeTheme", "Tinted Litho Subscribe from "
                         + Integer.toHexString(current) + " to "
-                        + Integer.toHexString(accent));
+                        + Integer.toHexString(accent) + " text="
+                        + (raw.length() > 60 ? raw.substring(0, 60) : raw));
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static List<Object> componentHostMountItems(View host) {
+        List<Object> items = new ArrayList<Object>();
+        try {
+            Method countMethod = host.getClass().getMethod("a");
+            Method itemMethod = host.getClass().getMethod("b", int.class);
+            Object countValue = countMethod.invoke(host);
+            int count = countValue instanceof Integer ? ((Integer) countValue) : 0;
+            for (int i = 0; i < count; i++) {
+                Object item = itemMethod.invoke(host, i);
+                if (item != null) items.add(item);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (items.isEmpty()) {
+            try {
+                Object mounts = getFieldObject(host, "g");
+                if (mounts instanceof List) {
+                    items.addAll((List<?>) mounts);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return items;
+    }
+
+    private static Object findMountedDrawable(Object mount) {
+        try {
+            Object direct = getFieldObject(mount, "a");
+            if (direct instanceof Drawable) return direct;
+            if (mount != null) {
+                for (Field field : mount.getClass().getDeclaredFields()) {
+                    try {
+                        field.setAccessible(true);
+                        Object value = field.get(mount);
+                        if (value instanceof Drawable) return value;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return directOrNull(mount);
+    }
+
+    private static Object directOrNull(Object mount) {
+        try {
+            return getFieldObject(mount, "a");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int findWholeWord(String lower, String word) {
+        int from = 0;
+        while (true) {
+            int index = lower.indexOf(word, from);
+            if (index < 0) return -1;
+            int before = index - 1;
+            int after = index + word.length();
+            boolean startOk = before < 0 || !Character.isLetterOrDigit(lower.charAt(before));
+            boolean endOk = after >= lower.length()
+                    || !Character.isLetterOrDigit(lower.charAt(after));
+            if (startOk && endOk) return index;
+            from = index + word.length();
+        }
+    }
+
+    private static boolean recolorSubscribeSpans(android.text.Spannable spannable,
+                                                 int wordIndex, int accent) {
+        try {
+            int start;
+            int end;
+            if (wordIndex >= 0) {
+                start = wordIndex;
+                end = Math.min(spannable.length(), wordIndex + "Subscribe".length());
+            } else {
+                start = 0;
+                end = spannable.length();
+            }
+            android.text.style.ForegroundColorSpan[] spans = spannable.getSpans(
+                    start, end, android.text.style.ForegroundColorSpan.class);
+            if (spans != null) {
+                for (android.text.style.ForegroundColorSpan span : spans) {
+                    int spanStart = Math.max(start, spannable.getSpanStart(span));
+                    int spanEnd = Math.min(end, spannable.getSpanEnd(span));
+                    if (spanEnd <= spanStart) continue;
+                    if (!isDarkTextColor(span.getForegroundColor())) return false;
+                    spannable.setSpan(
+                            new android.text.style.ForegroundColorSpan(accent),
+                            spanStart, spanEnd, spannable.getSpanFlags(span));
+                    return true;
+                }
+            }
+            if (wordIndex >= 0) {
+                boolean whole = spannable.toString().trim().equalsIgnoreCase("Subscribe");
+                if (!whole) {
+                    spannable.setSpan(
+                            new android.text.style.ForegroundColorSpan(accent),
+                            start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static Object getFieldObject(Object target, String name) {
