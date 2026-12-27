@@ -76,6 +76,18 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<View, Integer> UI_SHORTS_ICON =
             Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, Boolean> UI_IMAGE_LOGGED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<View, Boolean> UI_SUBSCRIBE_CONTAINER_LOGGED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<Drawable, Integer> UI_SUBSCRIBE_BG_COLOR =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
+    private static final Map<Drawable, Boolean> UI_SUBSCRIBE_MOUNT_LOGGED =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Map<View, Boolean> UI_AVATAR_FILTERED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<Drawable, Boolean> UI_PLACEHOLDER_FILTERED =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
     private static final Map<Object, Integer> UI_COMPONENT_HOST_TEXT =
             Collections.synchronizedMap(new WeakHashMap<Object, Integer>());
     private static final android.graphics.Paint SUBSCRIBE_BG_PAINT =
@@ -614,13 +626,37 @@ public final class AppForgeTheme {
             setFieldObject(drawable, "g",
                     android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
             if (drawable instanceof Drawable) {
-                android.graphics.Rect bounds = ((Drawable) drawable).getBounds();
+                Drawable d = (Drawable) drawable;
+                android.graphics.Rect bounds = d.getBounds();
                 if (bounds.width() > 0 && bounds.height() > 0) {
                     float density = context.getResources().getDisplayMetrics().density;
-                    float padH = 10f * density;
-                    float padV = 4f * density;
-                    SUBSCRIBE_RECT.set(bounds.left - padH, bounds.top - padV,
-                            bounds.right + padH, bounds.bottom + padV);
+                    float extraW = 10f * density;
+                    float extraH = 4f * density;
+                    // Watch-page Subscribe is a Litho ComponentHost: the stock
+                    // dark pill background is larger than the TextDrawable text
+                    // bounds. Expand the accent pill to the host button bounds so
+                    // no stock dark border peeks around it.
+                    Drawable.Callback callback = d.getCallback();
+                    if (callback instanceof View) {
+                        View host = (View) callback;
+                        int hostW = host.getWidth();
+                        int hostH = host.getHeight();
+                        float hostWdp = hostW / density;
+                        float hostHdp = hostH / density;
+                        if (hostWdp >= 40f && hostWdp <= 220f
+                                && hostHdp >= 20f && hostHdp <= 70f) {
+                            float expandW = Math.max(0f,
+                                    (hostW - bounds.width()) / 2f);
+                            float expandH = Math.max(0f,
+                                    (hostH - bounds.height()) / 2f);
+                            if (expandW <= 20f * density && expandH <= 14f * density) {
+                                extraW = Math.max(extraW, expandW);
+                                extraH = Math.max(extraH, expandH);
+                            }
+                        }
+                    }
+                    SUBSCRIBE_RECT.set(bounds.left - extraW, bounds.top - extraH,
+                            bounds.right + extraW, bounds.bottom + extraH);
                     float radius = SUBSCRIBE_RECT.height() / 2f;
                     SUBSCRIBE_BG_PAINT.setColor(accent);
                     canvas.drawRoundRect(SUBSCRIBE_RECT, radius, radius,
@@ -628,8 +664,10 @@ public final class AppForgeTheme {
                 }
             }
             if (UI_COMPONENT_HOST_TEXT.put(drawable, Integer.valueOf(accent)) == null) {
+                Object cb = ((Drawable) drawable).getCallback();
                 AppForgeLog.info("AppForgeTheme", "Styled Litho Subscribe button accent="
-                        + Integer.toHexString(accent));
+                        + Integer.toHexString(accent) + " cb="
+                        + (cb == null ? "null" : cb.getClass().getName()));
             }
         } catch (Throwable ignored) {
         }
@@ -753,19 +791,29 @@ public final class AppForgeTheme {
                 styleFilterBar((ViewGroup) view, accent, background);
             }
         }
+        if (customTheme && view instanceof ViewGroup && description != null) {
+            ViewGroup group = (ViewGroup) view;
+            String cd = description.toString().toLowerCase(java.util.Locale.ROOT);
+            if (cd.contains("subscribe") && group.isClickable()) {
+                styleSubscribeContainer(group, accent);
+            }
+        }
         if (customTheme && view instanceof TextView) {
             TextView tv = (TextView) view;
             CharSequence label = tv.getText();
             if (label != null && "Subscribe".equalsIgnoreCase(label.toString().trim())
                     && tv.getHeight() > 0) {
-                applyRoundedBackground(tv, accent);
-                if (tv.getCurrentTextColor() != 0xFFFFFFFF) {
-                    tv.setTextColor(0xFFFFFFFF);
-                }
+                styleSubscribeButton(tv, accent);
             }
         }
         if (customTheme && view instanceof ImageView) {
-            maybeTintShortsShelfIcon(activity, (ImageView) view, accent);
+            ImageView image = (ImageView) view;
+            maybeTintShortsShelfIcon(activity, image, accent);
+            int neutralText = blendColor(text, background, 0.6f);
+            int neutralPlaceholder = blendColor(text, background, 0.14f);
+            neutralizeAvatarPlaceholder(image, neutralText);
+            neutralizeImagePlaceholder(image, accent, neutralPlaceholder);
+            logImageDiagnostic(image);
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -810,6 +858,229 @@ public final class AppForgeTheme {
             }
         }
         return null;
+    }
+
+    private static void styleSubscribeContainer(ViewGroup group, int accent) {
+        try {
+            Resources resources = group.getResources();
+            if (resources == null) return;
+            float density = resources.getDisplayMetrics().density;
+            float wdp = group.getWidth() / density;
+            float hdp = group.getHeight() / density;
+            if (wdp < 36f || wdp > 220f || hdp < 20f || hdp > 70f) return;
+            if (UI_SUBSCRIBE_CONTAINER_LOGGED.put(group, Boolean.TRUE) == null) {
+                Drawable bg = group.getBackground();
+                Drawable fg = group.getForeground();
+                AppForgeLog.info("AppForgeTheme", "Subscribe container "
+                        + group.getClass().getSimpleName() + " " + group.getWidth()
+                        + "x" + group.getHeight() + " bg="
+                        + (bg == null ? "null" : bg.getClass().getSimpleName())
+                        + " fg=" + (fg == null ? "null" : fg.getClass().getSimpleName()));
+            }
+            applyRoundedBackground(group, accent);
+            if (isLithoComponentHost(group)) {
+                recolorSubscribeHostBackground(group, accent);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isLithoComponentHost(View view) {
+        return view != null
+                && "com.facebook.litho.ComponentHost".equals(view.getClass().getName());
+    }
+
+    private static void recolorSubscribeHostBackground(View host, int accent) {
+        try {
+            List<Object> snapshot = componentHostMountItems(host);
+            if (snapshot.isEmpty()) return;
+            for (Object mount : snapshot) {
+                Object drawableObj = findMountedDrawable(mount);
+                if (!(drawableObj instanceof Drawable)) continue;
+                Drawable drawable = (Drawable) drawableObj;
+                if (UI_SUBSCRIBE_MOUNT_LOGGED.put(drawable, Boolean.TRUE) == null) {
+                    android.graphics.Rect b = drawable.getBounds();
+                    AppForgeLog.info("AppForgeTheme", "Subscribe mount "
+                            + mount.getClass().getSimpleName() + " drawable="
+                            + drawable.getClass().getName() + " bounds="
+                            + b.left + "," + b.top + "," + b.right + "," + b.bottom);
+                }
+                Object textValue = getFieldObject(drawable, "f");
+                if (textValue instanceof CharSequence
+                        && "Subscribe".equalsIgnoreCase(
+                                textValue.toString().trim())) {
+                    continue;
+                }
+                android.graphics.Rect bounds = drawable.getBounds();
+                int hostW = host.getWidth();
+                int hostH = host.getHeight();
+                boolean backgroundSized = hostW > 0 && hostH > 0
+                        && bounds.width() >= hostW * 7 / 10
+                        && bounds.height() >= hostH * 7 / 10;
+                boolean solidShape = drawable instanceof GradientDrawable
+                        || drawable instanceof android.graphics.drawable.ColorDrawable
+                        || drawable instanceof android.graphics.drawable.ShapeDrawable;
+                if (!backgroundSized && !solidShape) continue;
+                Integer applied = UI_SUBSCRIBE_BG_COLOR.get(drawable);
+                if (applied != null && applied.intValue() == accent) continue;
+                drawable.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
+                drawable.invalidateSelf();
+                host.invalidate();
+                UI_SUBSCRIBE_BG_COLOR.put(drawable, Integer.valueOf(accent));
+                AppForgeLog.info("AppForgeTheme", "Recolored Subscribe background "
+                        + drawable.getClass().getSimpleName() + " bounds="
+                        + bounds.width() + "x" + bounds.height() + " accent="
+                        + Integer.toHexString(accent));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static List<Object> componentHostMountItems(View host) {
+        List<Object> items = new ArrayList<Object>();
+        try {
+            Method countMethod = host.getClass().getMethod("a");
+            Method itemMethod = host.getClass().getMethod("b", int.class);
+            Object countValue = countMethod.invoke(host);
+            int count = countValue instanceof Integer ? ((Integer) countValue) : 0;
+            for (int i = 0; i < count; i++) {
+                Object item = itemMethod.invoke(host, i);
+                if (item != null) items.add(item);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (items.isEmpty()) {
+            try {
+                Object mounts = getFieldObject(host, "g");
+                if (mounts instanceof List) {
+                    items.addAll((List<?>) mounts);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return items;
+    }
+
+    private static Object findMountedDrawable(Object mount) {
+        try {
+            Object direct = getFieldObject(mount, "a");
+            if (direct instanceof Drawable) return direct;
+            if (mount != null) {
+                for (Field field : mount.getClass().getDeclaredFields()) {
+                    try {
+                        field.setAccessible(true);
+                        Object value = field.get(mount);
+                        if (value instanceof Drawable) return value;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void styleSubscribeButton(TextView tv, int accent) {
+        try {
+            View target = tv;
+            View parent = tv.getParent() instanceof View ? (View) tv.getParent() : null;
+            for (int depth = 0; parent != null && depth < 3; depth++) {
+                CharSequence desc = parent.getContentDescription();
+                if (desc != null && desc.toString().toLowerCase(java.util.Locale.ROOT)
+                        .contains("subscribe")) {
+                    target = parent;
+                    break;
+                }
+                parent = parent.getParent() instanceof View ? (View) parent.getParent() : null;
+            }
+            if (target.getHeight() > 0) {
+                applyRoundedBackground(target, accent);
+            }
+            if (target != tv) {
+                tv.setBackground(null);
+            }
+            if (tv.getCurrentTextColor() != 0xFFFFFFFF) {
+                tv.setTextColor(0xFFFFFFFF);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void logImageDiagnostic(ImageView image) {
+        try {
+            if (UI_IMAGE_LOGGED.put(image, Boolean.TRUE) != null) return;
+            CharSequence desc = image.getContentDescription();
+            Drawable drawable = image.getDrawable();
+            Drawable background = image.getBackground();
+            String tint = "";
+            if (image.getImageTintList() != null) {
+                tint = Integer.toHexString(image.getImageTintList().getDefaultColor());
+            }
+            String bg = "";
+            if (background instanceof android.graphics.drawable.ColorDrawable) {
+                bg = Integer.toHexString(((android.graphics.drawable.ColorDrawable)
+                        background).getColor());
+            } else if (background != null) {
+                bg = background.getClass().getName();
+                Object bgColor = getFieldObject(background, "a");
+                if (bgColor instanceof Integer) {
+                    bg += ":" + Integer.toHexString(((Integer) bgColor).intValue());
+                }
+            }
+            String dr = drawable == null ? "null" : drawable.getClass().getName();
+            if (drawable instanceof android.graphics.drawable.ColorDrawable) {
+                dr += ":" + Integer.toHexString(
+                        ((android.graphics.drawable.ColorDrawable) drawable).getColor());
+            }
+            String d = desc == null ? "" : desc.toString();
+            if (d.length() > 40) d = d.substring(0, 40);
+            AppForgeLog.info("AppForgeTheme", "IMG " + image.getWidth() + "x"
+                    + image.getHeight() + " drawable=" + dr + " bg=" + bg
+                    + " tint=" + tint + " desc=" + d);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void neutralizeAvatarPlaceholder(ImageView image, int neutralColor) {
+        try {
+            CharSequence desc = image.getContentDescription();
+            if (desc == null) return;
+            String text = desc.toString().toLowerCase(java.util.Locale.ROOT);
+            if (!text.startsWith("go to channel")) return;
+            Drawable drawable = image.getDrawable();
+            if (drawable instanceof android.graphics.drawable.VectorDrawable) {
+                if (UI_AVATAR_FILTERED.put(image, Boolean.TRUE) == null) {
+                    image.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                }
+            } else if (UI_AVATAR_FILTERED.remove(image) != null) {
+                image.clearColorFilter();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void neutralizeImagePlaceholder(ImageView image, int accent,
+                                                   int neutralColor) {
+        try {
+            Drawable background = image.getBackground();
+            if (background == null) return;
+            String name = background.getClass().getSimpleName().toLowerCase(
+                    java.util.Locale.ROOT);
+            if (!"uhe".equals(name)) return;
+            Object colorValue = getFieldObject(background, "a");
+            if (!(colorValue instanceof Integer)) return;
+            int color = ((Integer) colorValue).intValue();
+            if (color == accent) {
+                if (UI_PLACEHOLDER_FILTERED.put(background, Boolean.TRUE) == null) {
+                    background.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                    background.invalidateSelf();
+                }
+            } else if (UI_PLACEHOLDER_FILTERED.remove(background) != null) {
+                background.clearColorFilter();
+                background.invalidateSelf();
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void styleFilterBar(ViewGroup bar, int accent, int background) {
