@@ -71,7 +71,12 @@ not a stale build.
 - Home tab (135,2120). Swipe up (540,1850 → 540,500, ~200-250ms) to scroll.
   Do not start slow swipes on video cards (long-press opens Share sheet).
 - Filter bar appears at y228-372 with `Explore Menu` and chips ("All", "Music", ...).
-- Community post cards contain a "Subscribe" text button in the header.
+- Community post cards contain a "Subscribe" text button in the header. This is
+  Litho-rendered (`ComponentHost` mount-item TextDrawable) rather than a
+  TextView; with a custom theme the Subscribe label should use the theme accent
+  (`AppForgeTheme.tintComponentHostSubscribe`). Verified Android 9
+  (`test-2123-final21`, `30f257f` / `1.9.20-patches28`): Subscribe OCR box had
+  1112 exact saffron pixels and 0 dark pixels (previously all dark `#0F0F0F`).
 - Shorts shelf header has an icon ImageView at the left of "Shorts" text and a
   3-dot ImageView on the right. Tapping the shelf 3-dot previously opened a
   dimmed bottom sheet with a spinner forever; `693168c` / `1.9.20-patches12`

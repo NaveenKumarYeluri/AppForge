@@ -4,22 +4,38 @@ Last updated: 2026-12-26
 
 ## Current release state
 
-- Latest source code commit on `main`: `9a261b8` — `feat(ryd): add
-  persistent cache, stale fallback and retry backoff`
-- Latest published signed patch bundle: **`1.9.20-patches26`** on release
+- Latest source code commit on `main`: `30f257f` — `fix(theme): recolor
+  ComponentHost mount-item Litho Subscribe drawables`
+- Latest published signed patch bundle: **`1.9.20-patches28`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches26`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches28`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous runtime bundles were `1.9.20-patches25` from
-  `f18ef72`, `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from
-  `269178f`, `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from
-  `3904ee9`.
+  and `PlayerPatch`). Previous bundles were `1.9.20-patches27` from `7f03e94`,
+  `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
+  `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from `269178f`,
+  `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches26`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches28`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Theme final item (`30f257f` / `1.9.20-patches28`, verified `test-2123-final21`):
+- Reproduced the community post card Subscribe color before the fix: OCR box
+  `509,348-678,381` / `654,1208-821,1241`, pixels `(15,15,15)` dark text on
+  white with 0 accent pixels; view dump showed Litho
+  `ComponentHost` rows without TextView children.
+- Fix enumerates ComponentHost mount items via `a()`/`b(int)` (mount items are
+  in `ComponentHost.a` sparse map, not the auxiliary `g` list), finds
+  TextDrawable entries containing the word `Subscribe`, and recolors dark
+  Layout TextPaint/ColorStateList and dark/absent ForegroundColorSpans to the
+  active custom theme accent; white labels and stock themes remain untouched.
+- Verified on `test-2123-final21`: the Home community post card Subscribe OCR
+  box `654,1208-821,1241` now contains **1112 exact saffron pixels
+  `(224,123,0)` and 0 dark pixels** (previously 1112 dark pixels `(15,15,15)`),
+  matching the Chandan White accent. Debug log overflow path was not triggered;
+  no `VerifyError`/crash.
 
 Using local test build `test-2123-final14` for `9a261b8`:
 - RYD persistent cache: first launch fetched and displayed `dQw4w9WgXcQ`
@@ -369,8 +385,11 @@ options from `fefc86c`):
 
 ## Next steps
 
-1. Remaining runtime follow-ups (complete runtime wiring before theme work, per
-   user sequence; details in `docs/known-issues.md`):
+1. Theme final verification on 21.47.483 when available: confirm the
+   ComponentHost mount-item field shape (`a()`/`b(int)` methods plus TextDrawable
+   field names) and Subscribe accent pixel on the target version; 21.23.485 is
+   verified on `test-2123-final21`.
+2. Remaining runtime follow-ups (details in `docs/known-issues.md`):
    - RYD: native Like/Dislike button injection and compact styling still open
      (percentage/estimated-likes overlay formatting and persistent cache are
      verified); trigger stale-cache/API-offline fallback once on device.

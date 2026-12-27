@@ -86,21 +86,36 @@ Use this template when adding an issue:
 - Status: **Fixed** in `693168c` / `1.9.20-patches12`
 
 ### Community post Subscribe link/button is black text on white (not accent)
-- Build/theme/device: patches6, Kumkum White (accent crimson), Android 9.
+- Build/theme/device: patches6, Kumkum White (accent crimson), Android 9; reproduced
+  on `test-2123-final15` with Chandan White (accent saffron) on Home feed
+  community post card `MADHU BABU` Subscribe (OCR box `509,348-678,381`).
 - Steps: Home feed → community post card → header "Subscribe" next to channel
-  name (e.g. Pooja's world).
+  name.
 - Expected: accent-styled Subscribe action.
-- Actual: plain black `#0F0F0F` text on white #FFFFFF; no accent pixels.
-- Evidence: Home feed is rendered by Litho `ComponentHost` nodes; there is no
-  TextView for the Subscribe link (runtime TextView pass cannot reach it). Feed
-  text colors also resolve via cached theme attrs rather than direct resources.
-- Deeper check (2026-12-21): forcing a fresh mapped theme rebuild after config
-  update did NOT change the black `#0F0F0F` Subscribe text, so this is not just
-  stale theme-attribute caching. Likely a hardcoded/static style color or
-  clickable RichText span inside the Litho header component.
-- Next: locate the Litho post-header/RichText paint color or drawable hook for
-  this Subscribe span and map it to accent without affecting body feed text.
-- Status: Open
+- Actual before fix: plain dark `#0F0F0F` text `(15,15,15)` on white; no accent
+  pixels. Home feed is rendered by Litho `ComponentHost` nodes; no TextView for
+  this Subscribe link (runtime TextView pass cannot reach it). View dump showed
+  the community post header `com.facebook.litho.ComponentHost` bounds
+  `36,156-1032,221` without TextView children.
+- Deeper checks (2026-12-21): forcing a fresh mapped theme rebuild after config
+  update did NOT change the black Subscribe text, so not just stale theme-attr
+  caching. The card is drawn by Litho `TextDrawable` (`Lgyb` on 21.23.485) whose
+  `Layout` TextPaint/ColorStateList uses the neutral text color `#0F0F0F`.
+- Fix (`30f257f` / `1.9.20-patches28`): `AppForgeTheme.tintComponentHostSubscribe`
+  enumerates ComponentHost mount items via its reflected `a()` count and
+  `b(int)` item getter (mount items live in the sparse `a` table; the auxiliary
+  `g` ArrayList was empty), finds TextDrawable entries containing the word
+  `Subscribe`, and rewrites dark Layout TextPaint, dark/absent
+  ForegroundColorSpans and ColorStateList to the active custom theme accent;
+  light/white labels and stock themes are skipped. `ThemePatch.injectRichTextAccentHook`
+  also hooks the RichText style-to-spannable converter (`Lapnv.h` on 21.23.485)
+  so dark ForegroundColorSpan `Subscribe` spans are recolored.
+- Verified Android 9 (`test-2123-final21`, `30f257f` / `1.9.20-patches28`) on a
+  Home community post card: OCR Subscribe box `654,1208-821,1241` now contains
+  1112 exact saffron pixels `(224,123,0)` and 0 dark pixels (previously 1112
+  dark pixels `(15,15,15)`); no `VerifyError`/crash. 21.47.483 field-shape check
+  remains for the target version.
+- Status: **Fixed in `30f257f` / `1.9.20-patches28` (verified Android 9)**
 
 ### Home filter chips and Explore/sidebar button do not use accent
 - Status: **Fixed** in `7f0eaef` / `1.9.20-patches6`.
