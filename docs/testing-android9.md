@@ -71,12 +71,18 @@ not a stale build.
 - Home tab (135,2120). Swipe up (540,1850 → 540,500, ~200-250ms) to scroll.
   Do not start slow swipes on video cards (long-press opens Share sheet).
 - Filter bar appears at y228-372 with `Explore Menu` and chips ("All", "Music", ...).
-- Community post cards contain a "Subscribe" text button in the header. This is
-  Litho-rendered (`ComponentHost` mount-item TextDrawable) rather than a
-  TextView; with a custom theme the Subscribe label should use the theme accent
-  (`AppForgeTheme.tintComponentHostSubscribe`). Verified Android 9
-  (`test-2123-final21`, `30f257f` / `1.9.20-patches28`): Subscribe OCR box had
-  1112 exact saffron pixels and 0 dark pixels (previously all dark `#0F0F0F`).
+- Community post cards and other Subscribe buttons should use a filled accent
+  button background with white text (matching watch/channel Subscribe buttons).
+  Community post Subscribe is Litho-rendered (`ComponentHost` mount-item
+  TextDrawable) rather than a TextView; `ThemePatch` hooks its TextDrawable
+  draw(Canvas) so `AppForgeTheme.beforeTextDrawableDraw` paints the accent pill
+  behind the text and switches text to white while preserving touch spans.
+  Regular TextView Subscribe buttons get the rounded accent background + white
+  text via the runtime UI pass. Verified Android 9 (`test-2123-final22`/
+  `final23`, `f8f3be9` / `1.9.20-patches29`): watch Subscribe box 18,309 accent
+  + 10,592 white pixels; community-post pill 9,954 accent + 9,067 white pixels
+  and 0 dark pixels. Profile/image placeholders should remain neutral (no
+  accent-filled avatar/image blobs).
 - Shorts shelf header has an icon ImageView at the left of "Shorts" text and a
   3-dot ImageView on the right. Tapping the shelf 3-dot previously opened a
   dimmed bottom sheet with a spinner forever; `693168c` / `1.9.20-patches12`
@@ -276,6 +282,11 @@ not a stale build.
   Android 9 (`test-2123-final10`, log `Overlay bar ryd:Likes: 20M  Dislikes:
   2.6%` and OCR of the label). Toggle rows are at `row 1 ~y350`, percentage
   ~y950, estimated likes ~y1380 on the RYD page.
+- Watch page RYD inline check (`f8f3be9` / `1.9.20-patches29`): with RYD enabled
+  and a watch video open, the neutral `Likes: ... Dislikes: ...` label should
+  appear below the Like/Dislike row (OCR around `y≈1140-1170`), not in the
+  top-right corner. Navigate Home and confirm no `Likes:/Dislikes:` label remains
+  and no AppForge top-right overlay bar is left behind.
 - Persistent cache check (`test-2123-final14`): fetch a video once, force-stop
   and relaunch it; logcat should show `AppForgeRYD: Loaded cached likes=...
   stale=false for <id>` and the overlay label should populate from cache.

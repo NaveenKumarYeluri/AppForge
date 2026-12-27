@@ -13,8 +13,10 @@
 Light themes (`buildOverrides`):
 
 - `yt_white1..4` -> background (`bg`).
-- `yt_black1`, `material_grey_850/900`, raw baseline `black1` -> **accent**
-  (filled buttons, selected controls, watch Subscribe).
+- `yt_black1`, `material_grey_850/900`, raw baseline `black0..4` -> **text/bg
+  neutrally** (no longer accent: these roles are also used by default profile
+  placeholders, image placeholders and neutral icons). Subscribe buttons get
+  filled accent backgrounds at runtime instead.
 - `yt_black0/2/3/4`, baseline black0/2/3/4 -> **text**.
 - `yt_black1_opacity95/98` -> text with alpha (keeps body text neutral).
 - `yt_light_blue`, `yt_dark_blue`, `yt_material_blue_500`, `call_to_action`,
@@ -45,8 +47,11 @@ Dark themes mirror polarity: `yt_black*` backgrounds -> `bg`, `yt_white*` text -
 - Stock themes: return colour unchanged.
 - Light custom themes:
   - near-white (luminance >= 232) -> `yt_white1` (background family);
-  - opaque near-black/neutral (luminance < 56) -> `yt_light_blue` (accent);
-  - translucent dark neutral -> `yt_black4` (text colour, alpha preserved).
+  - opaque/translucent near-black/neutral (luminance < 56) -> `yt_black4`
+    (neutral text colour, alpha preserved) — do NOT map opaque dark drawables to
+    accent globally; that tinted profile/image placeholders and other neutral
+    drawables accent. Fill buttons from themed resources / runtime Subscribe
+    pass instead.
 - Dark custom themes: neutral dark/light -> `yt_black2` (dark background family).
 - Only near-neutral colours are remapped (max-min <= 10) so coloured artwork is
   untouched.

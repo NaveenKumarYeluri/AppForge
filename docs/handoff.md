@@ -4,22 +4,44 @@ Last updated: 2026-12-26
 
 ## Current release state
 
-- Latest source code commit on `main`: `30f257f` — `fix(theme): recolor
-  ComponentHost mount-item Litho Subscribe drawables`
-- Latest published signed patch bundle: **`1.9.20-patches28`** on release
+- Latest source code commit on `main`: `f8f3be9` — `fix(theme,ryd): stop
+  accent bleed and move RYD inline; style Subscribe pills`
+- Latest published signed patch bundle: **`1.9.20-patches29`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches28`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches29`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous bundles were `1.9.20-patches27` from `7f03e94`,
-  `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
-  `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from `269178f`,
-  `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
+  and `PlayerPatch`). Previous bundles were `1.9.20-patches28` from `30f257f`,
+  `1.9.20-patches27` from `7f03e94`, `1.9.20-patches26` from `9a261b8`,
+  `1.9.20-patches25` from `f18ef72`, `1.9.20-patches24` from `efc9449`,
+  `1.9.20-patches23` from `269178f`, `1.9.20-patches22` from `8cc398a` and
+  `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches28`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches29`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Theme/Subscribe + RYD inline batch (`f8f3be9` / `1.9.20-patches29`, verified
+`test-2123-final22` / `final23`):
+- Theme accent bleed: `yt_black1`, `material_grey_850/900`, raw baseline
+  `black1` and opaque dark custom Drawable remap no longer map to accent (now
+  neutral text/bg), removing accent-filled profile/image placeholders and other
+  unintended accent surfaces. Home accent components no longer contain the
+  large avatar/placeholder accent blob; themed buttons/selected controls still
+  use accent.
+- Subscribe buttons now match other filled buttons: accent background + white
+  text. Watch-page Subscribe box `150,920-400,1040` measured 18,309 accent
+  pixels and 10,592 white pixels; community-post Litho Subscribe pill measured
+  9,954 accent + 9,067 white pixels with 0 dark pixels (previously accent text
+  only). Implemented via TextView runtime background styling and a TextDrawable
+  draw hook (`beforeTextDrawableDraw`) that draws the pill without replacing the
+  drawable/touch spans.
+- RYD overlay: removed from the top-right AppForge overlay bar. It now renders
+  a neutral `Likes: 20M  Dislikes: 2.6%` label below the watch-page Like/Dislike
+  row (OCR `470,1140-848,1169` on `dQw4w9WgXcQ`) only while the watch player is
+  visible; navigating to Home hides it completely (no `Likes:/Dislikes:` OCR).
+  Stale overlay bars are also removed outside the watch player.
 
 Theme final item (`30f257f` / `1.9.20-patches28`, verified `test-2123-final21`):
 - Reproduced the community post card Subscribe color before the fix: OCR box

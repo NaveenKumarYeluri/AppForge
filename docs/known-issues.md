@@ -101,21 +101,24 @@ Use this template when adding an issue:
   update did NOT change the black Subscribe text, so not just stale theme-attr
   caching. The card is drawn by Litho `TextDrawable` (`Lgyb` on 21.23.485) whose
   `Layout` TextPaint/ColorStateList uses the neutral text color `#0F0F0F`.
-- Fix (`30f257f` / `1.9.20-patches28`): `AppForgeTheme.tintComponentHostSubscribe`
-  enumerates ComponentHost mount items via its reflected `a()` count and
-  `b(int)` item getter (mount items live in the sparse `a` table; the auxiliary
-  `g` ArrayList was empty), finds TextDrawable entries containing the word
-  `Subscribe`, and rewrites dark Layout TextPaint, dark/absent
-  ForegroundColorSpans and ColorStateList to the active custom theme accent;
-  light/white labels and stock themes are skipped. `ThemePatch.injectRichTextAccentHook`
-  also hooks the RichText style-to-spannable converter (`Lapnv.h` on 21.23.485)
-  so dark ForegroundColorSpan `Subscribe` spans are recolored.
-- Verified Android 9 (`test-2123-final21`, `30f257f` / `1.9.20-patches28`) on a
-  Home community post card: OCR Subscribe box `654,1208-821,1241` now contains
-  1112 exact saffron pixels `(224,123,0)` and 0 dark pixels (previously 1112
-  dark pixels `(15,15,15)`); no `VerifyError`/crash. 21.47.483 field-shape check
-  remains for the target version.
-- Status: **Fixed in `30f257f` / `1.9.20-patches28` (verified Android 9)**
+- Fix (`f8f3be9` / `1.9.20-patches29`): the earlier `30f257f` pass recolored
+  community-post Subscribe text to accent on white; replaced with filled button
+  styling matching other Subscribe buttons: `ThemePatch.injectTextDrawableDrawHook`
+  hooks the Litho TextDrawable draw(Canvas) entry and
+  `AppForgeTheme.beforeTextDrawableDraw` draws an accent rounded-pill background
+  with padding behind the Subscribe text and switches the Layout TextPaint /
+  ForegroundColorSpans to white, preserving the original drawable and clickable
+  touch spans. Normal TextView Subscribe buttons are runtime-styled with an
+  accent rounded background and white text. Neutral `yt_black1` /
+  `material_grey_850/900` / raw baseline `black1` and opaque dark custom
+  drawable remaps were changed from accent to neutral so profile/image
+  placeholders no longer turn accent.
+- Verified Android 9 (`test-2123-final22` / `final23`, `f8f3be9` /
+  `1.9.20-patches29`): watch Subscribe box contained 18,309 accent pixels +
+  10,592 white pixels; community-post Litho Subscribe pill contained 9,954
+  accent + 9,067 white pixels and 0 dark pixels. No `VerifyError`/crash. Remain:
+  21.47.483 field-shape check.
+- Status: **Fixed in `f8f3be9` / `1.9.20-patches29` (verified Android 9)**
 
 ### Home filter chips and Explore/sidebar button do not use accent
 - Status: **Fixed** in `7f0eaef` / `1.9.20-patches6`.
@@ -623,7 +626,9 @@ Use this template when adding an issue:
 ### Return YouTube Dislike (ReVanced-style options)
 - Status: **Implemented** (local test build `test-2123-ryd3`, Android 9,
   commit `be66c76`, bundle `1.9.20-patches18`); persistent cache/retry backoff
-  added in `9a261b8` / `1.9.20-patches26` (verified `test-2123-final14`).
+  added in `9a261b8` / `1.9.20-patches26` (verified `test-2123-final14`);
+  inline below-like label + hide-on-non-watch behavior in `f8f3be9` /
+  `1.9.20-patches29` (verified `test-2123-final22`/`final23`).
 - API assessment before porting: `https://returnyoutubedislikeapi.com/votes?videoId=...`
   was tested from the workstation for multiple videos and returned HTTP 200
   with valid likes/dislikes/rating/viewCount JSON in ~100-2200 ms; a missing-video
@@ -661,11 +666,20 @@ Use this template when adding an issue:
     force-stop/relaunch logcat showed `Loaded cached likes=19602347
     dislikes=524513 stale=false for dQw4w9WgXcQ` and the overlay label refreshed
     from cache immediately (`Overlay bar ryd:Likes: 20M  Dislikes: 2.6%`).
+  - Inline label verified (`test-2123-final22`/`final23`, `f8f3be9` /
+    `1.9.20-patches29`): removed RYD from the top-right overlay bar; on the
+    watch page it now renders a neutral grey `Likes: 20M  Dislikes: 2.6%` label
+    below the Like/Dislike row (OCR `470,1140-848,1169`), only while
+    `watch_player` is visibly attached in the current Activity. Navigating to
+    Home removes the label completely (0 `Likes:/Dislikes:` OCR); stale overlay
+    bars are also removed outside the watch player.
 - Known limitations / follow-up:
-  - Dislikes are shown in the AppForge player overlay bar (top-right) rather
-    than injected into YouTube's native Like/Dislike button text; native
-    Like/Dislike button injection (and styling for `Compact Like button`) is
-    not implemented yet.
+  - Dislikes are shown as an AppForge inline label below the watch-page
+    Like/Dislike row rather than injected into YouTube's native Like/Dislike
+    button text; native Like/Dislike button injection (and styling for
+    `Compact Like button`) is not implemented yet. Shorts with Show dislikes on
+    Shorts enabled currently have no inline like-row surface, so the label is
+    hidden on Shorts until a Shorts placement is added.
   - Show dislikes on Shorts is wired with `reel_watch_player`/`reel_recycler`
     surface detection (`3904ee9` / `1.9.20-patches21`) and hides/disables the
     overlay on Shorts unless the toggle is enabled; verify on a live Shorts

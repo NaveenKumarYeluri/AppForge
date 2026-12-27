@@ -152,26 +152,33 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `30f257f` (theme final fix: recolor ComponentHost
-  mount-item Litho Subscribe drawables; previous `7f03e94` added RichText/
-  ComponentHost theme hooks; `9a261b8` added RYD persistent SharedPreferences
-  cache, stale fallback and retry backoff; `f18ef72` added Seekbar custom-drawn
-  InlineTimeBar paint tinting; `efc9449` wired Miscellaneous centralized debug
-  logging toggles; `269178f` added Alternative thumbnails DeArrow branding
-  async cache, 404 miss/fallback and API-unavailable toast; `8cc398a` wired
-  thumbnail URL rewrite via SpoofStreams, Video tap-and-hold speed + Shorts
-  quality selection, Misc image-host rewrite; `3904ee9` finished Seekbar
-  tap/slide seek and RYD Shorts gating/Misc client overlay label; `bff7063`
-  ported Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches28` on release `v1.9.20`
+- Latest code commit: `f8f3be9` (stop theme accent bleed on neutral/image
+  placeholders, filled accent+white Subscribe buttons for TextView/Litho, RYD
+  inline below-Like label hidden outside watch player; previous `30f257f`
+  fixed ComponentHost Subscribe tinting; `7f03e94` added RichText/ComponentHost
+  theme hooks; `9a261b8` added RYD persistent SharedPreferences cache, stale
+  fallback and retry backoff; `f18ef72` added Seekbar custom-drawn InlineTimeBar
+  paint tinting; `efc9449` wired Miscellaneous centralized debug logging
+  toggles; `269178f` added Alternative thumbnails DeArrow branding async cache,
+  404 miss/fallback and API-unavailable toast; `8cc398a` wired thumbnail URL
+  rewrite via SpoofStreams, Video tap-and-hold speed + Shorts quality selection,
+  Misc image-host rewrite; `3904ee9` finished Seekbar tap/slide seek and RYD
+  Shorts gating/Misc client overlay label; `bff7063` ported Seekbar and
+  Alternative thumbnails menus).
+- Latest published bundle: `1.9.20-patches29` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundles were `patches27` from `7f03e94`, `patches26` from `9a261b8`,
-  `patches25` from `f18ef72`, `patches24` from `efc9449`, `patches23` from
-  `269178f`, `patches22` from `8cc398a` and `patches21` from `3904ee9`).
+  bundles were `patches28` from `30f257f`, `patches27` from `7f03e94`,
+  `patches26` from `9a261b8`, `patches25` from `f18ef72`, `patches24` from
+  `efc9449`, `patches23` from `269178f`, `patches22` from `8cc398a` and
+  `patches21` from `3904ee9`).
 - Manager APK remains `1.9.20`.
-- Theme final fix (`30f257f` / `patches28`): community post Litho Subscribe
-  accent verified on Android 9 `test-2123-final21` (Subscribe OCR box now 1112
-  saffron pixels, 0 dark); 21.47.483 mount field check remains when available.
+- Theme/Subscribe + RYD inline batch (`f8f3be9` / `patches29`): neutral
+  `yt_black1`/grey850/900/remapped dark drawables stop accent bleed on
+  profile/image placeholders; Subscribe buttons are filled accent bg + white
+  text (TextView runtime + Litho TextDrawable draw hook); RYD label now inline
+  below watch-page Like/Dislike row and hidden on Home/non-watch screens.
+  Verified Android 9 `test-2123-final22`/`final23`; 21.47.483 field-shape check
+  remains when available.
 - Debug logging defaults OFF; enable Miscellaneous -> Debugging -> Debug
   logging before relying on `AppForge*` logcat lines in device tests.
 - Known open UI issues are tracked in `docs/known-issues.md` (Seekbar
