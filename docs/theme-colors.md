@@ -56,6 +56,24 @@ Dark themes mirror polarity: `yt_black*` backgrounds -> `bg`, `yt_white*` text -
 - Only near-neutral colours are remapped (max-min <= 10) so coloured artwork is
   untouched.
 
+## Runtime neutralization and Subscribe styling
+
+- Default profile/channel avatar `VectorDrawable`s on ImageViews whose
+  content-description starts with `Go to channel` are color-filtered to a
+  neutral text/background blend so the default person-circle avatar never shows
+  accent. Real bitmap avatars are left untouched (filter is cleared when the
+  drawable is no longer a VectorDrawable).
+- Thumbnail/image placeholder backgrounds of class `uhe` whose color field
+  equals the active accent are color-filtered to a neutral placeholder tint
+  (clear filter when colour is non-accent so translucent scrims stay scrims).
+- Watch Subscribe is a Litho `ComponentHost`: `styleSubscribeContainer` matches
+  clickable containers whose content-description contains `Subscribe`, and
+  `recolorSubscribeHostBackground` tints the mounted background drawable
+  (full-button bounds, e.g. `gng` 233x96) with `SRC_IN` accent color filter so
+  the whole pill is accent and no stock dark border remains behind the inner
+  TextDrawable accent pill. `beforeTextDrawableDraw` still draws the accent pill
+  around the white Subscribe text and preserves touch spans.
+
 Watch out: `yt_black3` must stay `text`; mapping it to accent caused the video
 title to briefly flash accent before turning dark.
 

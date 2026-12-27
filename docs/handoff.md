@@ -1,26 +1,46 @@
 # Session Handoff
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Current release state
 
-- Latest source code commit on `main`: `f8f3be9` — `fix(theme,ryd): stop
-  accent bleed and move RYD inline; style Subscribe pills`
-- Latest published signed patch bundle: **`1.9.20-patches29`** on release
+- Latest source code commit on `main`: `276fe3b` — `fix(theme): stop
+  avatar/placeholder accent bleed and fill whole Subscribe pill`
+- Latest published signed patch bundle: **`1.9.20-patches30`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches29`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches30`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous bundles were `1.9.20-patches28` from `30f257f`,
-  `1.9.20-patches27` from `7f03e94`, `1.9.20-patches26` from `9a261b8`,
-  `1.9.20-patches25` from `f18ef72`, `1.9.20-patches24` from `efc9449`,
-  `1.9.20-patches23` from `269178f`, `1.9.20-patches22` from `8cc398a` and
-  `1.9.20-patches21` from `3904ee9`.
+  and `PlayerPatch`). Previous bundles were `1.9.20-patches29` from `f8f3be9`,
+  `1.9.20-patches28` from `30f257f`, `1.9.20-patches27` from `7f03e94`,
+  `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
+  `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from `269178f`,
+  `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches29`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches30`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Theme/Subscribe + RYD follow-up (`276fe3b` / `1.9.20-patches30`, verified
+`test-2123-final28`):
+- Profile/image accent bleed: default channel avatars (`Go to channel`
+  108x108 `VectorDrawable`) are color-filtered to neutral text blend, and
+  accent-filled `uhe` image placeholder backgrounds are color-filtered to a
+  neutral placeholder. Home channel avatars measured 0 accent pixels; no large
+  accent thumbnail/profile placeholder blobs on Home after fresh launch and
+  scrolling.
+- Watch Subscribe full pill: the watch Subscribe is a Litho `ComponentHost`;
+  its background mount drawable (`gng`, bounds 233x96) was still drawing the
+  stock dark pill around the inner accent TextDrawable pill. `styleSubscribeContainer`
+  now matches clickable Subscribe containers, and
+  `recolorSubscribeHostBackground` tints the mounted background drawable accent
+  via `SRC_IN` color filter. Verified Subscribe box `156,930-388,1025`: 18,372
+  accent pixels, 0 dark pixels, 3,081 white pixels (white Subscribe text).
+- RYD inline label still rendered at OCR `470,1140-848,1169` on
+  `dQw4w9WgXcQ` (`Likes: 20M  Dislikes: 2.6%`) and stays hidden on Home.
+- Community-post Litho Subscribe TextDrawable pill path remains as verified in
+  `f8f3be9` / `patches29` (`test-2123-final22`/`final23`).
 
 Theme/Subscribe + RYD inline batch (`f8f3be9` / `1.9.20-patches29`, verified
 `test-2123-final22` / `final23`):

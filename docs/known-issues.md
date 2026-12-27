@@ -114,11 +114,23 @@ Use this template when adding an issue:
   drawable remaps were changed from accent to neutral so profile/image
   placeholders no longer turn accent.
 - Verified Android 9 (`test-2123-final22` / `final23`, `f8f3be9` /
-  `1.9.20-patches29`): watch Subscribe box contained 18,309 accent pixels +
-  10,592 white pixels; community-post Litho Subscribe pill contained 9,954
-  accent + 9,067 white pixels and 0 dark pixels. No `VerifyError`/crash. Remain:
-  21.47.483 field-shape check.
-- Status: **Fixed in `f8f3be9` / `1.9.20-patches29` (verified Android 9)**
+  `1.9.20-patches29`): community-post Litho Subscribe pill contained 9,954
+  accent + 9,067 white pixels and 0 dark pixels; watch Subscribe box contained
+  18,309 accent pixels + 10,592 white pixels, but a stock dark border remained
+  around the inner accent pill.
+- Follow-up fix (`276fe3b` / `1.9.20-patches30`): watch Subscribe is a Litho
+  `ComponentHost` whose background mount drawable (`gng`, bounds 233x96) draws
+  the stock dark pill; `styleSubscribeContainer` now styles clickable Subscribe
+  containers and `recolorSubscribeHostBackground` tints that mounted background
+  drawable to the accent with `SRC_IN` color filter. Default channel avatar
+  `VectorDrawable`s (`Go to channel`) and accent-filled `uhe` image placeholder
+  backgrounds are color-filtered to neutral. Verified Android 9
+  (`test-2123-final28`): watch Subscribe box `156,930-388,1025` has 18,372
+  accent pixels, 0 dark pixels and 3,081 white pixels (white Subscribe text);
+  Home channel avatars 0 accent pixels and no large accent image/profile
+  placeholder blobs. No `VerifyError`/crash. Remain: 21.47.483 field-shape
+  check.
+- Status: **Fixed in `276fe3b` / `1.9.20-patches30` (verified Android 9)**
 
 ### Home filter chips and Explore/sidebar button do not use accent
 - Status: **Fixed** in `7f0eaef` / `1.9.20-patches6`.
@@ -667,7 +679,8 @@ Use this template when adding an issue:
     dislikes=524513 stale=false for dQw4w9WgXcQ` and the overlay label refreshed
     from cache immediately (`Overlay bar ryd:Likes: 20M  Dislikes: 2.6%`).
   - Inline label verified (`test-2123-final22`/`final23`, `f8f3be9` /
-    `1.9.20-patches29`): removed RYD from the top-right overlay bar; on the
+    `1.9.20-patches29`, still passing `test-2123-final28`, `276fe3b` /
+    `1.9.20-patches30`): removed RYD from the top-right overlay bar; on the
     watch page it now renders a neutral grey `Likes: 20M  Dislikes: 2.6%` label
     below the Like/Dislike row (OCR `470,1140-848,1169`), only while
     `watch_player` is visibly attached in the current Activity. Navigating to

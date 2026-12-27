@@ -78,11 +78,19 @@ not a stale build.
   draw(Canvas) so `AppForgeTheme.beforeTextDrawableDraw` paints the accent pill
   behind the text and switches text to white while preserving touch spans.
   Regular TextView Subscribe buttons get the rounded accent background + white
-  text via the runtime UI pass. Verified Android 9 (`test-2123-final22`/
-  `final23`, `f8f3be9` / `1.9.20-patches29`): watch Subscribe box 18,309 accent
-  + 10,592 white pixels; community-post pill 9,954 accent + 9,067 white pixels
-  and 0 dark pixels. Profile/image placeholders should remain neutral (no
-  accent-filled avatar/image blobs).
+  text via the runtime UI pass. The watch-page Subscribe is a Litho
+  `ComponentHost`; `styleSubscribeContainer` matches it and
+  `recolorSubscribeHostBackground` tints its mounted background drawable to
+  accent (with `beforeTextDrawableDraw` drawing white text) so the entire pill
+  is accent with no stock dark border. Verified Android 9 (`test-2123-final28`,
+  `276fe3b` / `1.9.20-patches30`): watch Subscribe box `156,930-388,1025` has
+  18,372 accent pixels, 0 dark pixels and 3,081 white pixels; Home channel
+  avatars have 0 accent pixels (default avatar `VectorDrawable` and accent
+  `uhe` image placeholders are neutralized). Community-post Litho Subscribe
+  pill was verified earlier (`test-2123-final22`/`final23`, `f8f3be9` /
+  `1.9.20-patches29`): 9,954 accent + 9,067 white pixels, 0 dark pixels.
+  Profile/image placeholders should remain neutral (no accent-filled
+  avatar/image blobs).
 - Shorts shelf header has an icon ImageView at the left of "Shorts" text and a
   3-dot ImageView on the right. Tapping the shelf 3-dot previously opened a
   dimmed bottom sheet with a spinner forever; `693168c` / `1.9.20-patches12`
@@ -273,16 +281,19 @@ not a stale build.
   about link.
 - API check: `https://returnyoutubedislikeapi.com/votes?videoId=dQw4w9WgXcQ`
   returns HTTP 200 JSON; enable RYD, open the video and check logcat for
-  `AppForgeRYD: Loaded likes=... dislikes=... for dQw4w9WgXcQ` and
-  `AppForgePlayer: Overlay bar ryd:Dislikes: ...`.
-- Overlay bar should show `Dislikes: 524K` at the top-right for dQw4w9WgXcQ on
-  Android 9 (verified with `test-2123-ryd3`).
+  `AppForgeRYD: Loaded likes=... dislikes=... for dQw4w9WgXcQ`.
+- Historical overlay-bar check: early builds (`test-2123-ryd3`, `final10`) showed
+  `Dislikes: 524K` / `Likes: 20M  Dislikes: 2.6%` in the top-right AppForge
+  overlay bar and logged `AppForgePlayer: Overlay bar ryd:...`. This was
+  superseded by the inline watch-page label below the Like/Dislike row in
+  `f8f3be9` / `1.9.20-patches29`; no RYD top-right overlay remains.
 - Toggles for Dislikes as percentage / Show estimated likes change the label
   format (`Dislikes: 2.6%`, `Likes: 20M  Dislikes: 2.6%`); verified visually on
-  Android 9 (`test-2123-final10`, log `Overlay bar ryd:Likes: 20M  Dislikes:
-  2.6%` and OCR of the label). Toggle rows are at `row 1 ~y350`, percentage
-  ~y950, estimated likes ~y1380 on the RYD page.
-- Watch page RYD inline check (`f8f3be9` / `1.9.20-patches29`): with RYD enabled
+  Android 9 (`test-2123-final10`, and inline on `final22`/`final23`/`final28`).
+  Toggle rows are at `row 1 ~y350`, percentage ~y950, estimated likes ~y1380 on
+  the RYD page.
+- Watch page RYD inline check (`f8f3be9` / `1.9.20-patches29`, still passing
+  `276fe3b` / `1.9.20-patches30`): with RYD enabled
   and a watch video open, the neutral `Likes: ... Dislikes: ...` label should
   appear below the Like/Dislike row (OCR around `y≈1140-1170`), not in the
   top-right corner. Navigate Home and confirm no `Likes:/Dislikes:` label remains
