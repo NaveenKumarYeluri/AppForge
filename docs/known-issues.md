@@ -132,6 +132,35 @@ Use this template when adding an issue:
   check.
 - Status: **Fixed in `276fe3b` / `1.9.20-patches30` (verified Android 9)**
 
+### Profile pics replaced by Shorts icon / images stuck until scrolling
+- Reported after patches30: Home thumbnails and profile pics loaded with a
+  delay and required scrolling up/down; profile pics showed the Shorts icon.
+- Root causes:
+  - `AppForgeTheme.maybeTintShortsShelfIcon`'s heuristic (108px left ImageView
+    + >=800px parent + trailing 3-dot icon + parent height 120..220px) matched
+    Home `Go to channel` avatar rows (204px tall) and replaced their drawables
+    with the accent Shorts logo, disturbing profile-pic loading.
+  - With Alternative thumbnails in `DeArrow & Original` / `DeArrow & Still
+    captures` mode, the first thumbnail request used the DeArrow thumbnail URL
+    before branding metadata was known; when DeArrow returned 404 the image
+    stayed as a grey placeholder until a later scroll/rebind retried the
+    fallback.
+- Fix (`116aacf` / `1.9.20-patches31`): restrict `maybeTintShortsShelfIcon` to
+  unlabeled Shorts shelf header rows (content-description empty, parent height
+  <=190px); apply default-avatar neutral filter to the `VectorDrawable` itself
+  rather than the ImageView so loaded avatar bitmaps are untouched;
+  `AppForgeAlternativeThumbnails.resolveThumbnailUrl` returns the immediate
+  fallback (original/still) on first request while branding resolves
+  asynchronously, and uses DeArrow only once cached branding confirms
+  `hasThumbnail`.
+- Verified Android 9 (`test-2123-final29`): DeArrow mode logs rewrite directly
+  to original `i.ytimg.com` URLs (`hq720.jpg`/`hqdefault.jpg`), branding misses
+  continue asynchronously; a Home swipe captured 300ms later already showed rich
+  thumbnail content with no stuck grey placeholder; Home profile avatars show
+  actual channel photos, no Shorts replacement or accent pixels. Watch
+  Subscribe pill still 18,372 accent / 0 dark pixels; inline RYD still shown.
+- Status: **Fixed in `116aacf` / `1.9.20-patches31` (verified Android 9)**
+
 ### Home filter chips and Explore/sidebar button do not use accent
 - Status: **Fixed** in `7f0eaef` / `1.9.20-patches6`.
 - Fix: themed base resource overrides (`inverted_background`/`additive_background`)
@@ -680,7 +709,8 @@ Use this template when adding an issue:
     from cache immediately (`Overlay bar ryd:Likes: 20M  Dislikes: 2.6%`).
   - Inline label verified (`test-2123-final22`/`final23`, `f8f3be9` /
     `1.9.20-patches29`, still passing `test-2123-final28`, `276fe3b` /
-    `1.9.20-patches30`): removed RYD from the top-right overlay bar; on the
+    `1.9.20-patches30` and `test-2123-final29`, `116aacf` /
+    `1.9.20-patches31`): removed RYD from the top-right overlay bar; on the
     watch page it now renders a neutral grey `Likes: 20M  Dislikes: 2.6%` label
     below the Like/Dislike row (OCR `470,1140-848,1169`), only while
     `watch_player` is visibly attached in the current Activity. Navigating to
@@ -884,15 +914,20 @@ Use this template when adding an issue:
     ids and original fallback when DeArrow is off. Verified `test-2123-final7`:
     rewrite log to `https://i.ytimg.com/vi/_euGKc9xGJA/maxres2.jpg` and spoof
     request path `/vi/_euGKc9xGJA/maxres2.jpg`.
-  - DeArrow URL uses the no-timestamp endpoint (`?videoID=<id>`) on the first
-    request because `time=0` can return HTTP 204 while no-time returns 200 for
-    valid videos. `269178f` / `1.9.20-patches23` now fetches
+  - DeArrow URL uses the no-timestamp endpoint (`?videoID=<id>`) when cached
+    branding confirms a thumbnail (`time=0` can return HTTP 204 while no-time
+    returns 200 for valid videos). `269178f` / `1.9.20-patches23` fetches
     `sponsor.ajay.app/api/branding` asynchronously on a single-thread executor,
     deduplicates pending fetches, caches successes/misses in an in-memory LRU
     (24h success freshness, 60s retry after failure), uses the best branding
     timestamp on later requests (`&time=3.92` for `dQw4w9WgXcQ`), and treats
-    HTTP 404 as a DeArrow miss. DeArrow miss/failure falls back to original
-    thumbnails for `DeArrow & Original` and still captures for
+    HTTP 404 as a DeArrow miss. `116aacf` / `1.9.20-patches31` changed the first
+    request to use the immediate fallback (original for `DeArrow & Original`,
+    still capture for `DeArrow & Still captures`) while branding resolves
+    asynchronously; cached `hasThumbnail=true` hits still switch to DeArrow on
+    subsequent binds. This avoids 404 DeArrow thumbnail requests leaving grey
+    placeholders stuck until a scroll/rebind. DeArrow miss/failure falls back to
+    original thumbnails for `DeArrow & Original` and still captures for
     `DeArrow & Still captures`; the API-unavailable toast is throttled and
     gated by Show a toast if API is not available.
   - Verified Android 9 (`test-2123-final11`): Home videos without DeArrow
@@ -901,6 +936,12 @@ Use this template when adding an issue:
     URLs; Search for `dQw4w9WgXcQ` logged `Branding loaded ... time=3.92349
     hasThumbnail=true`, `DeArrow cached ...`, and a repeated search rewrite
     used `getThumbnail?videoID=dQw4w9WgXcQ&time=3.92`.
+  - Verified Android 9 (`test-2123-final29`, `116aacf` / `1.9.20-patches31`):
+    with Home mode `DeArrow & Original` and DeArrow ON, first requests now log
+    `Rewrote thumbnail <id> mode=DEARROW_ORIGINAL -> https://i.ytimg.com/...`
+    directly (no DeArrow thumbnail 404 request); async branding misses still log
+    `Branding miss (404)` / `DeArrow miss ...; using fallback`; thumbnails
+    loaded within 300ms of a Home swipe with no stuck placeholder.
   - Per-surface mode resolution is best-effort based on search active/watch
     page/navigation tab; Home and Search request paths are verified, while
     Subscriptions/You/Player playlist surfaces still need focused checks.

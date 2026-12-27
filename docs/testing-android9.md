@@ -90,7 +90,12 @@ not a stale build.
   pill was verified earlier (`test-2123-final22`/`final23`, `f8f3be9` /
   `1.9.20-patches29`): 9,954 accent + 9,067 white pixels, 0 dark pixels.
   Profile/image placeholders should remain neutral (no accent-filled
-  avatar/image blobs).
+  avatar/image blobs). Channel profile pics must show the channel's real image
+  (or neutral default person avatar), never the Shorts logo; the Shorts shelf
+  logo tint heuristic should only fire for unlabeled Shorts shelf header rows
+  (verified `test-2123-final29`, `116aacf` / `1.9.20-patches31`: Home avatars
+  showed real photos with thousands of unique colours and scroll thumbnails
+  loaded within 300ms).
 - Shorts shelf header has an icon ImageView at the left of "Shorts" text and a
   3-dot ImageView on the right. Tapping the shelf 3-dot previously opened a
   dimmed bottom sheet with a spinner forever; `693168c` / `1.9.20-patches12`
@@ -239,13 +244,19 @@ not a stale build.
   logcat for `AppForgeAlternativeThumbnails` rewrite lines and spoof request
   paths (`/vi/<id>/maxres2.jpg` verified in original fallback on
   `test-2123-final7`).
-- DeArrow branding cache/fallback (verified `test-2123-final11`):
+- DeArrow branding cache/fallback (verified `test-2123-final11` and
+  `test-2123-final29`):
   - Video with DeArrow data (`dQw4w9WgXcQ`): logs `Branding loaded ... time=3.92349
     hasThumbnail=true`, `DeArrow cached ...`, then repeated requests rewrite to
     `...getThumbnail?videoID=dQw4w9WgXcQ&time=3.92`.
   - Video without DeArrow submission: logs `Branding miss (404) for ...`,
-    `DeArrow miss for ...; using fallback`, and subsequent Home reloads rewrite
-    to original `i.ytimg.com` URLs.
+    `DeArrow miss for ...; using fallback`. Since `116aacf` / `1.9.20-patches31`,
+    the first request immediately rewrites to the original `i.ytimg.com` URL
+    (or still capture for `DeArrow & Still captures`) while branding resolves
+    asynchronously, so no grey thumbnail placeholder remains stuck waiting for
+    a scroll/rebind. Verified `final29`: Home mode `DeArrow & Original` logged
+    direct original `i.ytimg.com/.../hq720.jpg` / `hqdefault.jpg` rewrites and a
+    Home swipe captured 300ms later already had loaded thumbnails.
   - Still captures / DeArrow & Still captures fallback and API-unavailable toast
     path still need focused verification; remaining follow-ups are tracked in
     `docs/known-issues.md`.
@@ -293,7 +304,7 @@ not a stale build.
   Toggle rows are at `row 1 ~y350`, percentage ~y950, estimated likes ~y1380 on
   the RYD page.
 - Watch page RYD inline check (`f8f3be9` / `1.9.20-patches29`, still passing
-  `276fe3b` / `1.9.20-patches30`): with RYD enabled
+  `276fe3b` / `1.9.20-patches30` and `116aacf` / `1.9.20-patches31`): with RYD enabled
   and a watch video open, the neutral `Likes: ... Dislikes: ...` label should
   appear below the Like/Dislike row (OCR around `y≈1140-1170`), not in the
   top-right corner. Navigate Home and confirm no `Likes:/Dislikes:` label remains

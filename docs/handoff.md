@@ -4,23 +4,50 @@ Last updated: 2026-12-27
 
 ## Current release state
 
-- Latest source code commit on `main`: `276fe3b` — `fix(theme): stop
-  avatar/placeholder accent bleed and fill whole Subscribe pill`
-- Latest published signed patch bundle: **`1.9.20-patches30`** on release
+- Latest source code commit on `main`: `116aacf` — `fix(feed,theme): stop
+  replacing profile pics with Shorts icon and load thumbnails immediately`
+- Latest published signed patch bundle: **`1.9.20-patches31`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches30`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches31`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous bundles were `1.9.20-patches29` from `f8f3be9`,
+  and `PlayerPatch`). Previous bundles were `1.9.20-patches30` from `276fe3b`,
+  `1.9.20-patches29` from `f8f3be9`,
   `1.9.20-patches28` from `30f257f`, `1.9.20-patches27` from `7f03e94`,
   `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
   `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from `269178f`,
   `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches30`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches31`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Profile pics / image loading follow-up (`116aacf` / `1.9.20-patches31`,
+verified `test-2123-final29`):
+- Root cause of "profile pic is Shorts icon": `maybeTintShortsShelfIcon`'s
+  heuristic (108px left ImageView + >=800px parent + trailing 3-dot icon +
+  parent <=220px) matched Home channel avatar rows (204px tall) and replaced
+  their drawables with the accent Shorts logo, disturbing pending avatar loads.
+  Restricted to unlabeled Shorts shelf header rows (description must be empty,
+  parent height <=190px). Avatar neutral placeholder filter now applies to the
+  `VectorDrawable` itself instead of the ImageView, so loaded avatar bitmaps
+  are never tinted or held back.
+- Root cause of thumbnails needing scroll: with Alternative thumbnails
+  `DeArrow & Original`/`DeArrow & Still captures` enabled, first requests used
+  the DeArrow thumbnail URL before branding was known; 404s left placeholders
+  stuck until a later scroll/rebind retried the fallback. `resolveThumbnailUrl`
+  now returns the immediate fallback (original/still) on first request while
+  branding resolves asynchronously; cached `hasThumbnail=true` hits still use
+  DeArrow.
+- Verified `final29`: DeArrow mode logs rewrite directly to original
+  `i.ytimg.com/.../hq720.jpg`/`hqdefault.jpg`, async branding misses logged
+  without blocking; a Home swipe captured 300ms later already had rich thumbnail
+  content in all bands (no grey placeholder stuck). Home avatars show actual
+  channel photos (thousands of unique colours), no Shorts replacement and no
+  accent pixels.
+- Regression re-check: full accent watch Subscribe pill still 18,372 accent /
+  0 dark pixels; inline RYD label still at `470,1140-848,1169`.
 
 Theme/Subscribe + RYD follow-up (`276fe3b` / `1.9.20-patches30`, verified
 `test-2123-final28`):
@@ -29,7 +56,9 @@ Theme/Subscribe + RYD follow-up (`276fe3b` / `1.9.20-patches30`, verified
   accent-filled `uhe` image placeholder backgrounds are color-filtered to a
   neutral placeholder. Home channel avatars measured 0 accent pixels; no large
   accent thumbnail/profile placeholder blobs on Home after fresh launch and
-  scrolling.
+  scrolling. (Follow-up `116aacf` / `patches31` found the Shorts-icon profile
+  pic root cause was `maybeTintShortsShelfIcon` matching labeled avatar rows;
+  fixed there and avatar filter now targets the drawable itself.)
 - Watch Subscribe full pill: the watch Subscribe is a Litho `ComponentHost`;
   its background mount drawable (`gng`, bounds 233x96) was still drawing the
   stock dark pill around the inner accent TextDrawable pill. `styleSubscribeContainer`

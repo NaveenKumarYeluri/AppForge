@@ -152,37 +152,38 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `276fe3b` (neutralize default profile-picture
-  VectorDrawable and accent `uhe` image placeholders, recolor Litho Subscribe
-  ComponentHost background mount so the watch Subscribe pill is fully accent
-  with white text and no dark border, style clickable Subscribe containers;
-  previous `f8f3be9` moved RYD inline, neutralized theme accent mappings and
-  added filled Subscribe pills; `30f257f` fixed ComponentHost Subscribe color;
-  `7f03e94` added RichText/ComponentHost theme hooks; `9a261b8` added RYD
-  persistent SharedPreferences cache, stale fallback and retry backoff;
-  `f18ef72` added Seekbar custom-drawn InlineTimeBar paint tinting; `efc9449`
-  wired Miscellaneous centralized debug logging toggles; `269178f` added
-  Alternative thumbnails DeArrow branding async cache, 404 miss/fallback and
-  API-unavailable toast; `8cc398a` wired thumbnail URL rewrite via
-  SpoofStreams, Video tap-and-hold speed + Shorts quality selection, Misc
-  image-host rewrite; `3904ee9` finished Seekbar tap/slide seek and RYD Shorts
-  gating/Misc client overlay label; `bff7063` ported Seekbar and Alternative
-  thumbnails menus).
-- Latest published bundle: `1.9.20-patches30` on release `v1.9.20`
+- Latest code commit: `116aacf` (stop Shorts shelf heuristic replacing channel
+  profile pics, apply avatar placeholder filter to the drawable itself, make
+  Alternative thumbnails DeArrow modes load immediate original/still fallback
+  while branding resolves; previous `276fe3b` neutralized `uhe` accent
+  placeholders and recolored Litho Subscribe ComponentHost background mounts;
+  `f8f3be9` moved RYD inline and added filled Subscribe pills; `30f257f` fixed
+  ComponentHost Subscribe color; `7f03e94` added RichText/ComponentHost theme
+  hooks; `9a261b8` added RYD persistent SharedPreferences cache, stale
+  fallback and retry backoff; `f18ef72` added Seekbar custom-drawn InlineTimeBar
+  paint tinting; `efc9449` wired Miscellaneous centralized debug logging
+  toggles; `269178f` added Alternative thumbnails DeArrow branding async cache,
+  404 miss/fallback and API-unavailable toast; `8cc398a` wired thumbnail URL
+  rewrite via SpoofStreams, Video tap-and-hold speed + Shorts quality selection,
+  Misc image-host rewrite; `3904ee9` finished Seekbar tap/slide seek and RYD
+  Shorts gating/Misc client overlay label; `bff7063` ported Seekbar and
+  Alternative thumbnails menus).
+- Latest published bundle: `1.9.20-patches31` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundles were `patches29` from `f8f3be9`, `patches28` from `30f257f`,
-  `patches27` from `7f03e94`, `patches26` from `9a261b8`, `patches25` from
-  `f18ef72`, `patches24` from `efc9449`, `patches23` from `269178f`,
-  `patches22` from `8cc398a` and `patches21` from `3904ee9`).
+  bundles were `patches30` from `276fe3b`, `patches29` from `f8f3be9`,
+  `patches28` from `30f257f`, `patches27` from `7f03e94`, `patches26` from
+  `9a261b8`, `patches25` from `f18ef72`, `patches24` from `efc9449`,
+  `patches23` from `269178f`, `patches22` from `8cc398a` and `patches21` from
+  `3904ee9`).
 - Manager APK remains `1.9.20`.
-- Theme/Subscribe + RYD inline batch (`276fe3b` / `patches30`): default
-  `Go to channel` avatar VectorDrawables and accent `uhe` image placeholders are
-  neutralized; Subscribe buttons use filled accent bg + white text with the
-  watch Litho ComponentHost background mount recolored to accent (0 dark
-  border pixels); RYD label stays inline below the watch Like/Dislike row and
-  hidden on Home/non-watch screens. Verified Android 9 `test-2123-final28`
-  (full pill 18,372 accent / 0 dark pixels; Home avatars 0 accent); 21.47.483
-  field-shape check remains when available.
+- Feed/Theme batch (`116aacf` / `patches31`): Shorts shelf logo tint only
+  matches unlabeled header rows (<=190px parent), channel avatar placeholder
+  filter targets the VectorDrawable instead of the ImageView, and DeArrow
+  thumbnail modes return immediate original/still fallback until branding cache
+  confirms a DeArrow thumbnail. Verified Android 9 `test-2123-final29` (Home
+  swipe thumbnails loaded within 300ms; profile pics show real channel photos;
+  watch Subscribe full accent 18,372 accent / 0 dark pixels; inline RYD still
+  passing); 21.47.483 field-shape check remains when available.
 - Debug logging defaults OFF; enable Miscellaneous -> Debugging -> Debug
   logging before relying on `AppForge*` logcat lines in device tests.
 - Known open UI issues are tracked in `docs/known-issues.md` (Seekbar

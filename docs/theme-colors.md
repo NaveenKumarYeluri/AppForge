@@ -60,9 +60,12 @@ Dark themes mirror polarity: `yt_black*` backgrounds -> `bg`, `yt_white*` text -
 
 - Default profile/channel avatar `VectorDrawable`s on ImageViews whose
   content-description starts with `Go to channel` are color-filtered to a
-  neutral text/background blend so the default person-circle avatar never shows
-  accent. Real bitmap avatars are left untouched (filter is cleared when the
-  drawable is no longer a VectorDrawable).
+  neutral text/background blend via the **drawable itself** (not the ImageView)
+  so default person-circle avatars never show accent and loaded bitmap avatars
+  are never tinted/held back. The Shorts shelf logo tint heuristic is restricted
+  to unlabeled Shorts header rows (empty content-description, parent height
+  <=190px) so labeled channel avatar rows (204px tall) are never replaced with
+  the Shorts logo.
 - Thumbnail/image placeholder backgrounds of class `uhe` whose color field
   equals the active accent are color-filtered to a neutral placeholder tint
   (clear filter when colour is non-accent so translucent scrims stay scrims).
