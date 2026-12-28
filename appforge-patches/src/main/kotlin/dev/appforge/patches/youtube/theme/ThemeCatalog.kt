@@ -102,7 +102,6 @@ internal object ThemeCatalog {
             "YouTube's original dark theme without AppForge colour overrides",
             stock = true
         ),
-
         // ── Normal themes: white backgrounds ────────────────────────────────
         ThemeSpec(
             1, "chandan_white", "Chandan White", ThemeGroup.NORMAL,
@@ -139,7 +138,20 @@ internal object ThemeCatalog {
             0xFFB26A00.toInt(), 0xFF77694B.toInt(),
             "Turmeric white background with Haldi gold accent"
         ),
-
+        ThemeSpec(
+            21, "kumkum_white", "Kumkum White", ThemeGroup.NORMAL,
+            ThemeBackground.WHITE, ThemeMode.LIGHT,
+            0xFFFFFFFF.toInt(), 0xFFFFF3F1.toInt(), 0xFF2A1414.toInt(),
+            0xFFB3261E.toInt(), 0xFF7A5B58.toInt(),
+            "Kumkum white background with deep crimson accent"
+        ),
+        ThemeSpec(
+            22, "jamun_white", "Jamun White", ThemeGroup.NORMAL,
+            ThemeBackground.WHITE, ThemeMode.LIGHT,
+            0xFFFFFFFF.toInt(), 0xFFF5F0FF.toInt(), 0xFF1D1230.toInt(),
+            0xFF5E35B1.toInt(), 0xFF665A7A.toInt(),
+            "Jamun white background with royal purple accent"
+        ),
         // ── Normal themes: black backgrounds ───────────────────────────────
         ThemeSpec(
             6, "kajal_black", "Kajal Black", ThemeGroup.NORMAL,
@@ -183,7 +195,13 @@ internal object ThemeCatalog {
             0xFFFFD54F.toInt(), 0xFFC2B58A.toInt(),
             "Pure black background with Sona gold accent"
         ),
-
+        ThemeSpec(
+            23, "morpankh_black", "Morpankh Black", ThemeGroup.NORMAL,
+            ThemeBackground.BLACK, ThemeMode.DARK,
+            0xFF000000.toInt(), 0xFF0A1A1D.toInt(), 0xFFFFFFFF.toInt(),
+            0xFF26C6DA.toInt(), 0xFFA8C7CC.toInt(),
+            "Pure black background with Morpankh teal accent"
+        ),
         // ── Normal themes: grey backgrounds ────────────────────────────────
         ThemeSpec(
             12, "badal_grey", "Badal Grey", ThemeGroup.NORMAL,
@@ -220,7 +238,13 @@ internal object ThemeCatalog {
             0xFF64B5F6.toInt(), 0xFFADB8C8.toInt(),
             "Cloud grey background with Chakra blue accent"
         ),
-
+        ThemeSpec(
+            24, "kumkum_grey", "Kumkum Grey", ThemeGroup.NORMAL,
+            ThemeBackground.GREY, ThemeMode.DARK,
+            0xFF1E1F22.toInt(), 0xFF2A1D1D.toInt(), 0xFFF2F2F2.toInt(),
+            0xFFEF5350.toInt(), 0xFFC2A8A8.toInt(),
+            "Cloud grey background with Kumkum red accent"
+        ),
         // ── Material You themes (Android 12+) ──────────────────────────────
         ThemeSpec(
             17, "indraprastha_you", "Indraprastha Material You", ThemeGroup.MATERIAL_YOU,
@@ -253,34 +277,6 @@ internal object ThemeCatalog {
             0xFFD0BCFF.toInt(), 0xFFCAC4D0.toInt(),
             "Pure black background with system wallpaper accent color",
             dynamicAccent = true
-        ),
-        ThemeSpec(
-            21, "kumkum_white", "Kumkum White", ThemeGroup.NORMAL,
-            ThemeBackground.WHITE, ThemeMode.LIGHT,
-            0xFFFFFFFF.toInt(), 0xFFFFF3F1.toInt(), 0xFF2A1414.toInt(),
-            0xFFB3261E.toInt(), 0xFF7A5B58.toInt(),
-            "Kumkum white background with deep crimson accent"
-        ),
-        ThemeSpec(
-            22, "jamun_white", "Jamun White", ThemeGroup.NORMAL,
-            ThemeBackground.WHITE, ThemeMode.LIGHT,
-            0xFFFFFFFF.toInt(), 0xFFF5F0FF.toInt(), 0xFF1D1230.toInt(),
-            0xFF5E35B1.toInt(), 0xFF665A7A.toInt(),
-            "Jamun white background with royal purple accent"
-        ),
-        ThemeSpec(
-            23, "morpankh_black", "Morpankh Black", ThemeGroup.NORMAL,
-            ThemeBackground.BLACK, ThemeMode.DARK,
-            0xFF000000.toInt(), 0xFF0A1A1D.toInt(), 0xFFFFFFFF.toInt(),
-            0xFF26C6DA.toInt(), 0xFFA8C7CC.toInt(),
-            "Pure black background with Morpankh teal accent"
-        ),
-        ThemeSpec(
-            24, "kumkum_grey", "Kumkum Grey", ThemeGroup.NORMAL,
-            ThemeBackground.GREY, ThemeMode.DARK,
-            0xFF1E1F22.toInt(), 0xFF2A1D1D.toInt(), 0xFFF2F2F2.toInt(),
-            0xFFEF5350.toInt(), 0xFFC2A8A8.toInt(),
-            "Cloud grey background with Kumkum red accent"
         ),
         ThemeSpec(
             25, "lotus_you", "Lotus Material You", ThemeGroup.MATERIAL_YOU,

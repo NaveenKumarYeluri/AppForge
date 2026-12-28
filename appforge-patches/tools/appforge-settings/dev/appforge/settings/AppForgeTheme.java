@@ -76,14 +76,25 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<View, Integer> UI_SHORTS_ICON =
             Collections.synchronizedMap(new WeakHashMap<View, Integer>());
-    private static final Map<View, Boolean> UI_IMAGE_LOGGED =
-            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<View, Boolean> UI_SUBSCRIBE_CONTAINER_LOGGED =
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<Drawable, Integer> UI_SUBSCRIBE_BG_COLOR =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Map<Drawable, Boolean> UI_SUBSCRIBE_MOUNT_LOGGED =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Map<View, Boolean> UI_FOLLOWUP_SCHEDULED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static volatile boolean UI_PASS_CHANGED = false;
+    private static final Map<View, Integer> UI_DARK_ICON_FILTER =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, Integer> UI_DARK_TEXT_FILTER =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<Drawable, Integer> UI_DARK_IMAGESPAN_FILTER =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
+    private static final Map<Drawable, Boolean> UI_DARK_IMAGESPAN_MONO =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Map<Drawable, Integer> UI_PLAYLIST_BAR_BG =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Object NO_BACKGROUND = new Object();
     private static final Map<View, Boolean> UI_SUBSCRIBE_STYLED =
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
@@ -164,6 +175,34 @@ public final class AppForgeTheme {
         }
     }
 
+    /**
+     * Runtime helper for the interface theme hook: maps YouTube's internal
+     * USER_INTERFACE_THEME_* enum parameter to the light/dark constant that
+     * matches the active AppForge theme.
+     */
+    public static Object chooseInterfaceTheme(Object current) {
+        try {
+            if (current == null || !current.getClass().isEnum()) return current;
+            boolean dark = isDarkInterface() != 0;
+            String wanted = dark
+                    ? "USER_INTERFACE_THEME_DARK" : "USER_INTERFACE_THEME_LIGHT";
+            Object[] constants = current.getClass().getEnumConstants();
+            if (constants != null) {
+                for (Object constant : constants) {
+                    if (constant != null && wanted.equals(constant.toString())) {
+                        if (constant != current) {
+                            AppForgeLog.info("AppForgeTheme", "chooseInterfaceTheme "
+                                    + current + " -> " + constant + " dark=" + dark);
+                        }
+                        return constant;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return current;
+    }
+
     /** Returns 1 when the active theme should use dark YouTube styles. */
     public static int isDarkInterface() {
         try {
@@ -199,6 +238,18 @@ public final class AppForgeTheme {
             }
         }
         int mapped = adjustThemeResId(resId);
+        if (activity != null) {
+            try {
+                Resources res = activity.getResources();
+                String from = res.getResourceTypeName(resId) + "/"
+                        + res.getResourceEntryName(resId);
+                String to = mapped != 0
+                        ? res.getResourceTypeName(mapped) + "/" + res.getResourceEntryName(mapped)
+                        : "0";
+                AppForgeLog.info("AppForgeTheme", "adjustThemeResId " + from + " -> " + to);
+            } catch (Throwable ignored) {
+            }
+        }
         if (activity != null && mapped != 0) {
             MAPPED_STYLE.put(activity, mapped);
         }
@@ -368,9 +419,14 @@ public final class AppForgeTheme {
                         mappedName = "yt_black4";
                     }
                 } else {
-                    // In dark themes both light and dark neutral surfaces should
-                    // use the dark background family instead of white cards.
-                    mappedName = "yt_black2";
+                    // Dark themes: light neutral surfaces become dark
+                    // backgrounds; dark neutral foregrounds/icons become light
+                    // text so action/menu icons stay visible.
+                    if (luminance >= 232) {
+                        mappedName = "yt_black2";
+                    } else {
+                        mappedName = "yt_white1";
+                    }
                 }
                 int resolved = resolveThemeColor(mappedName, colorValue);
                 if (resolved == colorValue) return colorValue;
@@ -520,10 +576,47 @@ public final class AppForgeTheme {
         } catch (Throwable ignored) {
         }
         Integer mappedStyle = MAPPED_STYLE.get(activity);
+        if (mappedStyle == null) {
+            try {
+                int baseTheme = 0;
+                try {
+                    android.content.pm.ActivityInfo info = activity.getPackageManager()
+                            .getActivityInfo(activity.getComponentName(), 0);
+                    if (info != null) baseTheme = info.theme;
+                } catch (Throwable ignored) {
+                }
+                if (baseTheme == 0) {
+                    baseTheme = activity.getApplicationInfo().theme;
+                }
+                if (baseTheme != 0
+                        && "style".equals(activity.getResources().getResourceTypeName(baseTheme))) {
+                    int mapped = adjustThemeResId(baseTheme);
+                    if (mapped != 0 && mapped != baseTheme) {
+                        mappedStyle = mapped;
+                        MAPPED_STYLE.put(activity, mapped);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         if (mappedStyle != null) {
             int updatedStyle = adjustThemeResId(mappedStyle);
             if (updatedStyle != 0) MAPPED_STYLE.put(activity, updatedStyle);
+            try {
+                Resources res = activity.getResources();
+                String updatedName = updatedStyle != 0
+                        ? res.getResourceEntryName(updatedStyle) : "0";
+                AppForgeLog.info("AppForgeTheme", "applyToActivity "
+                        + activity.getClass().getName() + " style="
+                        + res.getResourceEntryName(mappedStyle) + " updated="
+                        + updatedName + " dark=" + isDarkInterface());
+            } catch (Throwable ignored) {
+            }
             applyMappedTheme(activity, updatedStyle != 0 ? updatedStyle : mappedStyle);
+        } else {
+            AppForgeLog.info("AppForgeTheme", "applyToActivity "
+                    + activity.getClass().getName() + " style=null dark="
+                    + isDarkInterface());
         }
         applySystemBars(activity, theme);
         try {
@@ -606,6 +699,14 @@ public final class AppForgeTheme {
         try {
             if (drawable == null || canvas == null) return;
             Object textObj = getFieldObject(drawable, "f");
+            Object layoutObj = getFieldObject(drawable, "a");
+            if (!(textObj instanceof CharSequence)) {
+                if (layoutObj instanceof android.text.Layout) {
+                    textObj = ((android.text.Layout) layoutObj).getText();
+                } else {
+                    return;
+                }
+            }
             if (!(textObj instanceof CharSequence)) return;
             String plain = textObj.toString().trim();
             if (!"Subscribe".equalsIgnoreCase(plain)) {
@@ -616,7 +717,6 @@ public final class AppForgeTheme {
             if (context == null) return;
             ThemeInfo theme = findTheme(context, selectedThemeId(context));
             if (theme == null || theme.stock) return;
-            Object layoutObj = getFieldObject(drawable, "a");
             if (!(layoutObj instanceof android.text.Layout)) return;
             android.text.Layout layout = (android.text.Layout) layoutObj;
             int accent = paletteFor(context, theme)[3];
@@ -700,8 +800,19 @@ public final class AppForgeTheme {
         int b = color & 0xFF;
         int max = Math.max(r, Math.max(g, b));
         int min = Math.min(r, Math.min(g, b));
-        if (max - min > 24) return color;
         int luminance = (r * 299 + g * 587 + b * 114) / 1000;
+        if (max - min > 24) {
+            // Palette-derived dark blue links stay readable via the theme
+            // accent; other dark saturated foregrounds (for example dark blue
+            // or maroon description text on Cairo surfaces) map to theme text.
+            if (b > r + 40 && b > g + 20 && luminance >= 55 && luminance < 170) {
+                return (ACTIVE_ACCENT & 0x00FFFFFF) | (alpha << 24);
+            }
+            if (luminance < 125 && max < 160) {
+                return (ACTIVE_TEXT & 0x00FFFFFF) | (alpha << 24);
+            }
+            return color;
+        }
         if (luminance >= 175) return color;
         int mapped = luminance < 70 ? ACTIVE_TEXT : ACTIVE_SUBTLE;
         return (mapped & 0x00FFFFFF) | (alpha << 24);
@@ -750,12 +861,354 @@ public final class AppForgeTheme {
         }
     }
 
+    private static boolean isMonochromeDarkImageSpanDrawable(Drawable drawable) {
+        if (drawable == null) return false;
+        try {
+            Boolean cached = UI_DARK_IMAGESPAN_MONO.get(drawable);
+            if (cached != null) return cached.booleanValue();
+            boolean result = false;
+            if (drawable instanceof android.graphics.drawable.BitmapDrawable) {
+                android.graphics.Bitmap bitmap =
+                        ((android.graphics.drawable.BitmapDrawable) drawable).getBitmap();
+                if (bitmap != null && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+                    int w = bitmap.getWidth();
+                    int h = bitmap.getHeight();
+                    int stepX = Math.max(1, w / 16);
+                    int stepY = Math.max(1, h / 16);
+                    int samples = 0;
+                    long lumaSum = 0;
+                    boolean gray = true;
+                    boolean anyOpaque = false;
+                    for (int y = 0; y < h && samples < 400; y += stepY) {
+                        for (int x = 0; x < w && samples < 400; x += stepX) {
+                            int pixel = bitmap.getPixel(x, y);
+                            int a = (pixel >>> 24) & 0xFF;
+                            if (a < 128) continue;
+                            anyOpaque = true;
+                            int r = (pixel >>> 16) & 0xFF;
+                            int g = (pixel >>> 8) & 0xFF;
+                            int b = pixel & 0xFF;
+                            int max = Math.max(r, Math.max(g, b));
+                            int min = Math.min(r, Math.min(g, b));
+                            if (max - min > 24) {
+                                gray = false;
+                                break;
+                            }
+                            lumaSum += (r * 299 + g * 587 + b * 114) / 1000;
+                            samples++;
+                        }
+                        if (!gray) break;
+                    }
+                    if (gray && anyOpaque && samples > 0) {
+                        result = lumaSum / samples < 175;
+                    }
+                }
+            }
+            UI_DARK_IMAGESPAN_MONO.put(drawable, Boolean.valueOf(result));
+            return result;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean remapDarkImageSpans(android.text.Spanned sp, int desired) {
+        try {
+            android.text.style.ImageSpan[] spans = sp.getSpans(
+                    0, sp.length(), android.text.style.ImageSpan.class);
+            if (spans == null || spans.length == 0) return false;
+            boolean changed = false;
+            for (android.text.style.ImageSpan span : spans) {
+                Drawable d = span.getDrawable();
+                if (d == null) continue;
+                if (isMonochromeDarkImageSpanDrawable(d)) {
+                    Integer previous = UI_DARK_IMAGESPAN_FILTER.get(d);
+                    if (previous == null || previous.intValue() != desired) {
+                        d.setColorFilter(desired, PorterDuff.Mode.SRC_IN);
+                        d.invalidateSelf();
+                        UI_DARK_IMAGESPAN_FILTER.put(d, Integer.valueOf(desired));
+                        changed = true;
+                    }
+                } else if (UI_DARK_IMAGESPAN_FILTER.remove(d) != null) {
+                    d.setColorFilter(null);
+                    d.invalidateSelf();
+                    changed = true;
+                }
+            }
+            return changed;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void remapDarkTextView(TextView tv) {
         try {
+            boolean changed = false;
+            boolean hasForegroundSpan = false;
+            boolean hasImageSpan = false;
+            CharSequence text = tv.getText();
+            android.text.Spanned textSpan = text instanceof android.text.Spanned
+                    ? (android.text.Spanned) text : null;
+            if (textSpan != null) {
+                android.text.style.ForegroundColorSpan[] spans = textSpan.getSpans(
+                        0, textSpan.length(),
+                        android.text.style.ForegroundColorSpan.class);
+                if (spans != null && spans.length > 0) {
+                    hasForegroundSpan = true;
+                    boolean spanChanged = false;
+                    for (android.text.style.ForegroundColorSpan span : spans) {
+                        int spanColor = span.getForegroundColor();
+                        if (remapDarkNeutralColor(spanColor) != spanColor) {
+                            spanChanged = true;
+                            break;
+                        }
+                    }
+                    if (spanChanged) {
+                        android.text.SpannableStringBuilder sb =
+                                new android.text.SpannableStringBuilder(textSpan);
+                        for (android.text.style.ForegroundColorSpan span : spans) {
+                            int start = textSpan.getSpanStart(span);
+                            int end = textSpan.getSpanEnd(span);
+                            if (start < 0 || end < start) continue;
+                            int spanColor = span.getForegroundColor();
+                            int spanMapped = remapDarkNeutralColor(spanColor);
+                            if (spanMapped == spanColor) continue;
+                            int flags = textSpan.getSpanFlags(span);
+                            android.text.style.ForegroundColorSpan[] existing =
+                                    sb.getSpans(start, end,
+                                            android.text.style.ForegroundColorSpan.class);
+                            if (existing != null) {
+                                for (android.text.style.ForegroundColorSpan old : existing) {
+                                    if (sb.getSpanStart(old) == start
+                                            && sb.getSpanEnd(old) == end
+                                            && old.getForegroundColor() == spanColor) {
+                                        sb.removeSpan(old);
+                                        break;
+                                    }
+                                }
+                            }
+                            sb.setSpan(new android.text.style.ForegroundColorSpan(spanMapped),
+                                    start, end, flags);
+                        }
+                        tv.setText(sb);
+                        changed = true;
+                    }
+                }
+                android.text.style.ImageSpan[] imageSpans = textSpan.getSpans(0,
+                        textSpan.length(), android.text.style.ImageSpan.class);
+                hasImageSpan = imageSpans != null && imageSpans.length > 0;
+            }
             int color = tv.getCurrentTextColor();
             int mapped = remapDarkNeutralColor(color);
+            android.text.Layout textLayout = tv.getLayout();
+            android.text.TextPaint layoutPaint = textLayout != null
+                    ? textLayout.getPaint() : null;
             if (mapped != color) {
                 tv.setTextColor(mapped);
+                if (tv.getPaint() != null) tv.getPaint().setColor(mapped);
+                if (layoutPaint != null) layoutPaint.setColor(mapped);
+                changed = true;
+            }
+            int desired = mapped != color ? mapped : color;
+            if (textSpan != null && hasImageSpan) {
+                if (remapDarkImageSpans(textSpan, desired)) {
+                    changed = true;
+                }
+            }
+            android.graphics.Paint textPaint = tv.getPaint();
+            Integer previous = UI_DARK_TEXT_FILTER.get(tv);
+            boolean allowPaintFilter = !hasForegroundSpan && !hasImageSpan;
+            if (allowPaintFilter) {
+                if (previous == null || previous.intValue() != desired) {
+                    android.graphics.PorterDuffColorFilter filter =
+                            new android.graphics.PorterDuffColorFilter(
+                                    desired, PorterDuff.Mode.SRC_IN);
+                    if (textPaint != null) textPaint.setColorFilter(filter);
+                    if (layoutPaint != null) layoutPaint.setColorFilter(filter);
+                    UI_DARK_TEXT_FILTER.put(tv, Integer.valueOf(desired));
+                    changed = true;
+                }
+            } else if (previous != null) {
+                if (textPaint != null) textPaint.setColorFilter(null);
+                if (layoutPaint != null) layoutPaint.setColorFilter(null);
+                UI_DARK_TEXT_FILTER.remove(tv);
+                changed = true;
+            }
+            if (changed) {
+                tv.invalidate();
+                UI_PASS_CHANGED = true;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static android.content.res.ColorStateList remapDarkColorStateList(
+            android.content.res.ColorStateList list) {
+        if (list == null) return null;
+        try {
+            int[] colors;
+            int[][] states;
+            try {
+                colors = (int[]) android.content.res.ColorStateList.class
+                        .getMethod("getColors").invoke(list);
+                states = (int[][]) android.content.res.ColorStateList.class
+                        .getMethod("getStates").invoke(list);
+            } catch (Throwable ignored) {
+                int def = list.getDefaultColor();
+                int mappedDef = remapDarkNeutralColor(def);
+                if (mappedDef == def) return list;
+                return android.content.res.ColorStateList.valueOf(mappedDef);
+            }
+            if (colors == null || colors.length == 0) return list;
+            int[] mapped = new int[colors.length];
+            boolean changed = false;
+            for (int i = 0; i < colors.length; i++) {
+                int color = colors[i];
+                int next = remapDarkNeutralColor(color);
+                mapped[i] = next;
+                if (next != color) changed = true;
+            }
+            if (!changed) return list;
+            if (states != null && states.length == mapped.length) {
+                return new android.content.res.ColorStateList(states, mapped);
+            }
+            return android.content.res.ColorStateList.valueOf(mapped[0]);
+        } catch (Throwable ignored) {
+            return list;
+        }
+    }
+
+    private static android.graphics.ColorFilter remapDarkColorFilter(
+            android.graphics.ColorFilter filter) {
+        if (filter == null) return null;
+        try {
+            int color = 0;
+            boolean foundColor = false;
+            PorterDuff.Mode mode = PorterDuff.Mode.SRC_IN;
+            Class<?> cls = filter.getClass();
+            while (cls != null && cls != Object.class) {
+                for (Field field : cls.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                    try {
+                        field.setAccessible(true);
+                        if (field.getType() == int.class && !foundColor) {
+                            int value = field.getInt(filter);
+                            if ((value >>> 24) != 0) {
+                                color = value;
+                                foundColor = true;
+                            }
+                        } else if (PorterDuff.Mode.class.isAssignableFrom(field.getType())) {
+                            Object value = field.get(filter);
+                            if (value instanceof PorterDuff.Mode) {
+                                mode = (PorterDuff.Mode) value;
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                cls = cls.getSuperclass();
+            }
+            if (!foundColor) return filter;
+            int mapped = remapDarkNeutralColor(color);
+            if (mapped == color) return filter;
+            return new android.graphics.PorterDuffColorFilter(mapped, mode);
+        } catch (Throwable ignored) {
+            return filter;
+        }
+    }
+
+    private static boolean isDarkIconActionLabel(String lower) {
+        if (lower == null) return false;
+        return lower.equals("action menu")
+                || lower.startsWith("action menu for")
+                || lower.equals("more actions")
+                || lower.equals("more")
+                || lower.equals("share")
+                || lower.startsWith("share ")
+                || lower.equals("reply")
+                || lower.startsWith("like this ")
+                || lower.startsWith("dislike this ")
+                || lower.equals("like")
+                || lower.equals("dislike")
+                || lower.equals("about comments")
+                || lower.equals("close")
+                || lower.equals("search")
+                || lower.equals("notifications")
+                || lower.equals("comment")
+                || lower.equals("comments")
+                || lower.equals("send")
+                || lower.equals("dismiss info card teaser");
+    }
+
+    private static boolean isDarkIconTarget(ImageView image) {
+        try {
+            CharSequence own = image.getContentDescription();
+            String ownLower = own == null ? ""
+                    : own.toString().trim().toLowerCase(java.util.Locale.ROOT);
+            if (ownLower.length() > 0) {
+                if (ownLower.startsWith("go to channel")) return false;
+                return isDarkIconActionLabel(ownLower);
+            }
+            View current = image;
+            for (int depth = 0; depth < 4; depth++) {
+                if (!(current.getParent() instanceof View)) break;
+                View parent = (View) current.getParent();
+                CharSequence pd = parent.getContentDescription();
+                if (pd != null) {
+                    String lower = pd.toString().trim()
+                            .toLowerCase(java.util.Locale.ROOT);
+                    if (lower.startsWith("@")) return false;
+                    if (isDarkIconActionLabel(lower)) return true;
+                }
+                current = parent;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isDarkIconSelected(ImageView image) {
+        try {
+            View current = image;
+            for (int depth = 0; depth < 4; depth++) {
+                if (current.isSelected() || current.isActivated()) return true;
+                if (!(current.getParent() instanceof View)) break;
+                current = (View) current.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static void remapDarkImageView(ImageView image) {
+        try {
+            android.content.res.ColorStateList tint = image.getImageTintList();
+            if (tint != null) {
+                android.content.res.ColorStateList mapped = remapDarkColorStateList(tint);
+                if (mapped != null && mapped != tint) {
+                    image.setImageTintList(mapped);
+                }
+            }
+            Drawable drawable = image.getDrawable();
+            if (drawable != null) {
+                android.graphics.ColorFilter filter = drawable.getColorFilter();
+                if (filter != null) {
+                    android.graphics.ColorFilter mapped = remapDarkColorFilter(filter);
+                    if (mapped != null && mapped != filter) {
+                        drawable.setColorFilter(mapped);
+                        drawable.invalidateSelf();
+                    }
+                }
+            }
+            if (isDarkIconTarget(image)) {
+                int desired = isDarkIconSelected(image) ? ACTIVE_ACCENT : ACTIVE_TEXT;
+                Integer previous = UI_DARK_ICON_FILTER.get(image);
+                if (previous == null || previous.intValue() != desired) {
+                    image.setColorFilter(desired, PorterDuff.Mode.SRC_IN);
+                    UI_DARK_ICON_FILTER.put(image, Integer.valueOf(desired));
+                    UI_PASS_CHANGED = true;
+                }
+            } else if (UI_DARK_ICON_FILTER.remove(image) != null) {
+                image.clearColorFilter();
             }
         } catch (Throwable ignored) {
         }
@@ -804,10 +1257,15 @@ public final class AppForgeTheme {
                             if (!pendingDecor.isAttachedToWindow()) return;
                             UI_PASS_LAST.put(pendingDecor,
                                     Long.valueOf(SystemClock.uptimeMillis()));
+                            UI_PASS_CHANGED = false;
                             try {
                                 applyUiTweaks(pendingActivity, pendingDecor,
                                         pendingColors[0], pendingColors[1],
                                         pendingColors[2], pendingColors[3] != 0);
+                                if (UI_PASS_CHANGED) {
+                                    scheduleUiFollowup(pendingActivity, pendingDecor,
+                                            pendingColors);
+                                }
                             } catch (Throwable ignored) {
                             }
                         }
@@ -816,8 +1274,29 @@ public final class AppForgeTheme {
                 return;
             }
             UI_PASS_LAST.put(decor, Long.valueOf(now));
+            UI_PASS_CHANGED = false;
             applyUiTweaks(activity, decor, colors[0], colors[1], colors[2],
                     colors[3] != 0);
+            if (UI_PASS_CHANGED) {
+                scheduleUiFollowup(activity, decor, colors);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void scheduleUiFollowup(final Activity activity, final View decor,
+                                           final int[] colors) {
+        try {
+            if (activity == null || decor == null || colors == null) return;
+            if (UI_FOLLOWUP_SCHEDULED.put(decor, Boolean.TRUE) != null) return;
+            decor.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    UI_FOLLOWUP_SCHEDULED.remove(decor);
+                    if (!decor.isAttachedToWindow()) return;
+                    maybeApplyUiTweaks(activity, decor, colors);
+                }
+            }, 350L);
         } catch (Throwable ignored) {
         }
     }
@@ -891,6 +1370,7 @@ public final class AppForgeTheme {
             } else {
                 restoreSubscribeContainer(group);
             }
+            stylePlaylistEntryBar(group, background);
         }
         if (customTheme && view instanceof TextView) {
             TextView tv = (TextView) view;
@@ -910,7 +1390,9 @@ public final class AppForgeTheme {
             int neutralPlaceholder = blendColor(text, background, 0.14f);
             neutralizeAvatarPlaceholder(image, neutralText);
             neutralizeImagePlaceholder(image, accent, neutralPlaceholder);
-            logImageDiagnostic(image);
+            if (ACTIVE_DARK_CUSTOM) {
+                remapDarkImageView(image);
+            }
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -972,6 +1454,32 @@ public final class AppForgeTheme {
                     || !Character.isLetterOrDigit(lower.charAt(after));
             if (startOk && endOk) return true;
             from = after;
+        }
+    }
+
+    /**
+     * YouTube's watch-page playlist/Mix "Next" bar derives its base background
+     * from video artwork and can stay light even on dark themes. Normalise that
+     * bar background to the active AppForge background so it stays a neutral
+     * white/black/grey surface.
+     */
+    private static void stylePlaylistEntryBar(ViewGroup group, int background) {
+        try {
+            if (group.getId() == View.NO_ID) return;
+            String entry = group.getResources().getResourceEntryName(group.getId());
+            if (!"playlist_entry_point_bar".equals(entry)
+                    && !"thumbnail_notification_bar".equals(entry)) {
+                return;
+            }
+            Drawable bg = group.getBackground();
+            if (bg == null) return;
+            Integer previous = UI_PLAYLIST_BAR_BG.get(bg);
+            if (previous != null && previous.intValue() == background) return;
+            bg.setColorFilter(background, PorterDuff.Mode.SRC_IN);
+            bg.invalidateSelf();
+            group.invalidate();
+            UI_PLAYLIST_BAR_BG.put(bg, Integer.valueOf(background));
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1140,41 +1648,6 @@ public final class AppForgeTheme {
             if (tv.getCurrentTextColor() != 0xFFFFFFFF) {
                 tv.setTextColor(0xFFFFFFFF);
             }
-        } catch (Throwable ignored) {
-        }
-    }
-
-    private static void logImageDiagnostic(ImageView image) {
-        try {
-            if (UI_IMAGE_LOGGED.put(image, Boolean.TRUE) != null) return;
-            CharSequence desc = image.getContentDescription();
-            Drawable drawable = image.getDrawable();
-            Drawable background = image.getBackground();
-            String tint = "";
-            if (image.getImageTintList() != null) {
-                tint = Integer.toHexString(image.getImageTintList().getDefaultColor());
-            }
-            String bg = "";
-            if (background instanceof android.graphics.drawable.ColorDrawable) {
-                bg = Integer.toHexString(((android.graphics.drawable.ColorDrawable)
-                        background).getColor());
-            } else if (background != null) {
-                bg = background.getClass().getName();
-                Object bgColor = getFieldObject(background, "a");
-                if (bgColor instanceof Integer) {
-                    bg += ":" + Integer.toHexString(((Integer) bgColor).intValue());
-                }
-            }
-            String dr = drawable == null ? "null" : drawable.getClass().getName();
-            if (drawable instanceof android.graphics.drawable.ColorDrawable) {
-                dr += ":" + Integer.toHexString(
-                        ((android.graphics.drawable.ColorDrawable) drawable).getColor());
-            }
-            String d = desc == null ? "" : desc.toString();
-            if (d.length() > 40) d = d.substring(0, 40);
-            AppForgeLog.info("AppForgeTheme", "IMG " + image.getWidth() + "x"
-                    + image.getHeight() + " drawable=" + dr + " bg=" + bg
-                    + " tint=" + tint + " desc=" + d);
         } catch (Throwable ignored) {
         }
     }
