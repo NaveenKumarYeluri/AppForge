@@ -120,6 +120,11 @@ not a stale build.
 
 - Open directly:
   `adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=uJuBJ6YPHXs" com.google.android.youtube.appforge`
+- HLS-only live/VOD fallback check (`99eeb65` / `1.9.20-patches33`): open a
+  live stream or a video where ios_producer returns `manifest.googlevideo.com`
+  (`C8tl0JmF6rA` tested); logcat should show ios_producer HLS response rejected,
+  then `Fetched VisionOS streams ...` and playback without
+  `fmt.noneavailable`/`invalidStreamingData`.
 - Wait 70+ seconds; ensure video frames change and logcat has no `rc.403` /
   `net.badstatus`. Check `adb logcat -d | Select-String 'AppForgeSpoof'` shows
   `IOS_PRODUCER` fetch + `Rewriting videoplayback requests`.

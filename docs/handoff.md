@@ -4,14 +4,15 @@ Last updated: 2026-12-27
 
 ## Current release state
 
-- Latest source code commit on `main`: `97e425d` — `fix(theme,ads): fix
-  dark/grey theme text, Subscribe wording and hide products-in-video ads`
-- Latest published signed patch bundle: **`1.9.20-patches32`** on release
+- Latest source code commit on `main`: `99eeb65` — `fix(playback): reject
+  HLS-only spoof responses so fallback clients play live/VOD`
+- Latest published signed patch bundle: **`1.9.20-patches33`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches32`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches33`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous bundles were `1.9.20-patches31` from `116aacf`,
+  and `PlayerPatch`). Previous bundles were `1.9.20-patches32` from `97e425d`,
+  `1.9.20-patches31` from `116aacf`,
   `1.9.20-patches30` from `276fe3b`, `1.9.20-patches29` from `f8f3be9`,
   `1.9.20-patches28` from `30f257f`, `1.9.20-patches27` from `7f03e94`,
   `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
@@ -19,9 +20,25 @@ Last updated: 2026-12-27
   `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches32`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches33`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Playback HLS-only fallback fix (`99eeb65` / `1.9.20-patches33`, verified
+`test-2123-final32`):
+- `C8tl0JmF6rA` (TeluguBhaktiSongsLive "LIVE:"-titled VOD) and live stream
+  `0jJNfovfFqs` failed with `There was a problem while playing` /
+  `PlaybackServiceException` / `fmt.noneavailable invalidStreamingData`:
+  IOS_PRODUCER returned an HLS-only PlayerResponse (`manifest.googlevideo.com`,
+  828/869 bytes) which was accepted as spoofed streamingData with no playable
+  formats.
+- Fix: `SpoofStreams.hasMediaUrls` now requires a playable `videoplayback` /
+  direct media URL and rejects `manifest.googlevideo.com` HLS-only responses;
+  the check is applied to every fallback client. Verified Android 9:
+  ios_producer HLS response rejected, VisionOS returned 10,698-byte VOD /
+  11,129-byte live streams and both videos played; `dQw6...` still plays via
+  IOS_PRODUCER; more/description sheet and comments sheet open normally on the
+  error-page video after the fix.
 
 Theme/Dark/Ads + channel-row follow-up (`97e425d` / `1.9.20-patches32`,
 verified `test-2123-final31`):

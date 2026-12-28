@@ -19,6 +19,26 @@ Use this template when adding an issue:
 - Note: stock YouTube 21.23.483 on the same Android 9 device also reproduced the
   shifted toolbar, so this is a YouTube-side bug worked around at runtime.
 
+### Some live/VOD videos fail with "There was a problem while playing" (HLS-only spoof response)
+- Reported after `patches32`: a TeluguBhaktiSongsLive "LIVE:"-titled video
+  showed the player error and `YT.qoe ... fmt.noneavailable invalidStreamingData`;
+  more/description and comments controls were re-tested working after the fix.
+- Cause: for live streams and some VODs, IOS_PRODUCER returns a small
+  HLS-only PlayerResponse (`manifest.googlevideo.com/api/manifest/hls_vari...`,
+  828/869 bytes). `hasMediaUrls` accepted any `googlevideo.com` string, so the
+  spoof override replaced streamingData with an HLS-only manifest that YouTube's
+  model conversion exposed as audio-only/no video formats.
+- Fix (`99eeb65` / `1.9.20-patches33`): `hasMediaUrls` now requires a
+  playable `videoplayback` / direct media URL and rejects
+  `manifest.googlevideo.com` HLS-only responses; every fallback client check
+  (VisionOS, iOS, TV, Reel, VR) uses the same validation so fallback proceeds.
+- Verified Android 9 (`test-2123-final32`): `C8tl0JmF6rA` rejected the 828-byte
+  ios_producer HLS response, fetched VisionOS 10,698 bytes and played; live
+  stream `0jJNfovfFqs` fetched VisionOS 11,129 bytes and played; `dQw6...`
+  still plays via IOS_PRODUCER; more/description sheet and comments sheet open
+  normally.
+- Status: **Fixed in `99eeb65` / `1.9.20-patches33` (verified Android 9)**
+
 ### Playback stops around 1 minute
 - Status: **Fixed** in `ea178aa` / `1.9.20-patches5`.
 - Fix: IOS_PRODUCER is now primary spoof client (visionOS fallback); send
