@@ -58,6 +58,17 @@ Dark themes mirror polarity: `yt_black*` backgrounds -> `bg`, `yt_white*` text -
 
 ## Runtime neutralization and Subscribe styling
 
+- Active palette cache: `updateActivePalette` stores bg/text/accent/subtle and
+  `ACTIVE_DARK_CUSTOM` from `applyToActivity`/`applyToContext`; dark custom
+  themes use it in `beforeTextDrawableDraw` and `remapDarkTextView` to remap
+  stock light-theme dark neutral text (`#0F0F0F` primary / `#606060` secondary)
+  to theme text/subtle while preserving colored, accent and white text.
+- Subscribe action matching uses `isSubscribeActionDescription` (whole word
+  `subscribe` with letter/digit boundaries) so channel rows like
+  `45.3K subscribers` are not accent-styled. Subscribe containers save their
+  original background and `restoreSubscribeContainer` restores it when a
+  recycled view no longer matches.
+
 - Default profile/channel avatar `VectorDrawable`s on ImageViews whose
   content-description starts with `Go to channel` are color-filtered to a
   neutral text/background blend via the **drawable itself** (not the ImageView)

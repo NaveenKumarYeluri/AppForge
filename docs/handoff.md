@@ -4,24 +4,56 @@ Last updated: 2026-12-27
 
 ## Current release state
 
-- Latest source code commit on `main`: `116aacf` — `fix(feed,theme): stop
-  replacing profile pics with Shorts icon and load thumbnails immediately`
-- Latest published signed patch bundle: **`1.9.20-patches31`** on release
+- Latest source code commit on `main`: `97e425d` — `fix(theme,ads): fix
+  dark/grey theme text, Subscribe wording and hide products-in-video ads`
+- Latest published signed patch bundle: **`1.9.20-patches32`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches31`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches32`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous bundles were `1.9.20-patches30` from `276fe3b`,
-  `1.9.20-patches29` from `f8f3be9`,
+  and `PlayerPatch`). Previous bundles were `1.9.20-patches31` from `116aacf`,
+  `1.9.20-patches30` from `276fe3b`, `1.9.20-patches29` from `f8f3be9`,
   `1.9.20-patches28` from `30f257f`, `1.9.20-patches27` from `7f03e94`,
   `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
   `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from `269178f`,
   `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches31`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches32`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Theme/Dark/Ads + channel-row follow-up (`97e425d` / `1.9.20-patches32`,
+verified `test-2123-final31`):
+- Channel row false-positive fix: `styleSubscribeContainer` /
+  `styleSubscribeButton` now match whole-word `subscribe` descriptions
+  (`isSubscribeActionDescription`), so clickable rows like
+  `New Bhakti Tv 45.3K subscribers` are no longer painted with the accent
+  background. Recycled subscribe containers restore their original background
+  when they stop matching. Watch/channel Subscribe actions (`Subscribe to ...`)
+  still get the full accent pill + white text (verified 18,372 accent / 0 dark
+  pixels on Chandan White; accent-colored full pill on Chakra Grey/Kajal
+  Black).
+- Dark/grey theme text: stock light-theme neutral text colors remained in
+  Litho TextDrawables/TextViews in dark/grey themes (#0F0F0F primary /
+  #606060 secondary on #1E1F22/black backgrounds). Added active theme palette
+  cache + runtime remap in `AppForgeTheme.beforeTextDrawableDraw` and
+  `remapDarkTextView`, mapping dark neutral text to theme text/subtle while
+  preserving colored/accent/white text. Verified Android 9 on Chakra Grey:
+  Home title `#F2F2F2`, metadata `#ADB8C8`, watch title `#F2F2F2`, comments
+  `#F2F2F2`, Subscribe accent `#64B5F6`; on Kajal Black: Home/watch title
+  `#FFFFFF`, secondary `#B0B0B0`, Subscribe accent `#FF8A3D`, AppForge
+  Settings surface `#232323` on black. Theme restored to Chandan White after
+  testing.
+- Products-in-video ad hiding: expanded `VIEW_PRODUCTS_PATTERNS`
+  (`product_sticker`, `shopping_overlay`, `product_overlay`, `product_tag`,
+  `product_shelf`, `product_banner`, etc.), added proto-buffer text match for
+  `products in this video` / `product in this video`, and a runtime TextView
+  overlay fallback (`AppForgeAds.applyRuntimeUi`). The Home feed did not
+  re-show the product label during `final31` scrolling, so live visual
+  confirmation remains in the next session (logcat debug lines:
+  `AppForgeAds: Filtered view-products ...` or `Hid products-in-video overlay
+  view`).
 
 Profile pics / image loading follow-up (`116aacf` / `1.9.20-patches31`,
 verified `test-2123-final29`):

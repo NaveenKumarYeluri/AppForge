@@ -66,6 +66,20 @@ not a stale build.
   `adb shell am start -n com.google.android.youtube.appforge/dev.appforge.settings.AppForgeSettingsActivity`
   Theme list: Themes row ~ (300,350), Normal Themes ~ (300,880).
 
+### Black/grey (dark) theme smoke check
+
+- Select Chakra Grey or Kajal Black in AppForge Settings -> Themes -> Normal
+  Themes.
+- Verify Home titles are light (`#F2F2F2` on grey / `#FFFFFF` on black),
+  secondary metadata uses subtle (`#ADB8C8` / `#B0B0B0`), watch title, channel
+  handle/stats, comments and description text are legible, Subscribe pill is
+  full accent with white text, bottom-nav selected item is accent, and
+  AppForge Settings surfaces stay dark. Verified Android 9
+  (`test-2123-final31`, `97e425d` / `1.9.20-patches32`) on Chakra Grey and
+  Kajal Black; restore Chandan White after checking.
+- Remaining broader dark/grey checks: dialogs/menus, Shorts, YouTube Settings
+  and search surfaces.
+
 ### Home feed / filters / Shorts shelf
 
 - Home tab (135,2120). Swipe up (540,1850 → 540,500, ~200-250ms) to scroll.
@@ -525,7 +539,10 @@ not a stale build.
   `rc.403`/`net.badstatus`.
 - Open watch end screen and confirm no `gstatic.com/shopping` store banner;
   open a video with a product overlay and confirm the View Products banner is
-  hidden.
+  hidden. On Home, a card/badge reading `3 products in this video` should be
+  hidden by Hide view products banner (`97e425d` / `1.9.20-patches32`); logcat
+  should show `Filtered view-products` (buffer/pattern) or
+  `Hid products-in-video overlay view` (runtime fallback).
 - Refresh/scroll Home and Search feeds; watch logcat for
   `AppForgeAds: Filtered general-ad` / `Filtered merchandise-banners` /
   `Filtered self-sponsored` / `Filtered shopping-links` / `Filtered

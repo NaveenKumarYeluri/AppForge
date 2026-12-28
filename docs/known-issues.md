@@ -161,6 +161,40 @@ Use this template when adding an issue:
   Subscribe pill still 18,372 accent / 0 dark pixels; inline RYD still shown.
 - Status: **Fixed in `116aacf` / `1.9.20-patches31` (verified Android 9)**
 
+### Channel row/description pill painted accent (`subscribers` false match)
+- Reported on the watch-page description sheet: the channel icon/name row
+  (`New Bhakti Tv 45.3K subscribers`) was wrapped in an accent pill; tapping
+  through to the channel page showed accent placeholder/recycled backgrounds
+  behind profile/video images until reload.
+- Root cause: `styleSubscribeContainer` matched descriptions containing the
+  substring `subscribe`, which also matched `subscribers`. `applyRoundedBackground`
+  then stored an accent background on that clickable ComponentHost; when Litho
+  reused the host for channel-page images it showed accent behind loading
+  images.
+- Fix (`97e425d` / `1.9.20-patches32`): whole-word
+  `isSubscribeActionDescription` matching (word-boundary check, so `subscribers`
+  no longer matches); subscribe containers record their original background and
+  `restoreSubscribeContainer` restores it when a recycled view no longer matches.
+  Verified Android 9 (`test-2123-final31`): real `Subscribe to ...` actions
+  still get the full accent pill; white theme restored afterward.
+
+### Dark/grey themes: primary and secondary text nearly invisible
+- Reported/observed on Chakra Grey (`#1E1F22` bg) and Kajal Black (`#000000`
+  bg): Home titles, watch title, comments, descriptions and metadata rendered in
+  stock light-theme dark text (`#0F0F0F` primary, `#606060` secondary) on dark
+  backgrounds.
+- Fix (`97e425d` / `1.9.20-patches32`): cache active theme palette
+  (`updateActivePalette`) and remap neutral dark text in dark custom themes via
+  the existing Litho TextDrawable draw hook (`remapDarkTextDrawable`) and a
+  TextView runtime pass (`remapDarkTextView`): luminance < 70 -> theme text;
+  70..174 -> theme subtle; colored/accent/white text is preserved. Verified
+  Android 9 (`test-2123-final31`): Chakra Grey Home title `#F2F2F2`, metadata
+  `#ADB8C8`, watch title/comments `#F2F2F2`; Kajal Black Home/watch title
+  `#FFFFFF`, secondary `#B0B0B0`; Subscribe pills accent `#64B5F6` / `#FF8A3D`;
+  AppForge Settings dark surfaces `#232323` on black. Theme restored to Chandan
+  White after testing. Broader dark/grey screen sweep (dialogs, Shorts, YouTube
+  Settings) remains a follow-up.
+
 ### Home filter chips and Explore/sidebar button do not use accent
 - Status: **Fixed** in `7f0eaef` / `1.9.20-patches6`.
 - Fix: themed base resource overrides (`inverted_background`/`additive_background`)
@@ -199,6 +233,18 @@ Use this template when adding an issue:
 - Note: no live third-party ad sample appeared in the test feed window; if a
   specific ad surface leaks through on 21.23/21.47, add its identifier/path to
   `AppForgeAds.java` (and rebuild helper DEX / bundle).
+- Products-in-video Home overlay follow-up (`97e425d` / `1.9.20-patches32`):
+  the server-driven "3 products in this video" label leaked on Home. Expanded
+  `VIEW_PRODUCTS_PATTERNS` with `product_sticker`, `shopping_overlay`,
+  `product_overlay`, `product_tag`, `product_shelf`, `product_banner`,
+  `shopping_product`, `shopping_tag`, `shopping_shelf`, `shopping_banner`;
+  added buffer ASCII match for `products in this video` / `product in this
+  video`; and added runtime TextView overlay hiding
+  (`AppForgeAds.applyRuntimeUi` -> `hideProductsInVideoViews`). The product
+  label did not re-appear during `final31` Home scrolling, so live visual
+  confirmation is still pending; debug logcat will show
+  `AppForgeAds: Filtered view-products ...` or
+  `AppForgeAds: Hid products-in-video overlay view` when triggered.
 
 ### Shorts (ReVanced-style options)
 
