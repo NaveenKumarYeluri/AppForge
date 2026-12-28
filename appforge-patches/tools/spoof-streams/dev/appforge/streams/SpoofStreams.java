@@ -828,7 +828,7 @@ public final class SpoofStreams {
         AppForgeLog.info(TAG, "VisionOS result for " + videoId + ": "
                 + (viaVision == null ? "null" : viaVision.length + " bytes"));
         diag("client visionos bytes=" + (viaVision == null ? -1 : viaVision.length));
-        if (viaVision != null && viaVision.length > 0) {
+        if (viaVision != null && hasMediaUrls(viaVision)) {
             AppForgeLog.info(TAG, "Fetched VisionOS streams for " + videoId
                     + " (" + viaVision.length + " bytes)");
             return viaVision;
@@ -840,7 +840,7 @@ public final class SpoofStreams {
         AppForgeLog.info(TAG, "IOS result for " + videoId + ": "
                 + (viaIos == null ? "null" : viaIos.length + " bytes"));
         diag("client ios bytes=" + (viaIos == null ? -1 : viaIos.length));
-        if (viaIos != null && viaIos.length > 0) {
+        if (viaIos != null && hasMediaUrls(viaIos)) {
             AppForgeLog.info(TAG, "Fetched IOS streams for " + videoId
                     + " (" + viaIos.length + " bytes)");
             return viaIos;
@@ -851,7 +851,7 @@ public final class SpoofStreams {
         AppForgeLog.info(TAG, "TV result for " + videoId + ": "
                 + (viaTv == null ? "null" : viaTv.length + " bytes"));
         diag("client tv bytes=" + (viaTv == null ? -1 : viaTv.length));
-        if (viaTv != null && viaTv.length > 0) {
+        if (viaTv != null && hasMediaUrls(viaTv)) {
             AppForgeLog.info(TAG, "Fetched TV streams for " + videoId
                     + " (" + viaTv.length + " bytes)");
             return viaTv;
@@ -860,7 +860,7 @@ public final class SpoofStreams {
         AppForgeLog.info(TAG, "Android Reel result for " + videoId + ": "
                 + (viaReel == null ? "null" : viaReel.length + " bytes"));
         diag("client reel bytes=" + (viaReel == null ? -1 : viaReel.length));
-        if (viaReel != null && viaReel.length > 0) {
+        if (viaReel != null && hasMediaUrls(viaReel)) {
             AppForgeLog.info(TAG, "Fetched Android Reel streams for " + videoId
                     + " (" + viaReel.length + " bytes)");
             return viaReel;
@@ -875,7 +875,7 @@ public final class SpoofStreams {
                     false);
             AppForgeLog.info(TAG, "VR " + version + " result for " + videoId + ": "
                     + (result == null ? "null" : result.length + " bytes"));
-            if (result != null && result.length > 0) {
+            if (result != null && hasMediaUrls(result)) {
                 AppForgeLog.info(TAG, "Fetched Android VR " + version + " streams for " + videoId
                         + " (" + result.length + " bytes)");
                 return result;
@@ -943,6 +943,12 @@ public final class SpoofStreams {
 
     private static boolean hasMediaUrls(byte[] response) {
         if (response == null || response.length < 32) return false;
+        if (indexOfAscii(response, "videoplayback") >= 0) return true;
+        // HLS-only live/replay responses (manifest.googlevideo.com) cannot be
+        // consumed by YouTube's model conversion as streamingData formats and
+        // lead to "There was a problem while playing" / fmt.noneavailable.
+        // Reject them so fallback clients or the original response are used.
+        if (indexOfAscii(response, "manifest.googlevideo.com") >= 0) return false;
         return indexOfAscii(response, "googlevideo.com") >= 0;
     }
 
