@@ -52,17 +52,36 @@ Dark themes mirror polarity: `yt_black*` backgrounds -> `bg`, `yt_white*` text -
     accent globally; that tinted profile/image placeholders and other neutral
     drawables accent. Fill buttons from themed resources / runtime Subscribe
     pass instead.
-- Dark custom themes: neutral dark/light -> `yt_black2` (dark background family).
 - Only near-neutral colours are remapped (max-min <= 10) so coloured artwork is
-  untouched.
+  untouched. Dark custom themes map light neutral (>=232) to `yt_black2`
+  background and dark neutral (<56) to `yt_white1` text so action/menu icons
+  stay visible.
 
-## Runtime neutralization and Subscribe styling
+## Runtime dark-theme remap details
 
 - Active palette cache: `updateActivePalette` stores bg/text/accent/subtle and
-  `ACTIVE_DARK_CUSTOM` from `applyToActivity`/`applyToContext`; dark custom
-  themes use it in `beforeTextDrawableDraw` and `remapDarkTextView` to remap
-  stock light-theme dark neutral text (`#0F0F0F` primary / `#606060` secondary)
-  to theme text/subtle while preserving colored, accent and white text.
+  `ACTIVE_DARK_CUSTOM` from `applyToActivity`/`applyToContext`.
+- `beforeTextDrawableDraw` remaps Litho TextDrawable layout paint, mutable
+  ForegroundColorSpans and ColorStateList; if the `f` CharSequence field is
+  absent it falls back to `Layout.getText()`. Dark saturated text maps to theme
+  text; palette links (`#065FD4` / blue luminance >=55) map to accent while dark
+  navy body text (`#071739`, luminance <55) maps to theme text.
+- `remapDarkTextView` updates mutable/rebuilt ForegroundColorSpans, the existing
+  `tv.getLayout().getPaint()` color/filter as well as `tv.getPaint()`, and tints
+  monochrome dark `ImageSpan` bitmaps (YouTube stats/count values are bitmap
+  spans) with `SRC_IN` theme text. A follow-up UI pass is scheduled
+  (`UI_PASS_CHANGED` / `scheduleUiFollowup`) when a remap changes a view so
+  late event-driven updates settle.
+- `remapDarkImageView` remaps image tint lists / drawable color filters and
+  applies a theme text/accent `SRC_IN` filter to action icons (Share, Like,
+  Dislike, More actions, comment Like/Dislike/Reply, Action menu, search,
+  notifications, etc.) so dark stock icons stay visible.
+- `stylePlaylistEntryBar` normalizes YouTube's video-derived Mix/next playlist
+  entry bar (`playlist_entry_point_bar`, `thumbnail_notification_bar`) to the
+  active theme background with a background drawable `SRC_IN` color filter,
+  replacing light `#D4D9E1`/`#E1DBD4` bars on dark themes.
+- Theme list order in `ThemeCatalog` is stock -> white -> black -> grey ->
+  Material You; theme IDs/selectors and ARSC chunks are unchanged.
 - Subscribe action matching uses `isSubscribeActionDescription` (whole word
   `subscribe` with letter/digit boundaries) so channel rows like
   `45.3K subscribers` are not accent-styled. Subscribe containers save their

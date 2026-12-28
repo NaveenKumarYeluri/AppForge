@@ -1,17 +1,18 @@
 # Session Handoff
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## Current release state
 
-- Latest source code commit on `main`: `99eeb65` — `fix(playback): reject
-  HLS-only spoof responses so fallback clients play live/VOD`
-- Latest published signed patch bundle: **`1.9.20-patches33`** on release
+- Latest source code commit on `main`: `718f34b` — `fix(theme): group theme
+  list and fix dark icons, menus, Mix bar and details text`
+- Latest published signed patch bundle: **`1.9.20-patches34`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches33`; contains
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches34`; contains
   `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
   Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous bundles were `1.9.20-patches32` from `97e425d`,
+  and `PlayerPatch`). Previous bundles were `1.9.20-patches33` from `99eeb65`,
+  `1.9.20-patches32` from `97e425d`,
   `1.9.20-patches31` from `116aacf`,
   `1.9.20-patches30` from `276fe3b`, `1.9.20-patches29` from `f8f3be9`,
   `1.9.20-patches28` from `30f257f`, `1.9.20-patches27` from `7f03e94`,
@@ -20,9 +21,52 @@ Last updated: 2026-12-27
   `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches33`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches34`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Theme ordering + dark UI batch (`718f34b` / `1.9.20-patches34`, verified
+`test-2123-final54`):
+- Theme picker ordering: `ThemeCatalog` now groups stock (`Default White`,
+  `Default Dark`) -> white (`Chandan White`, `Lotus White`, `Neelkanth White`,
+  `Mehndi White`, `Haldi White`, `Kumkum White`, `Jamun White`) -> black ->
+  grey -> Material You without changing theme IDs/selectors. Verified AppForge
+  Settings normal-theme list starts Default White/Dark then Chandan/Lotus/
+  Neelkanth/Mehndi white themes in order with the Android 9 Material You
+  warning; restored Chandan White afterward.
+- Dark interface styles: `ThemePatch.injectInterfaceThemeHook` now hooks
+  `(Context, enum)` methods containing `Theme.applyStyle` across DEX files and
+  calls `AppForgeTheme.chooseInterfaceTheme`; `AppForgeTheme.applyToActivity`
+  resolves the manifest/application style at startup, so YouTube Cairo/Litho
+  dark styles apply (previous hook missed enum/target cross-dex split).
+- Dark icons/buttons: `remapDarkImageView` color-filters action ImageViews to
+  theme text/accent and remaps tint/color filters; verified on Kumkum Grey
+  (`#1E1F22` bg, `#EF5350` accent): watch Like/Dislike/Share/More actions have
+  `#F2F2F2` icon/text pixels, comments Like/Dislike/Reply actions have
+  `#F2F2F2` pixels, Home row 3-dot Action menu has `#F2F2F2` pixels, and
+  selected/active actions stay accent.
+- Mix playlist bar: `stylePlaylistEntryBar` (id `playlist_entry_point_bar` /
+  `thumbnail_notification_bar`) tints the bar background drawable to the
+  active AppForge background with `SRC_IN`, replacing the video-derived light
+  `#D4D9E1`/`#E1DBD4` beige bar; verified on Kumkum Grey bar background
+  `#1E1F22` with `#F2F2F2` text and accent actions.
+- Expanded video details: `remapDarkTextView` now updates TextView spans,
+  existing `Layout` `TextPaint` color/filter, and tints monochrome dark
+  `ImageSpan` bitmaps (YouTube stats values/counts are bitmap spans); dark
+  saturated body text maps to theme text, palette links (`#065FD4`, blue
+  luminance >=55) map to accent, and body dark navy (`#071739`) maps to theme
+  text via the luminance threshold. `beforeTextDrawableDraw` falls back to
+  `Layout.getText()` when a TextDrawable has no `f` text field. Verified on
+  `dQw4w9WgXcQ`: description body text `#F2F2F2`, hashtags/links `#EF5350`,
+  stats numbers/date `#F2F2F2`, labels subtle `#C2A8A8`, no `#0F0F0F`
+  unreadable text; follow-up UI pass (`UI_PASS_CHANGED`) settles remaps after
+  event-driven updates.
+- Remaining dark follow-up: the watch description/stats card surface itself is
+  still video-tinted (observed `#232A38` slate blue on Kumkum Grey) rather than
+  pure neutral grey; normalize Cairo card surfaces in a future pass. Broader
+  dark/grey sweep (dialogs, Shorts, YouTube Settings) still pending.
+- Restored Chandan White after testing and verified white Home background
+  `#FFFFFF` with dark text `#0F0F0F`; no `VerifyError`/fatal exceptions.
 
 Playback HLS-only fallback fix (`99eeb65` / `1.9.20-patches33`, verified
 `test-2123-final32`):

@@ -77,8 +77,23 @@ not a stale build.
   AppForge Settings surfaces stay dark. Verified Android 9
   (`test-2123-final31`, `97e425d` / `1.9.20-patches32`) on Chakra Grey and
   Kajal Black; restore Chandan White after checking.
-- Remaining broader dark/grey checks: dialogs/menus, Shorts, YouTube Settings
-  and search surfaces.
+- Dark UI regression check (`718f34b` / `1.9.20-patches34`, verified
+  `test-2123-final54` on Kumkum Grey): watch Like/Dislike/Share/More actions,
+  comments Like/Dislike/Reply actions, Home/watch 3-dot Action menus, search
+  and notifications icons must show light `#F2F2F2` pixels (active/selected
+  accent); Mix "Next" playlist bar background must be theme grey `#1E1F22`
+  (not video-derived light `#D4D9E1`/`#E1DBD4`); expanded video details must
+  show `#F2F2F2` body/stats counts/date and `#EF5350` links/hashtags (no
+  `#0F0F0F`/`#390907`/`#071739` dark text on dark card). Restore Chandan White
+  and verify white Home `#FFFFFF`/`#0F0F0F`.
+- Theme picker check: AppForge Settings -> Themes -> Normal Themes should list
+  stock `Default White`/`Default Dark`, then grouped white themes (`Chandan
+  White`, `Lotus White`, `Neelkanth White`, `Mehndi White`, `Haldi White`,
+  `Kumkum White`, `Jamun White`) before black/grey groups; Material You warning
+  shown on Android 9.
+- Remaining broader dark/grey checks: video-tinted Cairo card surfaces
+  (description/stats card observed `#232A38` on grey), dialogs/menus, Shorts,
+  YouTube Settings and search surfaces.
 
 ### Home feed / filters / Shorts shelf
 

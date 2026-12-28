@@ -212,8 +212,50 @@ Use this template when adding an issue:
   `#ADB8C8`, watch title/comments `#F2F2F2`; Kajal Black Home/watch title
   `#FFFFFF`, secondary `#B0B0B0`; Subscribe pills accent `#64B5F6` / `#FF8A3D`;
   AppForge Settings dark surfaces `#232323` on black. Theme restored to Chandan
-  White after testing. Broader dark/grey screen sweep (dialogs, Shorts, YouTube
-  Settings) remains a follow-up.
+  White after testing. Follow-up `718f34b` / `1.9.20-patches34` fixed the
+  remaining watch/comments/action-menu buttons, Mix bar and expanded
+  description details; normalizing video-tinted Cairo card surfaces and the
+  broader dialogs/Shorts/YouTube Settings sweep remain follow-ups.
+
+### Dark/grey themes: action buttons/icons/menus invisible, Mix bar light and description details unreadable
+- Reported/observed on dark/grey custom themes: watch Share/Like/Dislike/More
+  buttons, comments Like/Dislike/Reply actions and Home/watch/action-menu
+  buttons had dark `#0F0F0F` icons/text; Mix playlist "Next" bar stayed a
+  video-derived light colour (`#D4D9E1`/`#E1DBD4`) on dark pages; expanded
+  video details had dark palette text (`#390907`/`#071739`) or dark
+  `#0F0F0F` stats numbers on a dark card.
+- Fix (`718f34b` / `1.9.20-patches34`):
+  - `ThemePatch.injectInterfaceThemeHook` now hooks `applyStyle` theme methods
+    across DEX files through `chooseInterfaceTheme`; `applyToActivity` resolves
+    the base style at startup. `remapDarkImageView` remaps tints/color filters
+    and forces action ImageViews (share/like/dislike/more/comment actions,
+    action menus) to theme text/accent.
+  - `stylePlaylistEntryBar` tints `playlist_entry_point_bar` /
+    `thumbnail_notification_bar` backgrounds to the active theme background
+    (`#1E1F22` on Kumkum Grey instead of video-tinted light beige).
+  - `remapDarkTextView` updates ForegroundColorSpans, existing Layout
+    `TextPaint` color/filter and tints monochrome dark `ImageSpan` bitmaps;
+    `remapDarkNeutralColor` maps dark saturated text to theme text and palette
+    links (`#065FD4`) to accent while keeping dark navy body (`#071739`) as
+    theme text; `beforeTextDrawableDraw` uses `Layout.getText()` fallback.
+- Verified Android 9 (`test-2123-final54`, Kumkum Grey): watch actions
+  `#F2F2F2` icon/text pixels, comment actions `#F2F2F2`, Home Action menu
+  `#F2F2F2`, Mix bar background `#1E1F22`; `dQw4w9WgXcQ` expanded description
+  body `#F2F2F2`, hashtags/links `#EF5350`, stats counts/date `#F2F2F2`, labels
+  subtle `#C2A8A8`; no fatal/VerifyError. Restored Chandan White and verified
+  white Home `#FFFFFF`/`#0F0F0F`.
+- Remaining follow-up: video-tinted Cairo card surfaces (observed `#232A38`
+  slate blue on grey description/stats card) are still not normalized to pure
+  grey; broader dark/grey sweep (dialogs, Shorts, YouTube Settings) pending.
+
+### Theme picker white themes spread out
+- Reported: white normal themes were split (Chandan/Lotus/Neelkanth/Mehndi/
+  Haldi first, Kumkum White/Jamun White after Material You).
+- Fix (`718f34b` / `1.9.20-patches34`): `ThemeCatalog` groups stock -> white ->
+  black -> grey -> Material You while keeping all theme IDs/selectors intact.
+  Verified Android 9 `test-2123-final54`: AppForge Settings normal theme list
+  shows Default White/Dark then Chandan/Lotus/Neelkanth/Mehndi white themes in
+  order, Material You warning on Android 9.
 
 ### Home filter chips and Explore/sidebar button do not use accent
 - Status: **Fixed** in `7f0eaef` / `1.9.20-patches6`.

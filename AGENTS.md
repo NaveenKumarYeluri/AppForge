@@ -152,11 +152,12 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `99eeb65` (reject HLS-only `manifest.googlevideo.com`
-  spoof responses in `hasMediaUrls` and apply media URL validation to every
-  fallback client so live/some VOD videos fall back to VisionOS and play;
-  previous `97e425d` fixed dark/grey text, Subscribe wording and products ad
-  filtering; `116aacf` stopped Shorts-heuristic profile-pic replacement and made
+- Latest code commit: `718f34b` (group theme list stock/white/black/grey/
+  Material You and fix dark-theme icons, menus, Mix bar and description
+  details; previous `99eeb65` rejected HLS-only `manifest.googlevideo.com`
+  spoof responses in `hasMediaUrls` and applied media URL validation to every
+  fallback client; `97e425d` fixed dark/grey text, Subscribe wording and
+  products ad filtering; `116aacf` stopped Shorts-heuristic profile-pic replacement and made
   DeArrow modes load immediate fallback; `276fe3b` neutralized `uhe` accent
   placeholders and recolored Litho Subscribe ComponentHost background mounts;
   `f8f3be9` moved RYD inline and added filled Subscribe pills; `30f257f` fixed
@@ -170,15 +171,25 @@ Helper DEX outputs are generated under
   selection, Misc image-host rewrite; `3904ee9` finished Seekbar tap/slide
   seek and RYD Shorts gating/Misc client overlay label; `bff7063` ported
   Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches33` on release `v1.9.20`
+- Latest published bundle: `1.9.20-patches34` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundles were `patches32` from `97e425d`, `patches31` from `116aacf`,
+  bundles were `patches33` from `99eeb65`, `patches32` from `97e425d`,
+  `patches31` from `116aacf`,
   `patches30` from `276fe3b`, `patches29` from `f8f3be9`,
   `patches28` from `30f257f`, `patches27` from `7f03e94`, `patches26` from
   `9a261b8`, `patches25` from `f18ef72`, `patches24` from `efc9449`,
   `patches23` from `269178f`, `patches22` from `8cc398a` and `patches21` from
   `3904ee9`).
 - Manager APK remains `1.9.20`.
+- Theme ordering + Dark UI batch (`718f34b` / `patches34`): `ThemeCatalog`
+  groups stock -> white -> black -> grey -> Material You (IDs unchanged);
+  cross-dex interface theme hook plus `applyToActivity` style remap, dark
+  ImageView icon filter, TextView LayoutPaint/span/ImageSpan bitmap remap,
+  playlist/Mix bar background neutralization (`stylePlaylistEntryBar`), and
+  `beforeTextDrawableDraw` layout-text fallback fix watch action buttons,
+  comments actions, Home/watch/action menus, dark blue body vs accent links,
+  expanded description stats/numbers and the Mix bar. Verified Android 9
+  `test-2123-final54` on Kumkum Grey; Chandan White restored and verified.
 - Playback batch (`99eeb65` / `patches33`): `hasMediaUrls` rejects HLS-only
   manifest responses and fallback client checks require playable media URLs;
   verified Android 9 `test-2123-final32` (C8tl0JmF6rA falls back to VisionOS
@@ -218,9 +229,10 @@ Helper DEX outputs are generated under
   native speed menu customisation, old speed menu, Shorts quality runtime
   verification; General follow-ups: viewer-discretion test video, old settings
   menu hook, settings search history, visual status bar/gradient/splash checks,
-  start-page category links, Spoof targets; theme/dark follow-ups: broader
-  dark/grey screen sweep (dialogs, Shorts, YouTube Settings), products-in-video
-  Home overlay live visual check; external: Location resets to US; Player follow-ups:
+  start-page category links, Spoof targets; theme/dark follow-ups: normalize
+  video-tinted Cairo card surfaces (e.g. description card `#232A38` on grey),
+  broader dark/grey screen sweep (dialogs, Shorts, YouTube Settings),
+  products-in-video Home overlay live visual check; external: Location resets to US; Player follow-ups:
   quality selection application, exit-fullscreen-at-end test, miniplayer visual
   and external downloader launch; Feed follow-ups such as You may like,
   related/history filter bar and show more button visual checks).
