@@ -84,6 +84,20 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Map<Drawable, Boolean> UI_SUBSCRIBE_MOUNT_LOGGED =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Object NO_BACKGROUND = new Object();
+    private static final Map<View, Boolean> UI_SUBSCRIBE_STYLED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<View, Object> UI_SUBSCRIBE_ORIG_BG =
+            Collections.synchronizedMap(new WeakHashMap<View, Object>());
+    private static final Map<View, Drawable> UI_SUBSCRIBE_APPLIED_BG =
+            Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
+    private static final Map<View, Drawable> UI_APPLIED_BG =
+            Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
+    private static volatile boolean ACTIVE_DARK_CUSTOM = false;
+    private static volatile int ACTIVE_BG = 0xFFFFFFFF;
+    private static volatile int ACTIVE_TEXT = 0xFF1C1A14;
+    private static volatile int ACTIVE_SUBTLE = 0xFF6B6255;
+    private static volatile int ACTIVE_ACCENT = 0xFFE07B00;
     private static final Map<Drawable, Integer> UI_AVATAR_FILTERED =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Map<Drawable, Boolean> UI_PLACEHOLDER_FILTERED =
@@ -514,6 +528,7 @@ public final class AppForgeTheme {
         applySystemBars(activity, theme);
         try {
             int[] palette = paletteFor(activity, theme);
+            updateActivePalette(theme, palette);
             AppForgeGeneral.applyWindowStyle(activity, palette[0], palette[3], palette[2]);
         } catch (Throwable ignored) {
         }
@@ -585,6 +600,7 @@ public final class AppForgeTheme {
      * Litho TextDrawable draw hook: paints an accent pill background behind
      * community post "Subscribe" actions and switches their text to white,
      * matching filled YouTube buttons while preserving touch/click spans.
+     * Also remaps stock light-theme dark text colors on dark/grey themes.
      */
     public static void beforeTextDrawableDraw(Object drawable, android.graphics.Canvas canvas) {
         try {
@@ -592,7 +608,10 @@ public final class AppForgeTheme {
             Object textObj = getFieldObject(drawable, "f");
             if (!(textObj instanceof CharSequence)) return;
             String plain = textObj.toString().trim();
-            if (!"Subscribe".equalsIgnoreCase(plain)) return;
+            if (!"Subscribe".equalsIgnoreCase(plain)) {
+                if (ACTIVE_DARK_CUSTOM) remapDarkTextDrawable(drawable, textObj);
+                return;
+            }
             Context context = AppForgeSettings.getAppContext();
             if (context == null) return;
             ThemeInfo theme = findTheme(context, selectedThemeId(context));
@@ -668,6 +687,75 @@ public final class AppForgeTheme {
                 AppForgeLog.info("AppForgeTheme", "Styled Litho Subscribe button accent="
                         + Integer.toHexString(accent) + " cb="
                         + (cb == null ? "null" : cb.getClass().getName()));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static int remapDarkNeutralColor(int color) {
+        int alpha = (color >>> 24) & 0xFF;
+        if (alpha == 0) return color;
+        int r = (color >>> 16) & 0xFF;
+        int g = (color >>> 8) & 0xFF;
+        int b = color & 0xFF;
+        int max = Math.max(r, Math.max(g, b));
+        int min = Math.min(r, Math.min(g, b));
+        if (max - min > 24) return color;
+        int luminance = (r * 299 + g * 587 + b * 114) / 1000;
+        if (luminance >= 175) return color;
+        int mapped = luminance < 70 ? ACTIVE_TEXT : ACTIVE_SUBTLE;
+        return (mapped & 0x00FFFFFF) | (alpha << 24);
+    }
+
+    private static void remapDarkTextDrawable(Object drawable, Object textObj) {
+        try {
+            Object layoutObj = getFieldObject(drawable, "a");
+            if (!(layoutObj instanceof android.text.Layout)) return;
+            android.text.Layout layout = (android.text.Layout) layoutObj;
+            android.text.TextPaint paint = layout.getPaint();
+            if (paint != null) {
+                int color = paint.getColor();
+                int mapped = remapDarkNeutralColor(color);
+                if (mapped != color) paint.setColor(mapped);
+            }
+            if (textObj instanceof android.text.Spannable) {
+                android.text.Spannable spannable = (android.text.Spannable) textObj;
+                android.text.style.ForegroundColorSpan[] spans = spannable.getSpans(
+                        0, spannable.length(),
+                        android.text.style.ForegroundColorSpan.class);
+                if (spans != null) {
+                    for (android.text.style.ForegroundColorSpan span : spans) {
+                        int color = span.getForegroundColor();
+                        int mapped = remapDarkNeutralColor(color);
+                        if (mapped != color) {
+                            spannable.setSpan(
+                                    new android.text.style.ForegroundColorSpan(mapped),
+                                    spannable.getSpanStart(span),
+                                    spannable.getSpanEnd(span),
+                                    spannable.getSpanFlags(span));
+                        }
+                    }
+                }
+            }
+            Object csl = getFieldObject(drawable, "g");
+            if (csl instanceof android.content.res.ColorStateList) {
+                int color = ((android.content.res.ColorStateList) csl).getDefaultColor();
+                int mapped = remapDarkNeutralColor(color);
+                if (mapped != color) {
+                    setFieldObject(drawable, "g",
+                            android.content.res.ColorStateList.valueOf(mapped));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void remapDarkTextView(TextView tv) {
+        try {
+            int color = tv.getCurrentTextColor();
+            int mapped = remapDarkNeutralColor(color);
+            if (mapped != color) {
+                tv.setTextColor(mapped);
             }
         } catch (Throwable ignored) {
         }
@@ -759,6 +847,10 @@ public final class AppForgeTheme {
             AppForgePlayer.applyRuntimeUi(activity, decor);
         } catch (Throwable ignored) {
         }
+        try {
+            AppForgeAds.applyRuntimeUi(activity, decor);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void traverseUi(Activity activity, View view, int accent, int text,
@@ -791,11 +883,13 @@ public final class AppForgeTheme {
                 styleFilterBar((ViewGroup) view, accent, background);
             }
         }
-        if (customTheme && view instanceof ViewGroup && description != null) {
+        if (customTheme && view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
-            String cd = description.toString().toLowerCase(java.util.Locale.ROOT);
-            if (cd.contains("subscribe") && group.isClickable()) {
+            if (description != null && isSubscribeActionDescription(description)
+                    && group.isClickable()) {
                 styleSubscribeContainer(group, accent);
+            } else {
+                restoreSubscribeContainer(group);
             }
         }
         if (customTheme && view instanceof TextView) {
@@ -804,6 +898,9 @@ public final class AppForgeTheme {
             if (label != null && "Subscribe".equalsIgnoreCase(label.toString().trim())
                     && tv.getHeight() > 0) {
                 styleSubscribeButton(tv, accent);
+            }
+            if (customTheme && ACTIVE_DARK_CUSTOM) {
+                remapDarkTextView(tv);
             }
         }
         if (customTheme && view instanceof ImageView) {
@@ -860,6 +957,24 @@ public final class AppForgeTheme {
         return null;
     }
 
+    private static boolean isSubscribeActionDescription(CharSequence description) {
+        if (description == null) return false;
+        String lower = description.toString().toLowerCase(java.util.Locale.ROOT);
+        int from = 0;
+        while (true) {
+            int index = lower.indexOf("subscribe", from);
+            if (index < 0) return false;
+            int before = index - 1;
+            int after = index + "subscribe".length();
+            boolean startOk = before < 0
+                    || !Character.isLetterOrDigit(lower.charAt(before));
+            boolean endOk = after >= lower.length()
+                    || !Character.isLetterOrDigit(lower.charAt(after));
+            if (startOk && endOk) return true;
+            from = after;
+        }
+    }
+
     private static void styleSubscribeContainer(ViewGroup group, int accent) {
         try {
             Resources resources = group.getResources();
@@ -877,9 +992,34 @@ public final class AppForgeTheme {
                         + (bg == null ? "null" : bg.getClass().getSimpleName())
                         + " fg=" + (fg == null ? "null" : fg.getClass().getSimpleName()));
             }
-            applyRoundedBackground(group, accent);
+            if (!UI_SUBSCRIBE_STYLED.containsKey(group)) {
+                Drawable original = group.getBackground();
+                UI_SUBSCRIBE_ORIG_BG.put(group,
+                        original == null ? NO_BACKGROUND : original);
+                UI_SUBSCRIBE_STYLED.put(group, Boolean.TRUE);
+            }
+            Drawable applied = applyRoundedBackground(group, accent);
+            if (applied != null) {
+                UI_SUBSCRIBE_APPLIED_BG.put(group, applied);
+            }
             if (isLithoComponentHost(group)) {
                 recolorSubscribeHostBackground(group, accent);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void restoreSubscribeContainer(ViewGroup group) {
+        if (group == null) return;
+        try {
+            if (UI_SUBSCRIBE_STYLED.remove(group) == null) return;
+            Drawable applied = UI_SUBSCRIBE_APPLIED_BG.remove(group);
+            Object original = UI_SUBSCRIBE_ORIG_BG.remove(group);
+            if (applied != null && group.getBackground() == applied) {
+                UI_LAST_BG.remove(group);
+                UI_APPLIED_BG.remove(group);
+                group.setBackground(original == NO_BACKGROUND
+                        ? null : (Drawable) original);
             }
         } catch (Throwable ignored) {
         }
@@ -985,9 +1125,7 @@ public final class AppForgeTheme {
             View target = tv;
             View parent = tv.getParent() instanceof View ? (View) tv.getParent() : null;
             for (int depth = 0; parent != null && depth < 3; depth++) {
-                CharSequence desc = parent.getContentDescription();
-                if (desc != null && desc.toString().toLowerCase(java.util.Locale.ROOT)
-                        .contains("subscribe")) {
+                if (isSubscribeActionDescription(parent.getContentDescription())) {
                     target = parent;
                     break;
                 }
@@ -1117,9 +1255,13 @@ public final class AppForgeTheme {
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
-    private static void applyRoundedBackground(View view, int color) {
+    private static Drawable applyRoundedBackground(View view, int color) {
         Integer previous = UI_LAST_BG.get(view);
-        if (previous != null && previous.intValue() == color) return;
+        Drawable existing = UI_APPLIED_BG.get(view);
+        if (previous != null && previous.intValue() == color
+                && existing != null && view.getBackground() == existing) {
+            return existing;
+        }
         try {
             GradientDrawable drawable = new GradientDrawable();
             drawable.setShape(GradientDrawable.RECTANGLE);
@@ -1128,7 +1270,10 @@ public final class AppForgeTheme {
             drawable.setCornerRadius(radius);
             view.setBackground(drawable);
             UI_LAST_BG.put(view, Integer.valueOf(color));
+            UI_APPLIED_BG.put(view, drawable);
+            return drawable;
         } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -1441,6 +1586,10 @@ public final class AppForgeTheme {
         if (context == null) return;
         ThemeInfo theme = findTheme(context, selectedThemeId(context));
         applyConfig(context.getResources(), theme);
+        try {
+            updateActivePalette(theme, paletteFor(context, theme));
+        } catch (Throwable ignored) {
+        }
         if (!(context instanceof Activity)) {
             try {
                 int baseTheme = context.getApplicationInfo().theme;
@@ -1451,6 +1600,23 @@ public final class AppForgeTheme {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    private static void updateActivePalette(ThemeInfo theme, int[] palette) {
+        if (theme == null || palette == null) return;
+        boolean dark;
+        if ("light".equals(theme.mode)) {
+            dark = false;
+        } else if ("dark".equals(theme.mode)) {
+            dark = true;
+        } else {
+            dark = (Resources.getSystem().getConfiguration().uiMode & 0x30) == 0x20;
+        }
+        ACTIVE_DARK_CUSTOM = !theme.stock && dark;
+        ACTIVE_BG = palette[0];
+        ACTIVE_TEXT = palette[2];
+        ACTIVE_ACCENT = palette[3];
+        ACTIVE_SUBTLE = palette[4];
     }
 
     private static void applyConfig(Resources resources, ThemeInfo theme) {

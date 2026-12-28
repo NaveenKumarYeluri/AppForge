@@ -1,5 +1,6 @@
 package dev.appforge.settings;
 
+import android.app.Activity;
 import android.app.Dialog;
 import android.util.Log;
 import android.view.View;
@@ -12,6 +13,7 @@ import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 /**
  * Runtime ad-blocking helpers injected into the clone.
@@ -100,9 +102,22 @@ public final class AppForgeAds {
 
     private static final String[] VIEW_PRODUCTS_PATTERNS = new String[] {
             "products_in_video",
-            "shopping_overlay.e",
-            "product_item"
+            "product_in_video",
+            "shopping_overlay",
+            "product_item",
+            "product_sticker",
+            "shopping_product",
+            "product_overlay",
+            "product_tag",
+            "shopping_tag",
+            "product_shelf",
+            "shopping_shelf",
+            "product_banner",
+            "shopping_banner"
     };
+    private static final Pattern PRODUCTS_IN_VIDEO_LABEL = Pattern.compile(
+            "^\\s*(?:\\d+\\s+)?products?\\s+in\\s+this\\s+video\\b[\\s.!]*$",
+            Pattern.CASE_INSENSITIVE);
 
     private static final String[] PREMIUM_PROMOTION_PATTERNS = new String[] {
             "statement_banner"
@@ -224,7 +239,9 @@ public final class AppForgeAds {
             }
 
             if (AppForgeSettings.isEnabled(AppForgeSettings.KEY_HIDE_ADS_VIEW_PRODUCTS_BANNER, true)
-                    && matches(id, path, VIEW_PRODUCTS_PATTERNS)) {
+                    && (matches(id, path, VIEW_PRODUCTS_PATTERNS)
+                    || containsAscii(buffer, "roducts in this video")
+                    || containsAscii(buffer, "roduct in this video"))) {
                 logFilter("view-products", id, path);
                 return true;
             }
@@ -315,6 +332,63 @@ public final class AppForgeAds {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    /**
+     * Runtime fallback for product overlays on feed cards that are not caught
+     * by the Elements filter (for example server-driven "N products in this
+     * video" labels). Hides the nearest clickable/small overlay container when
+     * Hide view products banner is enabled.
+     */
+    public static void applyRuntimeUi(Activity activity, View root) {
+        if (root == null) return;
+        try {
+            if (!AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_HIDE_ADS_VIEW_PRODUCTS_BANNER, true)) {
+                return;
+            }
+            hideProductsInVideoViews(root);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void hideProductsInVideoViews(View view) {
+        if (view == null) return;
+        if (view instanceof TextView) {
+            CharSequence value = ((TextView) view).getText();
+            if (value != null
+                    && PRODUCTS_IN_VIDEO_LABEL.matcher(value.toString().trim()).matches()) {
+                View target = productOverlayContainer(view);
+                if (target != null && target.getVisibility() != View.GONE) {
+                    hideView(target);
+                    AppForgeLog.info(TAG, "Hid products-in-video overlay view");
+                }
+                return;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                hideProductsInVideoViews(group.getChildAt(i));
+            }
+        }
+    }
+
+    private static View productOverlayContainer(View label) {
+        View current = label;
+        View smallParent = null;
+        for (int depth = 0; depth < 4; depth++) {
+            if (!(current.getParent() instanceof View)) break;
+            View parent = (View) current.getParent();
+            if (parent.isClickable()) return parent;
+            if (smallParent == null && parent.getHeight() > 0
+                    && parent.getHeight() <= Math.max(120,
+                    (int) (96 * parent.getResources().getDisplayMetrics().density))) {
+                smallParent = parent;
+            }
+            current = parent;
+        }
+        return smallParent != null ? smallParent : label;
     }
 
     /** Injection point at the start of the Elements show-dialog command. */
