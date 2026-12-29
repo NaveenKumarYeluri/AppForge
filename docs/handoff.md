@@ -1,29 +1,65 @@
 # Session Handoff
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 
 ## Current release state
 
-- Latest source code commit on `main`: `718f34b` — `fix(theme): group theme
-  list and fix dark icons, menus, Mix bar and details text`
-- Latest published signed patch bundle: **`1.9.20-patches34`** on release
+- Latest source code commit on `main`: `e8759a6` – `fix(theme): dark UI sweep
+  for watch menus, comments, Mix bar, live chat and profiles`
+- Latest published signed patch bundle: **`1.9.20-patches35`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches34`; contains
-  `Seekbar`, `Alternative thumbnails`, `Swipe controls`, `Return YouTube
-  Dislike`, `SponsorBlock`, `Miscellaneous`, `Video`, `General`, `FeedPatch`
-  and `PlayerPatch`). Previous bundles were `1.9.20-patches33` from `99eeb65`,
-  `1.9.20-patches32` from `97e425d`,
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches35`; previous
+  bundles were `1.9.20-patches34` from `718f34b`, `1.9.20-patches33` from
+  `99eeb65`, `1.9.20-patches32` from `97e425d`,
   `1.9.20-patches31` from `116aacf`,
   `1.9.20-patches30` from `276fe3b`, `1.9.20-patches29` from `f8f3be9`,
   `1.9.20-patches28` from `30f257f`, `1.9.20-patches27` from `7f03e94`,
   `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
   `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from `269178f`,
-  `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`.
+  `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches34`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches35`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+Dark UI sweep (`e8759a6` / `1.9.20-patches35`, verified `test-2123-final81`):
+- Dialog/bottom-sheet windows: `ThemePatch.injectDialogWindowHook` hooks
+  Dialog subclasses and `AppForgeTheme.attachDialog` attaches attach/preDraw/
+  globalLayout listeners plus a 500 ms visible-dialog pass. Verified watch
+  More menu Save/Report icons light (`#F2F2F2`), player settings/More menu
+  icons readable and Captions unavailable styling present.
+- Dark icon remap: `remapDarkImageView` detects dark monochrome action icons
+  through state-aware offscreen rendering (including StateListDrawable `twa`
+  icons); channel Videos/About and expanded description stats icons stay
+  readable. Temporary icon diagnostics were removed before release.
+- Surfaces: video-tinted `uhe`/Cairo card surfaces, litho description/stats
+  cards (`#232A38`/`#342527`) and `InsetDrawable`/`LayerDrawable` panels
+  normalize to neutral surfaces (`#2B2C2F`/`#28292B` on Kumkum Grey). The
+  description card and stats boxes are neutral, not palette-tinted.
+- Comments: sort chips selected = accent pill (`#EF5350`) + white text,
+  unselected = neutral surface (`#2A2B2D`) + white text; selection is tracked
+  from chip view state for Litho TextDrawables. Default profile avatar on
+  `@KShivanna-n6t` renders its normal green default avatar with white letter,
+  no theme accent (`EF5350` pixels = 0 in header).
+- Mix: playlist panel current/other rows use neutral surface (`#2A2B2D`);
+  after selecting another video from the Mix panel the current row stays
+  neutral and the posted-video Mix bar uses the theme background (`#1E1F22`)
+  with light text (`#F2F2F2`) and accent actions (`#EF5350`), replacing the
+  video-sampled pastel gradient. `stylePlaylistEntryBar` replaces the stock
+  drawable by identity and guards draw-time updates.
+- Live chat: on active live stream `gCNeDWCI0vo`, `live_chat_content`,
+  `live_chat_action_panel`, VEM card (`InsetDrawable`) and subscriber-only card
+  are dark neutral (`#2A2B2D`) with light text (`#F2F2F2`); `SIGN IN TO CHAT`
+  button uses accent (`#EF5350`) with white text.
+- Home Audio Dubbed icon: generic dark monochrome icon remap covers the
+  drawable-based badge/icon path, but an Audio Dubbed badge was not surfaced in
+  the test feed for a direct pixel capture.
+- Restored **Chandan White** (Normal Themes -> Chandan White) after testing and
+  verified white Home background (`#FFFFFF`) with dark text (`#0F0F0F`); no
+  runtime diagnostics remain in source.
+- Download: stock watch Download remains intentionally hidden because it spins
+  forever on microG clones (patches6 behavior).
 
 Theme ordering + dark UI batch (`718f34b` / `1.9.20-patches34`, verified
 `test-2123-final54`):

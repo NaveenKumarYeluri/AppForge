@@ -14,6 +14,40 @@ Use this template when adding an issue:
 
 ## Open
 
+### Dark/grey theme video-page sweep (watch menus, chips, Mix, live chat)
+- Build/theme/device: `1.9.20-patches35` (`e8759a6`), Kumkum Grey and Chandan
+  White restore, Android 9 `test-2123-final81`.
+- Fixed:
+  1. Watch More menu Save/Report icons: dialog foreground/background hook
+     (`ThemePatch.injectDialogWindowHook` + `attachDialog`) and state-aware
+     monochrome icon remap; Save/Report icons render `#F2F2F2` on Kumkum Grey.
+  2. Player settings/More menu icons + Captions unavailable styling: dialog
+     runtime pass and generic dark icon remap; menu glyphs readable.
+  3. Expanded video details/stats icons, channel Videos/About icons and
+     description/stats card surfaces: `InsetDrawable`/`LayerDrawable` surface
+     normalization, `gne`/ComponentHost mount normalization, dark monochrome
+     icon rendering; cards `#2B2C2F`/`#28292B` instead of `#232A38`/`#342527`.
+  4. Comments sort chips selected/unselected colors and commenter profile
+     default avatar: chip selection tracked from view state (selected accent
+     `#EF5350` + white, unselected `#2A2B2D` + white); profile default avatar
+     shows normal green/default avatar, no theme accent.
+  5. Download button: intentionally hidden on watch pages because stock
+     Download spins forever on microG clones (unchanged patches6 behavior).
+  6. Mix playlist current-row and Mix bar after selecting another video:
+     `stylePlaylistPanelItem` / `applyFlatBackground` reapply after stock
+     rebinding; `stylePlaylistEntryBar` replaces the video-sampled drawable by
+     own-background identity and draw-time guard; posted-video bar `#1E1F22`,
+     rows `#2A2B2D`.
+  7. Home Audio Dubbed icon contrast: generic dark monochrome drawable remap
+     applies to the icon path; an Audio Dubbed card was not present in the test
+     feed for a direct pixel capture.
+  8. Live chat `SIGN IN TO CHAT` popup/VEM card: `live_chat_content`,
+     `live_chat_action_panel`, VEM `InsetDrawable` and subscriber-only card are
+     dark neutral `#2A2B2D` with readable `#F2F2F2` text and accent `#EF5350`
+     sign-in button (`gCNeDWCI0vo` live test).
+- Status: **Fixed in `e8759a6` / `1.9.20-patches35` (verified Android 9;
+  Audio Dubbed direct capture still unobserved)**.
+
 ### You tab / top-bar inset after returning from YouTube Settings
 - Status: **Fixed** in `ea178aa` (verified Android 9, re-dispatch window insets on resume).
 - Note: stock YouTube 21.23.483 on the same Android 9 device also reproduced the

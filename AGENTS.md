@@ -152,44 +152,49 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `718f34b` (group theme list stock/white/black/grey/
-  Material You and fix dark-theme icons, menus, Mix bar and description
-  details; previous `99eeb65` rejected HLS-only `manifest.googlevideo.com`
-  spoof responses in `hasMediaUrls` and applied media URL validation to every
-  fallback client; `97e425d` fixed dark/grey text, Subscribe wording and
-  products ad filtering; `116aacf` stopped Shorts-heuristic profile-pic replacement and made
-  DeArrow modes load immediate fallback; `276fe3b` neutralized `uhe` accent
-  placeholders and recolored Litho Subscribe ComponentHost background mounts;
-  `f8f3be9` moved RYD inline and added filled Subscribe pills; `30f257f` fixed
-  ComponentHost Subscribe color; `7f03e94` added RichText/ComponentHost theme
-  hooks; `9a261b8` added RYD persistent SharedPreferences cache, stale fallback
-  and retry backoff; `f18ef72` added Seekbar custom-drawn InlineTimeBar paint
-  tinting; `efc9449` wired Miscellaneous centralized debug logging toggles;
-  `269178f` added Alternative thumbnails DeArrow branding async cache, 404
-  miss/fallback and API-unavailable toast; `8cc398a` wired thumbnail URL
-  rewrite via SpoofStreams, Video tap-and-hold speed + Shorts quality
-  selection, Misc image-host rewrite; `3904ee9` finished Seekbar tap/slide
-  seek and RYD Shorts gating/Misc client overlay label; `bff7063` ported
-  Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches34` on release `v1.9.20`
+- Latest code commit: `e8759a6` (dark UI sweep: watch/dialog/player menus, expanded
+  details and stats surfaces, comments sort chips and profile/default avatars,
+  Mix panel rows and posted-video Mix bar, live chat sign-in/VEM card, generic
+  monochrome icon remap, InsetDrawable/LayerDrawable surface normalization;
+  previous `718f34b` grouped theme list stock/white/black/grey/Material You and
+  fixed dark-theme icons, menus, Mix bar and description details; `99eeb65`
+  rejected HLS-only `manifest.googlevideo.com` spoof responses in `hasMediaUrls`
+  and applied media URL validation to every fallback client; `97e425d` fixed
+  dark/grey text, Subscribe wording and products ad filtering; `116aacf` stopped
+  Shorts-heuristic profile-pic replacement and made DeArrow modes load immediate
+  fallback; `276fe3b` neutralized `uhe` accent placeholders and recolored Litho
+  Subscribe ComponentHost background mounts; `f8f3be9` moved RYD inline and
+  added filled Subscribe pills; `30f257f` fixed ComponentHost Subscribe color;
+  `7f03e94` added RichText/ComponentHost theme hooks; `9a261b8` added RYD
+  persistent SharedPreferences cache, stale fallback and retry backoff;
+  `f18ef72` added Seekbar custom-drawn InlineTimeBar paint tinting; `efc9449`
+  wired Miscellaneous centralized debug logging toggles; `269178f` added
+  Alternative thumbnails DeArrow branding async cache, 404 miss/fallback and
+  API-unavailable toast; `8cc398a` wired thumbnail URL rewrite via SpoofStreams,
+  Video tap-and-hold speed + Shorts quality selection, Misc image-host rewrite;
+  `3904ee9` finished Seekbar tap/slide seek and RYD Shorts gating/Misc client
+  overlay label; `bff7063` ported Seekbar and Alternative thumbnails menus).
+- Latest published bundle: `1.9.20-patches35` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundles were `patches33` from `99eeb65`, `patches32` from `97e425d`,
-  `patches31` from `116aacf`,
+  bundles were `patches34` from `718f34b`, `patches33` from `99eeb65`,
+  `patches32` from `97e425d`, `patches31` from `116aacf`,
   `patches30` from `276fe3b`, `patches29` from `f8f3be9`,
   `patches28` from `30f257f`, `patches27` from `7f03e94`, `patches26` from
   `9a261b8`, `patches25` from `f18ef72`, `patches24` from `efc9449`,
   `patches23` from `269178f`, `patches22` from `8cc398a` and `patches21` from
   `3904ee9`).
 - Manager APK remains `1.9.20`.
-- Theme ordering + Dark UI batch (`718f34b` / `patches34`): `ThemeCatalog`
-  groups stock -> white -> black -> grey -> Material You (IDs unchanged);
-  cross-dex interface theme hook plus `applyToActivity` style remap, dark
-  ImageView icon filter, TextView LayoutPaint/span/ImageSpan bitmap remap,
-  playlist/Mix bar background neutralization (`stylePlaylistEntryBar`), and
-  `beforeTextDrawableDraw` layout-text fallback fix watch action buttons,
-  comments actions, Home/watch/action menus, dark blue body vs accent links,
-  expanded description stats/numbers and the Mix bar. Verified Android 9
-  `test-2123-final54` on Kumkum Grey; Chandan White restored and verified.
+- Dark-UI sweep (`e8759a6` / `patches35`): `ThemePatch.injectDialogWindowHook`
+  attaches runtime listeners to Dialog/bottom-sheet windows; dark menu icons
+  use state-aware offscreen monochrome rendering; video-tinted Cairo/uhe
+  surfaces, InsetDrawable/LayerDrawable panels and litho description/stats cards
+  normalize to neutral surfaces; comments sort chips use accent/white for the
+  selected chip and neutral/white for others; profile default avatars no longer
+  use the theme accent; Mix playlist rows and posted-video Mix bar replace
+  video-sampled gradients with the theme surface; live chat VEM/sign-in panels
+  are dark with accent buttons. Verified Android 9 `test-2123-final81` on
+  Kumkum Grey, then restored Chandan White and verified white Home. Temporary
+  diagnostics removed before commit.
 - Playback batch (`99eeb65` / `patches33`): `hasMediaUrls` rejects HLS-only
   manifest responses and fallback client checks require playable media URLs;
   verified Android 9 `test-2123-final32` (C8tl0JmF6rA falls back to VisionOS
