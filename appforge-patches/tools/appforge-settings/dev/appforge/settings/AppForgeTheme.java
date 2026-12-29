@@ -93,8 +93,12 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Map<Drawable, Boolean> UI_DARK_IMAGESPAN_MONO =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
-    private static final Map<Drawable, Integer> UI_PLAYLIST_BAR_BG =
+    private static final Map<Drawable, Integer> UI_DARK_MONO_DRAWABLE =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
+    private static final Map<Drawable, Integer> UI_SURFACE_FILTER =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
+    private static final Map<View, Integer> UI_LIVE_CHAT_BG =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
     private static final Object NO_BACKGROUND = new Object();
     private static final Map<View, Boolean> UI_SUBSCRIBE_STYLED =
             Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
@@ -111,10 +115,24 @@ public final class AppForgeTheme {
     private static volatile int ACTIVE_ACCENT = 0xFFE07B00;
     private static final Map<Drawable, Integer> UI_AVATAR_FILTERED =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
-    private static final Map<Drawable, Boolean> UI_PLACEHOLDER_FILTERED =
-            Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Map<Drawable, Integer> UI_PLACEHOLDER_FILTERED =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
     private static final Map<Object, Integer> UI_COMPONENT_HOST_TEXT =
             Collections.synchronizedMap(new WeakHashMap<Object, Integer>());
+    private static final Map<View, Boolean> UI_DIALOG_DECOR_ATTACHED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<String, Boolean> COMMENT_SORT_CHIP_SELECTED =
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>();
+    private static final Map<View, Boolean> UI_BAR_DRAW_GUARD =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<View, Integer> UI_BAR_DRAW_COLOR =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, ViewTreeObserver.OnDrawListener>
+            UI_BAR_DRAW_LISTENER =
+            Collections.synchronizedMap(new WeakHashMap<View,
+                    ViewTreeObserver.OnDrawListener>());
+    private static final Map<View, Drawable> UI_BAR_OWN_BG =
+            Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
     private static final android.graphics.Paint SUBSCRIBE_BG_PAINT =
             new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private static final android.graphics.RectF SUBSCRIBE_RECT =
@@ -709,6 +727,12 @@ public final class AppForgeTheme {
             }
             if (!(textObj instanceof CharSequence)) return;
             String plain = textObj.toString().trim();
+            if (ACTIVE_DARK_CUSTOM && isCommentSortChipLabel(plain)) {
+                if (styleCommentSortChipDrawable(drawable, layoutObj, textObj,
+                        plain, canvas)) {
+                    return;
+                }
+            }
             if (!"Subscribe".equalsIgnoreCase(plain)) {
                 if (ACTIVE_DARK_CUSTOM) remapDarkTextDrawable(drawable, textObj);
                 return;
@@ -1181,6 +1205,7 @@ public final class AppForgeTheme {
 
     private static void remapDarkImageView(ImageView image) {
         try {
+            boolean hasImageTint = image.getImageTintList() != null;
             android.content.res.ColorStateList tint = image.getImageTintList();
             if (tint != null) {
                 android.content.res.ColorStateList mapped = remapDarkColorStateList(tint);
@@ -1199,8 +1224,34 @@ public final class AppForgeTheme {
                     }
                 }
             }
+            int desired = 0;
+            boolean tintAlreadyReadable = false;
+            if (hasImageTint) {
+                try {
+                    int tintColor = tint.getDefaultColor();
+                    tintAlreadyReadable =
+                            remapDarkNeutralColor(tintColor) == tintColor;
+                } catch (Throwable ignored) {
+                }
+            }
             if (isDarkIconTarget(image)) {
-                int desired = isDarkIconSelected(image) ? ACTIVE_ACCENT : ACTIVE_TEXT;
+                desired = isDarkIconSelected(image) ? ACTIVE_ACCENT : ACTIVE_TEXT;
+            } else if (!tintAlreadyReadable && !isAvatarLikeImage(image)
+                    && drawable != null) {
+                int w = image.getWidth();
+                int h = image.getHeight();
+                if (w > 0 && h > 0 && w <= 144 && h <= 144) {
+                    int monoColor = getDarkMonochromeDrawableColor(drawable,
+                            image.getDrawableState());
+                    if (monoColor != 0) {
+                        int mappedMono = remapDarkNeutralColor(monoColor);
+                        if (mappedMono != monoColor) {
+                            desired = mappedMono;
+                        }
+                    }
+                }
+            }
+            if (desired != 0) {
                 Integer previous = UI_DARK_ICON_FILTER.get(image);
                 if (previous == null || previous.intValue() != desired) {
                     image.setColorFilter(desired, PorterDuff.Mode.SRC_IN);
@@ -1211,6 +1262,122 @@ public final class AppForgeTheme {
                 image.clearColorFilter();
             }
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isAvatarLikeImage(ImageView image) {
+        try {
+            CharSequence own = image.getContentDescription();
+            String lower = own == null ? ""
+                    : own.toString().trim().toLowerCase(java.util.Locale.ROOT);
+            if (lower.startsWith("go to channel") || lower.startsWith("@")) {
+                return true;
+            }
+            Class<?> cls = image.getClass();
+            while (cls != null && cls != Object.class) {
+                if (cls.getName().contains("CircularImageView")) return true;
+                cls = cls.getSuperclass();
+            }
+            int w = image.getWidth();
+            int h = image.getHeight();
+            if (w >= 120 && h >= 120 && w <= 520 && h <= 520
+                    && Math.abs(w - h) <= 16) {
+                // Channel/profile header avatars are ~216px square ImageViews
+                // with no id or content description.
+                return true;
+            }
+            if (image.getId() != View.NO_ID) {
+                String entry = image.getResources().getResourceEntryName(image.getId());
+                if (entry != null) {
+                    String e = entry.toLowerCase(java.util.Locale.ROOT);
+                    if (e.contains("avatar") || e.contains("channel_thumbnail")
+                            || e.contains("user_thumbnail")) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /**
+     * Renders a small icon drawable offscreen and returns an opaque neutral
+     * colour when it is a dark/grey monochrome glyph. Coloured artwork,
+     * thumbnails and avatars return 0 and are left untouched.
+     */
+    private static int getDarkMonochromeDrawableColor(Drawable drawable, int[] state) {
+        if (drawable == null) return 0;
+        try {
+            Integer cached = UI_DARK_MONO_DRAWABLE.get(drawable);
+            if (cached != null) return cached.intValue();
+            int result = 0;
+            int iw = drawable.getIntrinsicWidth();
+            int ih = drawable.getIntrinsicHeight();
+            android.graphics.Rect bounds = drawable.getBounds();
+            if (iw <= 0 || ih <= 0) {
+                iw = bounds.width();
+                ih = bounds.height();
+            }
+            if (iw <= 0 || ih <= 0) {
+                UI_DARK_MONO_DRAWABLE.put(drawable, Integer.valueOf(0));
+                return 0;
+            }
+            int bw = Math.min(48, Math.max(8, iw));
+            int bh = Math.min(48, Math.max(8, ih));
+            if (iw > ih) bh = Math.max(1, (int) Math.round((double) bw * ih / iw));
+            if (ih > iw) bw = Math.max(1, (int) Math.round((double) bh * iw / ih));
+            bw = Math.max(1, Math.min(64, bw));
+            bh = Math.max(1, Math.min(64, bh));
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+            android.graphics.Rect oldBounds = new android.graphics.Rect(bounds);
+            int[] oldState = drawable.getState();
+            try {
+                if (state != null && state.length > 0) drawable.setState(state);
+                drawable.setBounds(0, 0, bw, bh);
+                drawable.draw(canvas);
+            } finally {
+                drawable.setBounds(oldBounds);
+                if (oldState != null) drawable.setState(oldState);
+            }
+            int rSum = 0, gSum = 0, bSum = 0, count = 0;
+            boolean gray = true;
+            for (int y = 0; y < bh && gray; y++) {
+                for (int x = 0; x < bw; x++) {
+                    int pixel = bmp.getPixel(x, y);
+                    int a = (pixel >>> 24) & 0xFF;
+                    if (a < 128) continue;
+                    int r = (pixel >>> 16) & 0xFF;
+                    int g = (pixel >>> 8) & 0xFF;
+                    int b = pixel & 0xFF;
+                    int max = Math.max(r, Math.max(g, b));
+                    int min = Math.min(r, Math.min(g, b));
+                    if (max - min > 24) {
+                        gray = false;
+                        break;
+                    }
+                    rSum += r;
+                    gSum += g;
+                    bSum += b;
+                    count++;
+                }
+            }
+            bmp.recycle();
+            if (gray && count > 0) {
+                int avgR = rSum / count;
+                int avgG = gSum / count;
+                int avgB = bSum / count;
+                int luma = (avgR * 299 + avgG * 587 + avgB * 114) / 1000;
+                if (luma <= 175) {
+                    result = 0xFF000000 | (avgR << 16) | (avgG << 8) | avgB;
+                }
+            }
+            UI_DARK_MONO_DRAWABLE.put(drawable, Integer.valueOf(result));
+            return result;
+        } catch (Throwable ignored) {
+            return 0;
         }
     }
 
@@ -1280,6 +1447,107 @@ public final class AppForgeTheme {
             if (UI_PASS_CHANGED) {
                 scheduleUiFollowup(activity, decor, colors);
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Called from patched Dialog constructors so bottom sheets, menus and
+     * dialogs opened in their own windows also receive the dark-theme runtime
+     * pass (icons, chips, dialogs surfaces).
+     */
+    public static void attachDialog(final android.app.Dialog dialog) {
+        if (dialog == null) return;
+        try {
+            Window window = dialog.getWindow();
+            if (window == null) return;
+            final View decor = window.getDecorView();
+            if (decor == null) return;
+            if (UI_DIALOG_DECOR_ATTACHED.put(decor, Boolean.TRUE) == null) {
+                decor.addOnAttachStateChangeListener(
+                        new View.OnAttachStateChangeListener() {
+                            @Override
+                            public void onViewAttachedToWindow(final View v) {
+                                ViewTreeObserver obs = v.getViewTreeObserver();
+                                obs.addOnPreDrawListener(
+                                        new ViewTreeObserver.OnPreDrawListener() {
+                                            @Override
+                                            public boolean onPreDraw() {
+                                                applyDialogUi(dialog, v);
+                                                return true;
+                                            }
+                                        });
+                                obs.addOnGlobalLayoutListener(
+                                        new ViewTreeObserver.OnGlobalLayoutListener() {
+                                            @Override
+                                            public void onGlobalLayout() {
+                                                applyDialogUi(dialog, v);
+                                            }
+                                        });
+                                v.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        applyDialogUi(dialog, v);
+                                    }
+                                });
+                                v.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        applyDialogUi(dialog, v);
+                                    }
+                                }, 80L);
+                                v.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (!v.isAttachedToWindow()) return;
+                                        applyDialogUi(dialog, v);
+                                        v.postDelayed(new Runnable() {
+                                            @Override
+                                            public void run() {
+                                                if (!v.isAttachedToWindow()) return;
+                                                if (dialog != null && !dialog.isShowing()) return;
+                                                applyDialogUi(dialog, v);
+                                                v.postDelayed(this, 500L);
+                                            }
+                                        }, 400L);
+                                    }
+                                }, 250L);
+                            }
+
+                            @Override
+                            public void onViewDetachedFromWindow(View v) {
+                            }
+                        });
+            }
+            if (decor.isAttachedToWindow()) {
+                decor.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        applyDialogUi(dialog, decor);
+                    }
+                });
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyDialogUi(android.app.Dialog dialog, View decor) {
+        if (decor == null || !decor.isAttachedToWindow()) return;
+        try {
+            Context context = dialog != null ? dialog.getContext() : null;
+            if (context == null) context = AppForgeSettings.getAppContext();
+            if (context == null) return;
+            ThemeInfo theme = findTheme(context, selectedThemeId(context));
+            if (theme == null || theme.stock) return;
+            long now = SystemClock.uptimeMillis();
+            Long last = UI_PASS_LAST.get(decor);
+            if (last != null && now - last.longValue() < 200L) return;
+            UI_PASS_LAST.put(decor, Long.valueOf(now));
+            applyConfig(context.getResources(), theme);
+            int[] palette = paletteFor(context, theme);
+            updateActivePalette(theme, palette);
+            if (decor.getWidth() <= 0 || decor.getHeight() <= 0) return;
+            traverseUi(null, decor, palette[3], palette[2], palette[0], true, false);
         } catch (Throwable ignored) {
         }
     }
@@ -1362,6 +1630,10 @@ public final class AppForgeTheme {
                 styleFilterBar((ViewGroup) view, accent, background);
             }
         }
+        if (customTheme) {
+            styleCommentSortChip(view, accent, text, background);
+            normalizeViewSurface(view, accent, text, background);
+        }
         if (customTheme && view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             if (description != null && isSubscribeActionDescription(description)
@@ -1371,6 +1643,11 @@ public final class AppForgeTheme {
                 restoreSubscribeContainer(group);
             }
             stylePlaylistEntryBar(group, background);
+            stylePlaylistPanelItem(group, background);
+            styleLiveChatPanel(group, accent, text, background);
+            if (isLithoHost(group)) {
+                normalizeLithoSurfaces(group, accent, text, background);
+            }
         }
         if (customTheme && view instanceof TextView) {
             TextView tv = (TextView) view;
@@ -1390,6 +1667,7 @@ public final class AppForgeTheme {
             int neutralPlaceholder = blendColor(text, background, 0.14f);
             neutralizeAvatarPlaceholder(image, neutralText);
             neutralizeImagePlaceholder(image, accent, neutralPlaceholder);
+            neutralizeAvatarShapes(image, accent, neutralPlaceholder);
             if (ACTIVE_DARK_CUSTOM) {
                 remapDarkImageView(image);
             }
@@ -1471,14 +1749,551 @@ public final class AppForgeTheme {
                     && !"thumbnail_notification_bar".equals(entry)) {
                 return;
             }
-            Drawable bg = group.getBackground();
-            if (bg == null) return;
-            Integer previous = UI_PLAYLIST_BAR_BG.get(bg);
-            if (previous != null && previous.intValue() == background) return;
-            bg.setColorFilter(background, PorterDuff.Mode.SRC_IN);
-            bg.invalidateSelf();
-            group.invalidate();
-            UI_PLAYLIST_BAR_BG.put(bg, Integer.valueOf(background));
+            // YouTube paints the sampled-colour surface on the bar and/or its
+            // wrapping FrameLayouts, replacing it for each video, so enforce
+            // our own neutral rounded background identity on every pass and
+            // right before each draw.
+            enforceBarSurface(group, background);
+            installBarDrawGuard(group);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void enforceBarSurface(ViewGroup group, int background) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 23
+                    && group.getForeground() != null) {
+                group.setForeground(null);
+                group.invalidate();
+            }
+            applyFlatBarBackground(group, background);
+            clearBarOverlay(group);
+            View current = group;
+            for (int depth = 1; depth < 3; depth++) {
+                android.view.ViewParent parent = current.getParent();
+                if (!(parent instanceof View)) break;
+                current = (View) parent;
+                if (current.getHeight() <= 0 || current.getHeight() > 320) break;
+                if (current.getBackground() != null) {
+                    current.setBackground(null);
+                    current.setBackgroundTintList(null);
+                    current.invalidate();
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 23
+                        && current.getForeground() != null) {
+                    current.setForeground(null);
+                    current.invalidate();
+                }
+                if (current instanceof ViewGroup) {
+                    clearBarOverlay((ViewGroup) current);
+                }
+                if ("playlist_entry_point_container".equals(
+                        getViewIdEntry(current))) {
+                    break;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void clearBarOverlay(ViewGroup view) {
+        try {
+            Object overlay = view.getOverlay();
+            if (overlay == null) return;
+            Object overlayGroup = getFieldObject(overlay, "mOverlayViewGroup");
+            if (overlayGroup instanceof ViewGroup) {
+                ViewGroup ovg = (ViewGroup) overlayGroup;
+                int removed = 0;
+                if (ovg.getChildCount() > 0) {
+                    removed += ovg.getChildCount();
+                    ovg.removeAllViews();
+                }
+                Object drawables = getFieldObject(ovg, "mDrawables");
+                if (drawables instanceof java.util.Collection) {
+                    java.util.Collection<?> list =
+                            (java.util.Collection<?>) drawables;
+                    removed += list.size();
+                    list.clear();
+                }
+                if (removed > 0) ovg.invalidate();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void installBarDrawGuard(final ViewGroup bar) {
+        try {
+            if (UI_BAR_DRAW_GUARD.put(bar, Boolean.TRUE) != null) return;
+            final Runnable attach = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (!bar.isAttachedToWindow()) return;
+                        ViewTreeObserver vto = bar.getViewTreeObserver();
+                        ViewTreeObserver.OnDrawListener previous =
+                                UI_BAR_DRAW_LISTENER.remove(bar);
+                        if (previous != null && vto.isAlive()) {
+                            try {
+                                vto.removeOnDrawListener(previous);
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        ViewTreeObserver.OnDrawListener listener =
+                                new ViewTreeObserver.OnDrawListener() {
+                                    @Override
+                                    public void onDraw() {
+                                        try {
+                                            Integer color = UI_BAR_DRAW_COLOR.get(bar);
+                                            if (color == null) return;
+                                            enforceBarSurface(bar, color.intValue());
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                };
+                        bar.getViewTreeObserver().addOnDrawListener(listener);
+                        UI_BAR_DRAW_LISTENER.put(bar, listener);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            attach.run();
+            // Re-register periodically so our guard runs after YouTube's own
+            // draw listener for the sampled-colour artwork.
+            bar.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!bar.isAttachedToWindow()) return;
+                    attach.run();
+                    bar.postDelayed(this, 1200L);
+                }
+            }, 1200L);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyFlatBarBackground(View view, int background) {
+        try {
+            UI_BAR_DRAW_COLOR.put(view, Integer.valueOf(background));
+            if (view.getBackgroundTintList() != null) {
+                view.setBackgroundTintList(null);
+                view.invalidate();
+            }
+            Drawable bg = view.getBackground();
+            Drawable own = UI_BAR_OWN_BG.get(view);
+            if (bg == own && bg instanceof GradientDrawable) {
+                android.content.res.ColorStateList current =
+                        ((GradientDrawable) bg).getColor();
+                if (current != null && current.getDefaultColor() == background) {
+                    return;
+                }
+            }
+            GradientDrawable replacement = new GradientDrawable();
+            replacement.setShape(GradientDrawable.RECTANGLE);
+            replacement.setColor(background);
+            float h = view.getHeight();
+            replacement.setCornerRadius(Math.max(24f, h * 0.22f));
+            UI_BAR_OWN_BG.put(view, replacement);
+            view.setBackground(replacement);
+            view.invalidate();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String getViewIdEntry(View view) {
+        try {
+            if (view == null || view.getId() == View.NO_ID) return null;
+            return view.getResources().getResourceEntryName(view.getId());
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int getNeutralSurfaceColor(int background) {
+        return blendColor(0xFF808080, background, ACTIVE_DARK_CUSTOM ? 0.12f : 0.08f);
+    }
+
+    private static void normalizeViewSurface(View view, int accent, int text, int background) {
+        if (!(view instanceof ViewGroup) && !(view instanceof TextView)) return;
+        if (view instanceof ImageView) return;
+            int w = view.getWidth();
+            int h = view.getHeight();
+            if (w < 250 || h < 80 || (long) w * h < 40000L) return;
+        Drawable bg = view.getBackground();
+        if (bg == null) return;
+        if (UI_APPLIED_BG.get(view) == bg) return;
+        normalizeSurfaceDrawable(bg, w, h, accent, text, background);
+    }
+
+    private static int getSurfaceDrawableColor(Drawable d) {
+        try {
+            if (d == null) return 0;
+            if ("uhe".equalsIgnoreCase(d.getClass().getSimpleName())) {
+                Object v = getFieldObject(d, "a");
+                if (v instanceof Integer) return ((Integer) v).intValue();
+            }
+            if (d instanceof android.graphics.drawable.ColorDrawable) {
+                return ((android.graphics.drawable.ColorDrawable) d).getColor();
+            }
+            if (d instanceof GradientDrawable) {
+                android.content.res.ColorStateList c = ((GradientDrawable) d).getColor();
+                if (c != null) return c.getDefaultColor();
+            }
+            if (d instanceof android.graphics.drawable.ShapeDrawable) {
+                android.graphics.drawable.ShapeDrawable shape =
+                        (android.graphics.drawable.ShapeDrawable) d;
+                if (shape.getPaint() != null) return shape.getPaint().getColor();
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    private static void normalizeLithoSurfaces(ViewGroup host, int accent, int text,
+                                               int background) {
+        List<Object> mounts = componentHostMountItems(host);
+        if (mounts.isEmpty()) return;
+        int hw = host.getWidth();
+        int hh = host.getHeight();
+        for (int i = 0; i < mounts.size() && i < 24; i++) {
+            Object mount = mounts.get(i);
+            if (mount == null) continue;
+            Object direct = findMountedDrawable(mount);
+            if (direct != null) {
+                List<Drawable> surfaces = new ArrayList<Drawable>();
+                collectSurfaceDrawables(direct, surfaces, 0);
+                for (Drawable d : surfaces) {
+                    android.graphics.Rect b = d.getBounds();
+                    int w = b.width() > 0 ? b.width() : hw;
+                    int h = b.height() > 0 ? b.height() : hh;
+                    normalizeSurfaceDrawable(d, w, h, accent, text, background);
+                }
+            }
+        }
+    }
+
+    private static void collectSurfaceDrawables(Object obj, List<Drawable> out, int depth) {
+        if (obj == null || depth > 3 || out.size() > 24) return;
+        if (!(obj instanceof Drawable)) return;
+        Drawable d = (Drawable) obj;
+        String name = d.getClass().getSimpleName();
+        if ("uhe".equalsIgnoreCase(name)) {
+            if (!out.contains(d)) out.add(d);
+            return;
+        }
+        Class<?> cls = d.getClass();
+        while (cls != null && cls != Object.class) {
+            for (Field f : cls.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(d);
+                    if (v instanceof Drawable && v != d) {
+                        collectSurfaceDrawables(v, out, depth + 1);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+    }
+
+    private static void normalizeSurfaceDrawable(Drawable d, int w, int h,
+                                                  int accent, int text, int background) {
+        if (d == null) return;
+        try {
+            String name = d.getClass().getSimpleName();
+            int surfaceColor = getSurfaceDrawableColor(d);
+            int surfaceAlpha = (surfaceColor >>> 24) & 0xFF;
+            int sr = (surfaceColor >>> 16) & 0xFF;
+            int sg = (surfaceColor >>> 8) & 0xFF;
+            int sb = surfaceColor & 0xFF;
+            int surfaceChroma = Math.max(sr, Math.max(sg, sb))
+                    - Math.min(sr, Math.min(sg, sb));
+            boolean videoTint = "uhe".equalsIgnoreCase(name)
+                    && surfaceAlpha == 0x21 && surfaceChroma > 16;
+            if (!videoTint && (w < 250 || h < 80 || (long) w * h < 40000L)) return;
+            if ("uhe".equalsIgnoreCase(name)) {
+                Object colorValue = getFieldObject(d, "a");
+                if (colorValue instanceof Integer) {
+                    applySurfaceRule(d, ((Integer) colorValue).intValue(),
+                            accent, text, background);
+                }
+                return;
+            }
+            if (d instanceof android.graphics.drawable.ColorDrawable) {
+                int color = ((android.graphics.drawable.ColorDrawable) d).getColor();
+                applySurfaceRule(d, color, accent, text, background);
+                return;
+            }
+            if (d instanceof GradientDrawable) {
+                android.content.res.ColorStateList colors =
+                        ((GradientDrawable) d).getColor();
+                if (colors != null) {
+                    applySurfaceRule(d, colors.getDefaultColor(),
+                            accent, text, background);
+                }
+                return;
+            }
+            if (d instanceof android.graphics.drawable.ShapeDrawable) {
+                applySurfaceRule(d, getSurfaceDrawableColor(d),
+                        accent, text, background);
+                return;
+            }
+            if (d instanceof android.graphics.drawable.InsetDrawable) {
+                Drawable inner = ((android.graphics.drawable.InsetDrawable) d)
+                        .getDrawable();
+                if (inner != null) {
+                    normalizeSurfaceDrawable(inner, w, h, accent, text,
+                            background);
+                }
+                return;
+            }
+            if (d instanceof android.graphics.drawable.LayerDrawable) {
+                android.graphics.drawable.LayerDrawable layers =
+                        (android.graphics.drawable.LayerDrawable) d;
+                for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                    Drawable layer = layers.getDrawable(i);
+                    if (layer != null) {
+                        normalizeSurfaceDrawable(layer, w, h, accent, text,
+                                background);
+                    }
+                }
+                return;
+            }
+            List<Drawable> inners = new ArrayList<Drawable>();
+            collectSurfaceDrawables(d, inners, 0);
+            for (Drawable inner : inners) {
+                android.graphics.Rect b = inner.getBounds();
+                int iw = b.width() > 0 ? b.width() : w;
+                int ih = b.height() > 0 ? b.height() : h;
+                normalizeSurfaceDrawable(inner, iw, ih, accent, text, background);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applySurfaceRule(Drawable d, int color, int accent,
+                                         int text, int background) {
+        if (d == null) return;
+        try {
+            int alpha = (color >>> 24) & 0xFF;
+            if (alpha == 0) return;
+            int r = (color >>> 16) & 0xFF;
+            int g = (color >>> 8) & 0xFF;
+            int b = color & 0xFF;
+            int max = Math.max(r, Math.max(g, b));
+            int min = Math.min(r, Math.min(g, b));
+            int chroma = max - min;
+            int luma = (r * 299 + g * 587 + b * 114) / 1000;
+            int neutral = getNeutralSurfaceColor(background);
+            int filterColor = 0;
+            if (alpha < 255) {
+                if (chroma > 16) filterColor = 0xFF808080;
+            } else if (ACTIVE_DARK_CUSTOM) {
+                if (luma >= 95 || chroma > 16) filterColor = neutral;
+            } else {
+                if (luma <= 185 || chroma > 16) filterColor = neutral;
+            }
+            Integer previous = UI_SURFACE_FILTER.get(d);
+            if (filterColor != 0) {
+                if (previous == null || previous.intValue() != filterColor) {
+                    d.setColorFilter(filterColor, PorterDuff.Mode.SRC_IN);
+                    d.invalidateSelf();
+                    UI_SURFACE_FILTER.put(d, Integer.valueOf(filterColor));
+                    UI_PASS_CHANGED = true;
+                }
+            } else if (previous != null) {
+                d.clearColorFilter();
+                d.invalidateSelf();
+                UI_SURFACE_FILTER.remove(d);
+                UI_PASS_CHANGED = true;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean styleCommentSortChipDrawable(Object drawable,
+                                                         Object layoutObj,
+                                                         Object textObj,
+                                                         String plain,
+                                                         android.graphics.Canvas canvas) {
+        try {
+            if (!(layoutObj instanceof android.text.Layout)) return false;
+            android.text.Layout layout = (android.text.Layout) layoutObj;
+            android.text.TextPaint paint = layout.getPaint();
+            Boolean mappedSelected = plain == null ? null
+                    : COMMENT_SORT_CHIP_SELECTED.get(
+                    plain.trim().toLowerCase(java.util.Locale.ROOT));
+            boolean selected = mappedSelected != null
+                    ? mappedSelected.booleanValue()
+                    : isCommentSortChipSelectedByView(drawable);
+            int pillColor = selected ? ACTIVE_ACCENT
+                    : getNeutralSurfaceColor(ACTIVE_BG);
+            int textColor = selected ? 0xFFFFFFFF : ACTIVE_TEXT;
+            if (drawable instanceof Drawable) {
+                Drawable d = (Drawable) drawable;
+                android.graphics.Rect bounds = d.getBounds();
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    Context ctx = AppForgeSettings.getAppContext();
+                    float density = ctx != null
+                            ? ctx.getResources().getDisplayMetrics().density : 3f;
+                    float extraW = 14f * density;
+                    float extraH = 10f * density;
+                    SUBSCRIBE_RECT.set(bounds.left - extraW, bounds.top - extraH,
+                            bounds.right + extraW, bounds.bottom + extraH);
+                    float radius = SUBSCRIBE_RECT.height() / 2f;
+                    SUBSCRIBE_BG_PAINT.setColor(pillColor);
+                    canvas.drawRoundRect(SUBSCRIBE_RECT, radius, radius,
+                            SUBSCRIBE_BG_PAINT);
+                }
+            }
+            if (paint != null && paint.getColor() != textColor) {
+                paint.setColor(textColor);
+            }
+            if (textObj instanceof android.text.Spannable) {
+                android.text.Spannable spannable = (android.text.Spannable) textObj;
+                android.text.style.ForegroundColorSpan[] spans = spannable.getSpans(
+                        0, spannable.length(),
+                        android.text.style.ForegroundColorSpan.class);
+                if (spans != null) {
+                    for (android.text.style.ForegroundColorSpan span : spans) {
+                        if (span.getForegroundColor() != textColor) {
+                            spannable.setSpan(
+                                    new android.text.style.ForegroundColorSpan(textColor),
+                                    spannable.getSpanStart(span),
+                                    spannable.getSpanEnd(span),
+                                    spannable.getSpanFlags(span));
+                        }
+                    }
+                }
+            }
+            setFieldObject(drawable, "g",
+                    android.content.res.ColorStateList.valueOf(textColor));
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isCommentSortChipSelectedByView(Object drawable) {
+        try {
+            if (!(drawable instanceof Drawable)) return false;
+            Drawable.Callback callback = ((Drawable) drawable).getCallback();
+            if (!(callback instanceof View)) return false;
+            android.view.ViewParent current = ((View) callback).getParent();
+            View callbackView = (View) callback;
+            for (int depth = 0; depth < 8; depth++) {
+                View candidate = depth == 0 ? callbackView
+                        : (current instanceof View ? (View) current : null);
+                if (candidate == null) break;
+                if (candidate != callbackView) {
+                    current = current.getParent();
+                }
+                CharSequence desc = candidate.getContentDescription();
+                if (desc != null && isCommentSortChipLabel(desc.toString())) {
+                    return !candidate.isClickable() || candidate.isSelected()
+                            || candidate.isActivated();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isCommentSortChipLabel(String label) {
+        if (label == null) return false;
+        String l = label.trim().toLowerCase(java.util.Locale.ROOT);
+        return "top".equals(l) || "newest".equals(l)
+                || "timed".equals(l) || "topics".equals(l)
+                || "oldest".equals(l);
+    }
+
+    private static void styleChipContents(View view, int color) {
+        if (view == null) return;
+        try {
+            if (view instanceof TextView) {
+                TextView tv = (TextView) view;
+                if (tv.getCurrentTextColor() != color) tv.setTextColor(color);
+            } else if (view instanceof ImageView) {
+                ((ImageView) view).setColorFilter(color, PorterDuff.Mode.SRC_IN);
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) view;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    styleChipContents(g.getChildAt(i), color);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void styleCommentSortChip(View view, int accent, int text,
+                                             int background) {
+        try {
+            if (!(view instanceof ViewGroup)) return;
+            ViewGroup chip = (ViewGroup) view;
+            CharSequence description = chip.getContentDescription();
+            if (description == null) return;
+            String label = description.toString().trim();
+            if (!isCommentSortChipLabel(label)) return;
+            int w = chip.getWidth();
+            int h = chip.getHeight();
+            if (w <= 0 || h <= 0 || w > 380 || h > 160) return;
+            boolean selected = !chip.isClickable() || chip.isSelected()
+                    || chip.isActivated();
+            COMMENT_SORT_CHIP_SELECTED.put(label.toLowerCase(
+                    java.util.Locale.ROOT), Boolean.valueOf(selected));
+            int targetBg = selected ? accent
+                    : getNeutralSurfaceColor(background);
+            applyRoundedBackground(chip, targetBg);
+            styleChipContents(chip, selected ? 0xFFFFFFFF : text);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyFlatBackground(View view, int color) {
+        if (view == null) return;
+        try {
+            Drawable existing = view.getBackground();
+            if (existing instanceof android.graphics.drawable.ColorDrawable
+                    && ((android.graphics.drawable.ColorDrawable) existing)
+                    .getColor() == color) {
+                return;
+            }
+            view.setBackgroundColor(color);
+            UI_LIVE_CHAT_BG.put(view, Integer.valueOf(color));
+            UI_PASS_CHANGED = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void stylePlaylistPanelItem(ViewGroup group, int background) {
+        try {
+            String entry = getViewIdEntry(group);
+            if (!"playlist_panel_video_item".equals(entry)) return;
+            applyFlatBackground(group, getNeutralSurfaceColor(background));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void styleLiveChatPanel(ViewGroup group, int accent, int text,
+                                           int background) {
+        try {
+            String entry = getViewIdEntry(group);
+            if (entry == null) return;
+            if ("live_chat_content".equals(entry)
+                    || "live_chat_action_panel".equals(entry)) {
+                applyFlatBackground(group, background);
+            } else if ("live_chat_button_menu".equals(entry)) {
+                applyFlatBackground(group, getNeutralSurfaceColor(background));
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    if (child instanceof android.widget.Button) {
+                        applyRoundedBackground(child, accent);
+                        styleChipContents(child, 0xFFFFFFFF);
+                    }
+                }
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -1536,6 +2351,16 @@ public final class AppForgeTheme {
     private static boolean isLithoComponentHost(View view) {
         return view != null
                 && "com.facebook.litho.ComponentHost".equals(view.getClass().getName());
+    }
+
+    private static boolean isLithoHost(View view) {
+        if (view == null) return false;
+        Class<?> cls = view.getClass();
+        while (cls != null && cls != Object.class) {
+            if ("com.facebook.litho.ComponentHost".equals(cls.getName())) return true;
+            cls = cls.getSuperclass();
+        }
+        return false;
     }
 
     private static void recolorSubscribeHostBackground(View host, int accent) {
@@ -1654,10 +2479,7 @@ public final class AppForgeTheme {
 
     private static void neutralizeAvatarPlaceholder(ImageView image, int neutralColor) {
         try {
-            CharSequence desc = image.getContentDescription();
-            if (desc == null) return;
-            String text = desc.toString().toLowerCase(java.util.Locale.ROOT);
-            if (!text.startsWith("go to channel")) return;
+            if (!isAvatarLikeImage(image)) return;
             Drawable drawable = image.getDrawable();
             if (drawable instanceof android.graphics.drawable.VectorDrawable) {
                 Integer applied = UI_AVATAR_FILTERED.get(drawable);
@@ -1674,6 +2496,51 @@ public final class AppForgeTheme {
         }
     }
 
+    private static void neutralizeAvatarShapes(ImageView image, int accent,
+                                                int neutralColor) {
+        try {
+            if (!isAvatarLikeImage(image)) return;
+            neutralizeAvatarDrawable(image.getBackground(), accent, neutralColor);
+            neutralizeAvatarDrawable(image.getDrawable(), accent, neutralColor);
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                neutralizeAvatarDrawable(image.getForeground(), accent, neutralColor);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void neutralizeAvatarDrawable(Drawable drawable, int accent,
+                                                   int neutralColor) {
+        if (drawable == null) return;
+        try {
+            if (drawable instanceof android.graphics.drawable.VectorDrawable) {
+                Integer applied = UI_AVATAR_FILTERED.get(drawable);
+                if (applied == null || applied.intValue() != neutralColor) {
+                    drawable.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                    drawable.invalidateSelf();
+                    UI_AVATAR_FILTERED.put(drawable, Integer.valueOf(neutralColor));
+                }
+                return;
+            }
+            if (drawable instanceof android.graphics.drawable.BitmapDrawable) return;
+            int color = getSurfaceDrawableColor(drawable);
+            int alpha = (color >>> 24) & 0xFF;
+            if (alpha == 0) return;
+            int r = (color >>> 16) & 0xFF;
+            int g = (color >>> 8) & 0xFF;
+            int b = color & 0xFF;
+            int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+            if (color != accent && chroma <= 16) return;
+            Integer applied = UI_AVATAR_FILTERED.get(drawable);
+            if (applied == null || applied.intValue() != neutralColor) {
+                drawable.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                drawable.invalidateSelf();
+                UI_AVATAR_FILTERED.put(drawable, Integer.valueOf(neutralColor));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void neutralizeImagePlaceholder(ImageView image, int accent,
                                                    int neutralColor) {
         try {
@@ -1685,10 +2552,19 @@ public final class AppForgeTheme {
             Object colorValue = getFieldObject(background, "a");
             if (!(colorValue instanceof Integer)) return;
             int color = ((Integer) colorValue).intValue();
-            if (color == accent) {
-                if (UI_PLACEHOLDER_FILTERED.put(background, Boolean.TRUE) == null) {
+            int alpha = (color >>> 24) & 0xFF;
+            int r = (color >>> 16) & 0xFF;
+            int g = (color >>> 8) & 0xFF;
+            int b = color & 0xFF;
+            int max = Math.max(r, Math.max(g, b));
+            int min = Math.min(r, Math.min(g, b));
+            boolean coloured = alpha > 0 && max - min > 16;
+            if (color == accent || coloured) {
+                Integer applied = UI_PLACEHOLDER_FILTERED.get(background);
+                if (applied == null || applied.intValue() != neutralColor) {
                     background.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
                     background.invalidateSelf();
+                    UI_PLACEHOLDER_FILTERED.put(background, Integer.valueOf(neutralColor));
                 }
             } else if (UI_PLACEHOLDER_FILTERED.remove(background) != null) {
                 background.clearColorFilter();
@@ -1810,8 +2686,10 @@ public final class AppForgeTheme {
         Integer previous = UI_SHORTS_ICON.get(image);
         if (previous != null && previous.intValue() == accent) return;
         try {
-            Resources resources = activity.getResources();
-            String pkg = activity.getPackageName();
+            Context context = activity != null ? activity : image.getContext();
+            if (context == null) return;
+            Resources resources = context.getResources();
+            String pkg = context.getPackageName();
             String[] names = new String[] {
                     "yt_fill_experimental_shorts_vd_theme_24",
                     "yt_fill_youtube_shorts_vd_theme_12",
@@ -1821,7 +2699,7 @@ public final class AppForgeTheme {
             for (String name : names) {
                 int id = resources.getIdentifier(name, "drawable", pkg);
                 if (id == 0) continue;
-                Drawable icon = resources.getDrawable(id, activity.getTheme());
+                Drawable icon = resources.getDrawable(id, context.getTheme());
                 if (icon == null) continue;
                 icon.mutate();
                 icon.setColorFilter(accent, PorterDuff.Mode.SRC_IN);

@@ -134,6 +134,78 @@ class ThemePatch : BytecodePatch() {
         injectInterfaceThemeHook(context)
         injectPivotBarHook(context)
         injectTextDrawableBackgroundHook(context)
+        injectDialogWindowHook(context)
+    }
+
+    /**
+     * Hooks constructors of app Dialog subclasses so AppForgeTheme can attach
+     * runtime theme listeners to dialog/bottom-sheet windows as well as the
+     * main Activity decor (watch More, player settings, sort/menu sheets).
+     */
+    private fun injectDialogWindowHook(context: BytecodeContext) {
+        val attachDialog = ImmutableMethodReference(
+            THEME_HELPER_CLASS,
+            "attachDialog",
+            listOf("Landroid/app/Dialog;"),
+            "V"
+        )
+        var hooked = 0
+        for (classDef in context.classes.toList()) {
+            if (classDef.type.startsWith("Ldev/appforge/")) continue
+            if (!extendsDialog(context, classDef.type)) continue
+            for (method in classDef.methods.toList()) {
+                if (method.name != "<init>" ||
+                    method.returnType != "V" ||
+                    method.implementation == null
+                ) continue
+                val immutable = method.implementation!!.instructions.toList()
+                var superCallIndex = -1
+                for (i in immutable.indices) {
+                    val instruction = immutable[i]
+                    if (instruction.opcode != Opcode.INVOKE_DIRECT &&
+                        instruction.opcode != Opcode.INVOKE_DIRECT_RANGE
+                    ) continue
+                    val ref = (instruction as? ReferenceInstruction)?.reference
+                        as? MethodReference ?: continue
+                    if (ref.name == "<init>" &&
+                        ref.definingClass == classDef.superclass
+                    ) {
+                        superCallIndex = i
+                        break
+                    }
+                }
+                if (superCallIndex < 0) continue
+                val mutable = SettingsRuntime.mutableMethod(context, classDef, method)
+                val impl = mutable.implementation ?: continue
+                var parameterWords = if ((method.accessFlags and 0x8) != 0) 0 else 1
+                for (parameter in method.parameterTypes) {
+                    parameterWords += if (parameter == "J" || parameter == "D") 2 else 1
+                }
+                val thisReg = impl.registerCount - parameterWords
+                if (thisReg < 0) continue
+                mutable.insertInstruction(
+                    superCallIndex + 1,
+                    SettingsRuntime.singleRegisterInvoke(thisReg, attachDialog)
+                )
+                hooked++
+            }
+        }
+    }
+
+    private fun extendsDialog(context: BytecodeContext, type: String): Boolean {
+        var current: String? = type
+        var depth = 0
+        while (current != null && depth < 16) {
+            if (current == "Landroid/app/Dialog;" ||
+                current == "Landroidx/appcompat/app/AppCompatDialog;"
+            ) {
+                return true
+            }
+            val classDef = context.findClassByType(current) ?: return false
+            current = classDef.superclass
+            depth++
+        }
+        return false
     }
 
     /**
