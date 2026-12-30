@@ -152,7 +152,13 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `e8759a6` (dark UI sweep: watch/dialog/player menus, expanded
+- Latest code commit: `8435450` (in-app video/audio downloader: yt-dlp-style
+  InnerTube metadata backend in `SpoofStreams`, `AppForgeDownloads` grouped
+  Video/Audio Only picker with sizes, 1080p H.264+AAC MP4 muxing, M4A/WebM
+  audio-only, Range retry/resume, notifications and `Download/AppForge` saving;
+  replaced Download action click handling in `AppForgePlayer`/`AppForgeTheme`;
+  Manager Player patch **In-app downloader** option; previous `e8759a6` dark
+  UI sweep: watch/dialog/player menus, expanded
   details and stats surfaces, comments sort chips and profile/default avatars,
   Mix panel rows and posted-video Mix bar, live chat sign-in/VEM card, generic
   monochrome icon remap, InsetDrawable/LayerDrawable surface normalization;
@@ -174,9 +180,10 @@ Helper DEX outputs are generated under
   Video tap-and-hold speed + Shorts quality selection, Misc image-host rewrite;
   `3904ee9` finished Seekbar tap/slide seek and RYD Shorts gating/Misc client
   overlay label; `bff7063` ported Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches35` on release `v1.9.20`
+- Latest published bundle: `1.9.20-patches36` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundles were `patches34` from `718f34b`, `patches33` from `99eeb65`,
+  bundles were `patches35` from `e8759a6`, `patches34` from `718f34b`,
+  `patches33` from `99eeb65`,
   `patches32` from `97e425d`, `patches31` from `116aacf`,
   `patches30` from `276fe3b`, `patches29` from `f8f3be9`,
   `patches28` from `30f257f`, `patches27` from `7f03e94`, `patches26` from
@@ -184,6 +191,16 @@ Helper DEX outputs are generated under
   `patches23` from `269178f`, `patches22` from `8cc398a` and `patches21` from
   `3904ee9`).
 - Manager APK remains `1.9.20`.
+- In-app downloader (`8435450` / `patches36`): `AppForgeDownloads` replaces
+  YouTube's Download action, shows a grouped **Video:** / **Audio Only:** picker
+  with format/quality/size, downloads video+AAC audio and muxes to MP4 up to
+  1080p H.264 on Android 9 (`MediaExtractor`/`MediaMuxer`), offers audio-only
+  M4A AAC and WebM Opus, retries/resumes HTTP downloads, saves to
+  `Download/AppForge`, and adds AppForge Settings -> Downloads plus Manager
+  Player option **In-app downloader**. Verified Android 9 `test-2123-dl7`
+  (1080p MP4 with vide+soun tracks, M4A/WebM audio files, grouped dialog and
+  settings). Limitation: WebM VP9/Opus video mux rejected by Android 9
+  MediaMuxer; live/HLS-only unsupported.
 - Dark-UI sweep (`e8759a6` / `patches35`): `ThemePatch.injectDialogWindowHook`
   attaches runtime listeners to Dialog/bottom-sheet windows; dark menu icons
   use state-aware offscreen monochrome rendering; video-tinted Cairo/uhe

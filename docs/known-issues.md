@@ -14,6 +14,31 @@ Use this template when adding an issue:
 
 ## Open
 
+### In-app video/audio downloader
+- Build/theme/device: `8435450` / `1.9.20-patches36`, Android 9
+  `test-2123-dl7`.
+- Implemented: AppForge replaces YouTube's Download action with its own picker
+  (shared `OfflineVideoCommand` hook for watch/playlist/Mix/related surfaces
+  plus runtime clickable fallback); yt-dlp-style InnerTube JSON metadata
+  resolver with IOS → IOS_PRODUCER → visionOS client fallback; grouped
+  **Video:** and **Audio Only:** radio list with format/quality/size;
+  1080p H.264+AAC MP4 on-device muxing with MediaExtractor/MediaMuxer;
+  audio-only M4A AAC and WebM Opus downloads; HTTP Range retry/resume;
+  progress/completion notifications; saves to `Download/AppForge`; AppForge
+  Settings → Downloads toggle/default quality; Manager Player patch option
+  **In-app downloader**.
+- Verified Android 9 (`test-2123-dl7`): 1080p MP4 84,394,453 bytes with `vide`
+  and `soun` tracks/duration 213 s after a resumed retry; M4A AAC
+  3,449,447 bytes; WebM Opus 3,433,755 bytes; grouped dialog and Downloads
+  settings page rendered.
+- Known follow-up: video+audio is capped at 1080p H.264/AAC MP4 because
+  Android 9 MediaMuxer rejects WebM VP9/Opus tracks; live/HLS-only videos are
+  not supported. Playlist/Mix/related Download items were not visible in the
+  logged-out test menu beyond the shared command hook, so those surfaces rely
+  on the shared `OfflineVideoCommand` interception.
+- Status: **Implemented in `8435450` / `1.9.20-patches36` (verified Android 9;
+  remaining limitations noted above)**.
+
 ### Dark/grey theme video-page sweep (watch menus, chips, Mix, live chat)
 - Build/theme/device: `1.9.20-patches35` (`e8759a6`), Kumkum Grey and Chandan
   White restore, Android 9 `test-2123-final81`.

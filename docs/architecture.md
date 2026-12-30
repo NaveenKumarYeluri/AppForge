@@ -33,7 +33,7 @@ Three Java helpers under `appforge-patches/tools/` are compiled with `javac` +
 
 | Java source | Generated Kotlin | Purpose |
 |---|---|---|
-| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry, ad filter, Shorts/Player/Feed runtime and runtime hooks |
+| `tools/appforge-settings/dev/appforge/settings/*.java` | `youtube/settings/AppForgeSettingsDex.kt` | Preferences, theme runtime, AppForge Settings UI, menu entry, ad filter, Shorts/Player/Feed runtime, in-app downloader and runtime hooks |
 | `tools/spoof-streams/dev/appforge/streams/SpoofStreams.java` | `youtube/spoof/SpoofStreamsDex.kt` | Stream fetch/rewrite/injection |
 | `tools/clone-diag/dev/appforge/diag/CloneDiag.java` | `youtube/diag/CloneDiagDex.kt` | Diagnostics log file |
 
@@ -45,6 +45,39 @@ powershell -ExecutionPolicy Bypass -File scripts/build-helper-dex.ps1
 
 The generated `*Dex.kt` files are build artifacts committed for reproducibility;
 do not hand-edit them.
+
+## In-app downloader
+
+`AppForgeDownloads.java` implements AppForge's own video/audio downloader
+independently (no yt-dlp/NewPipe code copied; approach inspired by yt-dlp's
+InnerTube client fallback and retry/resume workflow, with a grouped picker
+informed by NewPipe's layout):
+
+- Replaces YouTube's Download action surfaces: watch page action, playlist/Mix
+  and related-item Download commands share `OfflineVideoCommand`, intercepted in
+  `PlayerPatch.hookExternalDownloader`; `AppForgeTheme` makes disabled stock
+  watch Download actions clickable for the active video and hides the action
+  only when both in-app and external downloaders are disabled.
+- Runtime toggle/default quality: AppForge Settings → Downloads
+  (`download_in_app_enabled`, `download_default_quality`). Manager patch option
+  **In-app downloader** on the Player patch gates whether the feature is
+  compiled into YT and whether its settings rows are marked applied.
+- `SpoofStreams.fetchDownloadInfoJson` requests JSON player metadata using
+  yt-dlp-style InnerTube clients (IOS → IOS_PRODUCER → visionOS fallback) and
+  returns the client User-Agent/visitor data for direct media requests.
+- Picker: scrollable RadioButton list with **Video:** (MPEG-4 H.264 + AAC MP4
+  qualities, each showing resolution/format/file size) and **Audio Only:**
+  (M4A AAC and WebM Opus qualities with bitrate/size). Video+audio downloads
+  stream video and AAC audio to cache, then mux on-device with
+  MediaExtractor + MediaMuxer into MP4; audio-only downloads save M4A/WebM.
+- Downloads retry and resume with HTTP Range, update a notification channel and
+  save to public `Download/AppForge` (MediaStore on API 29+, direct file +
+  runtime storage permission on Android 9). Tested Android 9 `test-2123-dl7`:
+  1080p MP4 muxed file had `vide` + `soun` tracks, 213 s duration; M4A AAC and
+  WebM Opus audio-only files saved; grouped dialog and Settings page rendered.
+  VP9/Opus WebM **video** muxing was tested and omitted because Android 9
+  `MediaMuxer.MUXER_OUTPUT_WEBM` rejects the tracks ("Failed to add the track
+  to the muxer"), so video+audio is 1080p H.264/AAC MP4.
 
 ## Theme system
 

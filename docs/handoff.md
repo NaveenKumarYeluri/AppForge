@@ -4,12 +4,13 @@ Last updated: 2026-12-30
 
 ## Current release state
 
-- Latest source code commit on `main`: `e8759a6` – `fix(theme): dark UI sweep
-  for watch menus, comments, Mix bar, live chat and profiles`
-- Latest published signed patch bundle: **`1.9.20-patches35`** on release
+- Latest source code commit on `main`: `8435450` – `feat(downloads): add
+  in-app video and audio downloader`
+- Latest published signed patch bundle: **`1.9.20-patches36`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches35`; previous
-  bundles were `1.9.20-patches34` from `718f34b`, `1.9.20-patches33` from
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches36`; previous
+  bundles were `1.9.20-patches35` from `e8759a6`, `1.9.20-patches34` from
+  `718f34b`, `1.9.20-patches33` from
   `99eeb65`, `1.9.20-patches32` from `97e425d`,
   `1.9.20-patches31` from `116aacf`,
   `1.9.20-patches30` from `276fe3b`, `1.9.20-patches29` from `f8f3be9`,
@@ -19,9 +20,33 @@ Last updated: 2026-12-30
   `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches35`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches36`, `releaseTag=v1.9.20`).
 
 ## Verified on Android 9 (OPPO CPH1859, SDK 28)
+
+In-app downloader (`8435450` / `1.9.20-patches36`, verified `test-2123-dl7`):
+- Replaced YouTube's watch Download action with AppForge's own picker; the
+  action was non-clickable under logged-out microG and `AppForgeTheme` makes it
+  clickable for the current video while preserving YouTube's
+  `OfflineVideoCommand` hook for playlist/Mix/related Download actions (same
+  shared command; those menus did not show Download in the current logged-out
+  feed).
+- Picker layout: scrollable radio list grouped under **Video:** and
+  **Audio Only:**; each row shows small format caption, larger quality, and
+  right-aligned size (e.g. `MPEG-4 · H.264 + AAC` / `1080p` / `80.5 MB`;
+  `M4A · AAC` / `131 kbps` / `3.3 MB`; `WebM · Opus` / `137 kbps` / `3.3 MB`).
+- Verified 1080p H.264+AAC MP4 download: 84,394,453 bytes, retry after a
+  connection reset resumed and completed; file parser confirmed one `vide`
+  and one `soun` handler track, 213 s duration. Verified audio-only M4A AAC
+  (3,449,447 bytes) and WebM Opus (3,433,755 bytes) saved to
+  `Download/AppForge` with completion notifications.
+- Verified AppForge Settings → Downloads page (Use AppForge downloader toggle,
+  default quality, location/format notes). Manager Player patch now exposes the
+  **In-app downloader** option (default on); `PlayerOptionsTest` updated.
+- Known limitation: VP9/Opus WebM video+audio muxing is omitted because Android
+  9 MediaMuxer rejects WebM tracks (`Failed to add the track to the muxer`);
+  video+audio downloads are MP4 H.264/AAC up to 1080p. Audio-only WebM Opus is
+  available as a direct download. Live/HLS-only streams are not yet supported.
 
 Dark UI sweep (`e8759a6` / `1.9.20-patches35`, verified `test-2123-final81`):
 - Dialog/bottom-sheet windows: `ThemePatch.injectDialogWindowHook` hooks
