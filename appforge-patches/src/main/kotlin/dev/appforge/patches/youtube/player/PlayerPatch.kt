@@ -36,6 +36,7 @@ import dev.appforge.patcher.patch.BytecodePatch
 import dev.appforge.patcher.patch.CompatiblePackage
 import dev.appforge.patcher.patch.PatchException
 import dev.appforge.patcher.patch.PatchMetadata
+import dev.appforge.patcher.patch.PatchOption
 import dev.appforge.patches.youtube.YouTubePatches
 import dev.appforge.patches.youtube.ad.HideAdsPatch
 import dev.appforge.patches.youtube.settings.AppForgeSettingsPatch
@@ -67,9 +68,18 @@ import dev.appforge.patches.youtube.settings.SettingsRuntime
         )
     ],
     enabled = true,
-    dependencies = [AppForgeSettingsPatch::class, PlayerResourcesPatch::class]
+    dependencies = [AppForgeSettingsPatch::class, PlayerResourcesPatch::class],
+    options = [
+        PatchOption(
+            id = "download_in_app",
+            label = "In-app downloader",
+            description = "Replace YouTube's Download button with AppForge's own in-app video/audio downloader."
+        )
+    ]
 )
-class PlayerPatch : BytecodePatch() {
+class PlayerPatch(
+    private val enabledOptions: Set<String> = DEFAULT_OPTIONS
+) : BytecodePatch() {
 
     private data class Insertion(val index: Int, val instructions: List<BuilderInstruction>)
 
@@ -117,9 +127,18 @@ class PlayerPatch : BytecodePatch() {
             )
         }
 
+        val inAppDownloader = inAppDownloaderEnabled()
         for (key in ALL_SETTING_KEYS) {
+            if (!inAppDownloader && (key == "download_in_app_enabled"
+                    || key == "download_default_quality")) {
+                continue
+            }
             SettingsRuntime.markApplied(context, key)
         }
+    }
+
+    private fun inAppDownloaderEnabled(): Boolean {
+        return OPTION_IN_APP_DOWNLOADER in enabledOptions
     }
 
     // ------------------------------------------------------------------
@@ -1277,6 +1296,8 @@ class PlayerPatch : BytecodePatch() {
 
     companion object {
         private const val HELPER_CLASS = "Ldev/appforge/settings/AppForgePlayer;"
+        const val OPTION_IN_APP_DOWNLOADER = "download_in_app"
+        val DEFAULT_OPTIONS = setOf(OPTION_IN_APP_DOWNLOADER)
 
         val ALL_SETTING_KEYS = listOf(
             "player_disable_ambient_mode_in_fullscreen",
@@ -1337,6 +1358,8 @@ class PlayerPatch : BytecodePatch() {
             "player_external_downloader",
             "player_external_downloader_action_button",
             "player_external_downloader_package_name",
+            "download_in_app_enabled",
+            "download_default_quality",
             "player_hide_flyout_additional_settings",
             "player_hide_flyout_ambient_mode",
             "player_hide_flyout_audio_track",

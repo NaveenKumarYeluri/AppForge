@@ -634,6 +634,10 @@ public final class AppForgePlayer {
     // ------------------------------------------------------------------
 
     /** Called after the short/regular playback descriptor returns its video id. */
+    public static String getCurrentVideoId() {
+        return currentVideoId == null ? "" : currentVideoId;
+    }
+
     public static String onVideoId(String videoId) {
         if (videoId != null && !videoId.isEmpty() && !"null".equals(videoId)) {
             currentVideoId = videoId;
@@ -1724,15 +1728,26 @@ public final class AppForgePlayer {
     // ------------------------------------------------------------------
 
     public static boolean inAppDownloadButtonOnClick(String videoId) {
-        if (!on(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON)) return false;
         if (videoId == null || videoId.isEmpty()) return false;
-        Context context = AppForgeSettings.getAppContext();
+        Context context = AppForgeSettings.getCurrentActivity();
+        if (context == null) context = AppForgeSettings.getAppContext();
         if (context == null) return false;
-        boolean launched = launchExternalDownloader(context, videoId);
-        if (launched) {
-            logAction("External downloader override for " + videoId);
+        if (on(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON)) {
+            boolean launched = launchExternalDownloader(context, videoId);
+            if (launched) {
+                logAction("External downloader override for " + videoId);
+            }
+            return launched;
         }
-        return launched;
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED)
+                && on(AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED)) {
+            boolean opened = AppForgeDownloads.openDownloadDialog(context, videoId);
+            if (opened) {
+                logAction("In-app downloader for " + videoId);
+            }
+            return opened;
+        }
+        return false;
     }
 
     private static boolean launchExternalDownloader(Context context, String videoId) {

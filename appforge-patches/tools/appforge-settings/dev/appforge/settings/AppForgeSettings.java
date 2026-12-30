@@ -175,6 +175,9 @@ public final class AppForgeSettings {
     public static final String KEY_PLAYER_EXTERNAL_DOWNLOADER = "player_external_downloader";
     public static final String KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON = "player_external_downloader_action_button";
     public static final String KEY_PLAYER_EXTERNAL_DOWNLOADER_PACKAGE_NAME = "player_external_downloader_package_name";
+    public static final String KEY_DOWNLOAD_IN_APP_ENABLED = "download_in_app_enabled";
+    public static final String KEY_DOWNLOAD_DEFAULT_QUALITY = "download_default_quality";
+    public static final String DOWNLOAD_QUALITY_AUDIO = "AUDIO";
     public static final String KEY_PLAYER_HIDE_FLYOUT_ADDITIONAL_SETTINGS = "player_hide_flyout_additional_settings";
     public static final String KEY_PLAYER_HIDE_FLYOUT_AMBIENT_MODE = "player_hide_flyout_ambient_mode";
     public static final String KEY_PLAYER_HIDE_FLYOUT_AUDIO_TRACK = "player_hide_flyout_audio_track";
@@ -627,6 +630,8 @@ public final class AppForgeSettings {
         for (String key : playerOffByDefault) DEFAULTS.put(key, "false");
         DEFAULTS.put(KEY_PLAYER_OVERLAY_OPACITY, "100");
         DEFAULTS.put(KEY_PLAYER_EXTERNAL_DOWNLOADER_PACKAGE_NAME, "com.deniscerri.ytdl");
+        DEFAULTS.put(KEY_DOWNLOAD_IN_APP_ENABLED, "true");
+        DEFAULTS.put(KEY_DOWNLOAD_DEFAULT_QUALITY, QUALITY_AUTO);
         DEFAULTS.put(KEY_PLAYER_MINIPLAYER_TYPE, PLAYER_MINIPLAYER_TYPE_DEFAULT);
         DEFAULTS.put(KEY_PLAYER_MINIPLAYER_INITIAL_SIZE, "192");
         DEFAULTS.put(KEY_PLAYER_MINIPLAYER_OPACITY, "100");

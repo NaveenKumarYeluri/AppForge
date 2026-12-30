@@ -133,6 +133,8 @@ public final class AppForgeTheme {
                     ViewTreeObserver.OnDrawListener>());
     private static final Map<View, Drawable> UI_BAR_OWN_BG =
             Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
+    private static final Map<View, Boolean> UI_DOWNLOAD_ACTION_ATTACHED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final android.graphics.Paint SUBSCRIBE_BG_PAINT =
             new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private static final android.graphics.RectF SUBSCRIBE_RECT =
@@ -1617,8 +1619,23 @@ public final class AppForgeTheme {
         if (description != null) {
             String cd = description.toString();
             if (!youtubeSettings && "Download".equalsIgnoreCase(cd)) {
-                if (view.getVisibility() != View.GONE) view.setVisibility(View.GONE);
-                return;
+                boolean hideDownload = AppForgeSettings.isEnabled(
+                        AppForgeSettings.KEY_PLAYER_HIDE_DOWNLOAD_BUTTON, false)
+                        || ((!AppForgeSettings.isApplied(
+                                AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED)
+                        || !AppForgeSettings.isEnabled(
+                                AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED, true))
+                        && !AppForgeSettings.isEnabled(
+                                AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON,
+                                false));
+                if (hideDownload) {
+                    if (view.getVisibility() != View.GONE) {
+                        view.setVisibility(View.GONE);
+                        return;
+                    }
+                } else {
+                    ensureDownloadActionClickable(view);
+                }
             }
             if (customTheme && "Explore Menu".equalsIgnoreCase(cd)) {
                 if (view instanceof ViewGroup) {
@@ -2222,6 +2239,36 @@ public final class AppForgeTheme {
                 for (int i = 0; i < g.getChildCount(); i++) {
                     styleChipContents(g.getChildAt(i), color);
                 }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Makes YouTube's Download action usable even when its stock offline
+     * command is disabled (for example on a logged-out microG clone). Actions
+     * that already have a click listener keep YouTube's command path so the
+     * OfflineVideoCommand hook receives the correct video id for playlist,
+     * Mix and related-item menus.
+     */
+    private static void ensureDownloadActionClickable(View view) {
+        if (view == null) return;
+        try {
+            if (view.isClickable() && view.hasOnClickListeners()) return;
+            view.setClickable(true);
+            view.setEnabled(true);
+            if (UI_DOWNLOAD_ACTION_ATTACHED.put(view, Boolean.TRUE) == null) {
+                view.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String videoId = AppForgePlayer.getCurrentVideoId();
+                        if (videoId == null || videoId.isEmpty()) {
+                            videoId = "";
+                        }
+                        AppForgeDownloads.openDownloadDialog(
+                                v.getContext(), videoId);
+                    }
+                });
             }
         } catch (Throwable ignored) {
         }

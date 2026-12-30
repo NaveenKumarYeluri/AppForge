@@ -100,6 +100,8 @@ public class AppForgeSettingsActivity extends Activity {
     private static final int PAGE_SEEKBAR = 53;
     private static final int PAGE_ALT_THUMB = 54;
     private static final int PAGE_ALT_THUMB_STILL_TIME = 55;
+    private static final int PAGE_DOWNLOADS = 56;
+    private static final int PAGE_DOWNLOAD_QUALITY = 57;
 
     private int colorBg;
     private int colorSurface;
@@ -332,6 +334,7 @@ public class AppForgeSettingsActivity extends Activity {
                 || page == PAGE_SPONSORBLOCK_SKIP_TOAST_DURATION) return PAGE_SPONSORBLOCK;
         if (page == PAGE_SWIPE_OVERLAY_STYLE) return PAGE_SWIPE;
         if (page == PAGE_ALT_THUMB_STILL_TIME) return PAGE_ALT_THUMB;
+        if (page == PAGE_DOWNLOAD_QUALITY) return PAGE_DOWNLOADS;
         return PAGE_HOME;
     }
 
@@ -414,6 +417,10 @@ public class AppForgeSettingsActivity extends Activity {
             buildAlternativeThumbnailsPage();
         } else if (currentPage == PAGE_ALT_THUMB_STILL_TIME) {
             buildAltThumbStillTimePage();
+        } else if (currentPage == PAGE_DOWNLOADS) {
+            buildDownloadsPage();
+        } else if (currentPage == PAGE_DOWNLOAD_QUALITY) {
+            buildDownloadQualityPage();
         } else if (currentPage == PAGE_PLAYER) {
             buildPlayerPage();
         } else if (currentPage == PAGE_PLAYER_ACTION_BUTTONS) {
@@ -513,6 +520,8 @@ public class AppForgeSettingsActivity extends Activity {
             case PAGE_SEEKBAR: return "Seekbar";
             case PAGE_ALT_THUMB: return "Alternative thumbnails";
             case PAGE_ALT_THUMB_STILL_TIME: return "Video time to take still captures from";
+            case PAGE_DOWNLOADS: return "Downloads";
+            case PAGE_DOWNLOAD_QUALITY: return "Default download quality";
             case PAGE_DIAGNOSTICS: return "Diagnostics";
             default: return "AppForge Settings";
         }
@@ -552,6 +561,12 @@ public class AppForgeSettingsActivity extends Activity {
             addMenuCard("\u25B6", "Video",
                     summary(video.size(), "video option"),
                     PAGE_VIDEO, true);
+            categories++;
+        }
+        if (AppForgeSettings.isApplied(AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED)) {
+            addMenuCard("\u21E9", "Downloads",
+                    "In-app video downloading and default quality",
+                    PAGE_DOWNLOADS, true);
             categories++;
         }
         if (AppForgeSettings.isApplied(AppForgeSettings.KEY_MISC_DEBUG_LOGGING)) {
@@ -2702,6 +2717,63 @@ public class AppForgeSettingsActivity extends Activity {
                         "Take still captures from the middle of each video.",
                         "Take still captures from the end of each video."
                 });
+    }
+
+    private void buildDownloadsPage() {
+        addToggleRow(new Entry(AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED,
+                "Use AppForge downloader",
+                "Open AppForge's built-in downloader when the Download button is tapped."));
+        addMenuCard("\u25A3", "Default download quality",
+                downloadQualityLabel(AppForgeSettings.getString(
+                        AppForgeSettings.KEY_DOWNLOAD_DEFAULT_QUALITY,
+                        AppForgeSettings.QUALITY_AUTO)),
+                PAGE_DOWNLOAD_QUALITY, true);
+        addInfoRow("Download location",
+                "Videos are saved in Download/AppForge. On Android 9 and older, "
+                        + "storage permission is required the first time.");
+        addInfoRow("Formats",
+                "Video downloads mux H.264 video and AAC audio into MP4 up to 1080p; "
+                        + "audio-only downloads are saved as M4A AAC or WebM Opus. "
+                        + "Live streams and HLS-only videos are not supported yet.");
+        addInfoRow("External downloader priority",
+                "If Override Download action button is enabled in "
+                        + "Player > External downloads, the external downloader is used instead.");
+    }
+
+    private void buildDownloadQualityPage() {
+        buildChoicePage(
+                AppForgeSettings.KEY_DOWNLOAD_DEFAULT_QUALITY,
+                AppForgeSettings.QUALITY_AUTO,
+                new String[] {
+                        AppForgeSettings.QUALITY_AUTO,
+                        "1080p", "720p", "480p", "360p", "240p", "144p",
+                        AppForgeSettings.DOWNLOAD_QUALITY_AUDIO
+                },
+                new String[] {
+                        "Auto (best)", "1080p", "720p", "480p", "360p", "240p",
+                        "144p", "Audio only (M4A)"
+                },
+                new String[] {
+                        "Use the best available video quality.",
+                        "Prefer 1080p H.264 video when available.",
+                        "Prefer 720p H.264 video when available.",
+                        "Prefer 480p H.264 video when available.",
+                        "Prefer 360p H.264 video when available.",
+                        "Prefer 240p H.264 video when available.",
+                        "Prefer 144p H.264 video when available.",
+                        "Download audio only as an M4A file."
+                });
+    }
+
+    private static String downloadQualityLabel(String value) {
+        if (value == null || value.isEmpty()
+                || AppForgeSettings.QUALITY_AUTO.equals(value)) {
+            return "Auto (best)";
+        }
+        if (AppForgeSettings.DOWNLOAD_QUALITY_AUDIO.equals(value)) {
+            return "Audio only (M4A)";
+        }
+        return value;
     }
 
     private Entry[] videoEntries() {

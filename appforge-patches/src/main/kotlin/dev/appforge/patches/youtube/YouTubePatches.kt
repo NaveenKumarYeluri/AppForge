@@ -132,7 +132,7 @@ object YouTubePatches : AppPatchBundle {
         ),
         patchDescription(
             defaultEnabled = true,
-            factory = { _ -> PlayerPatch() }
+            factory = { options -> PlayerPatch(options) }
         ),
         patchDescription(
             defaultEnabled = true,

@@ -55,6 +55,8 @@ public final class SpoofStreams {
     private static final String HOST = "youtubei.googleapis.com";
     private static final String PLAYER_PATH =
             "/youtubei/v1/player?fields=streamingData&alt=proto";
+    private static final String PLAYER_JSON_PATH =
+            "/youtubei/v1/player?fields=videoDetails,streamingData,playabilityStatus&prettyPrint=false";
     private static final String REEL_PATH =
             "/youtubei/v1/reel/reel_item_watch" +
                     "?fields=playerResponse.playabilityStatus,playerResponse.streamingData" +
@@ -82,6 +84,8 @@ public final class SpoofStreams {
             "StreamingDataOuterClass$StreamingData";
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
     private static final Map<String, Future<byte[]>> CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, String> DOWNLOAD_INFO_CACHE =
+            new ConcurrentHashMap<>();
     private static final Map<String, Map<String, String>> HEADER_CACHE =
             new ConcurrentHashMap<>();
     private static final Set<Object> SPOOFED_PLAYER_RESPONSES =
@@ -103,6 +107,100 @@ public final class SpoofStreams {
     /** Identifies the helper build in clone diagnostics. */
     public static String version() {
         return "1.9.19-patches1";
+    }
+
+    /**
+     * Fetches JSON player metadata and downloadable format URLs for AppForge's
+     * in-app downloader. This is independent of the playback injection path:
+     * it requests the JSON player response through the same TLS/client
+     * fallbacks and returns a small wrapper containing the player info,
+     * selected client User-Agent and visitor data.
+     */
+    public static String fetchDownloadInfoJson(String videoId) {
+        if (videoId == null || !VIDEO_ID_PATTERN.matcher(videoId).matches()) {
+            return null;
+        }
+        String cached = DOWNLOAD_INFO_CACHE.get(videoId);
+        if (cached != null) return cached;
+        Map<String, String> headers = HEADER_CACHE.get(videoId);
+        if (headers == null || headers.isEmpty()) headers = lastHeaders;
+        if (headers == null) headers = Collections.emptyMap();
+        String visitor = headerValue(headers, "X-Goog-Visitor-Id");
+        if (visitor == null) visitor = "";
+        try {
+            Object[][] clients = new Object[][] {
+                    {"ios", 5, IOS_CLIENT_VERSION,
+                            "iPhone16,2", "iPhone", "iOS", "18.1.0",
+                            null, IOS_USER_AGENT, false},
+                    {"ios_producer", 92, IOS_PRODUCER_CLIENT_VERSION,
+                            "Apple", "iPhone16,2", "iPhone", "18.3.2.22D82",
+                            null, IOS_PRODUCER_USER_AGENT, false},
+                    {"visionos", 101, VISIONOS_CLIENT_VERSION,
+                            "Apple", "RealityDevice17,1", "visionOS",
+                            "26.5.23O471", null, VISIONOS_USER_AGENT, false}
+            };
+            for (Object[] client : clients) {
+                byte[] raw = fetchPlayerClientPath(
+                        videoId, headers,
+                        (String) client[0], ((Integer) client[1]).intValue(),
+                        (String) client[2], (String) client[3],
+                        (String) client[4], (String) client[5],
+                        (String) client[6], (String) client[7],
+                        (String) client[8], ((Boolean) client[9]).booleanValue(),
+                        PLAYER_JSON_PATH);
+                if (raw == null || raw.length == 0) continue;
+                try {
+                    JSONObject info = new JSONObject(
+                            new String(raw, StandardCharsets.UTF_8));
+                    if (!hasDownloadableFormats(info)) continue;
+                    JSONObject wrapper = new JSONObject();
+                    wrapper.put("info", info);
+                    wrapper.put("userAgent", client[8] == null ? "" : (String) client[8]);
+                    wrapper.put("visitorData", visitor);
+                    String result = wrapper.toString();
+                    DOWNLOAD_INFO_CACHE.put(videoId, result);
+                    AppForgeLog.info(TAG, "Download info for " + videoId
+                            + " client=" + client[0] + " bytes=" + raw.length);
+                    diag("download info id=" + videoId
+                            + " client=" + client[0] + " bytes=" + raw.length);
+                    return result;
+                } catch (Throwable error) {
+                    AppForgeLog.warn(TAG, "Download info parse failed for "
+                            + videoId + " client=" + client[0], error);
+                }
+            }
+        } catch (Throwable error) {
+            AppForgeLog.warn(TAG, "Download info fetch failed for " + videoId, error);
+        }
+        return null;
+    }
+
+    private static boolean hasDownloadableFormats(JSONObject info) {
+        try {
+            JSONObject status = info.optJSONObject("playabilityStatus");
+            if (status != null) {
+                String state = status.optString("status", "");
+                if (!state.isEmpty() && !"OK".equalsIgnoreCase(state)) return false;
+            }
+            JSONObject streaming = info.optJSONObject("streamingData");
+            if (streaming == null) return false;
+            org.json.JSONArray formats = streaming.optJSONArray("formats");
+            if (hasUrlFormat(formats)) return true;
+            return hasUrlFormat(streaming.optJSONArray("adaptiveFormats"));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean hasUrlFormat(org.json.JSONArray formats) {
+        if (formats == null) return false;
+        for (int i = 0; i < formats.length(); i++) {
+            JSONObject format = formats.optJSONObject(i);
+            if (format == null) continue;
+            String url = format.optString("url", "");
+            if (!url.isEmpty() && !format.has("signatureCipher")) return true;
+        }
+        return false;
     }
 
     /**
@@ -1140,6 +1238,24 @@ public final class SpoofStreams {
                                             String androidSdkVersion,
                                             String userAgent,
                                             boolean includeAuth) {
+        return fetchPlayerClientPath(videoId, headers, clientKind, clientId,
+                clientVersion, deviceMake, deviceModel, osName, osVersion,
+                androidSdkVersion, userAgent, includeAuth, PLAYER_PATH);
+    }
+
+    private static byte[] fetchPlayerClientPath(String videoId,
+                                            Map<String, String> headers,
+                                            String clientKind,
+                                            int clientId,
+                                            String clientVersion,
+                                            String deviceMake,
+                                            String deviceModel,
+                                            String osName,
+                                            String osVersion,
+                                            String androidSdkVersion,
+                                            String userAgent,
+                                            boolean includeAuth,
+                                            String path) {
         try {
             Locale locale = Locale.getDefault();
             String language = locale.getLanguage();
@@ -1185,7 +1301,7 @@ public final class SpoofStreams {
                 InetAddress address = addresses.get(attempt);
                 try {
                     byte[] result = fetchOverIpv4(
-                            address, clientKind, clientVersion, clientId, PLAYER_PATH,
+                            address, clientKind, clientVersion, clientId, path,
                             userAgent, headers, videoId, requestBody, includeAuth);
                     if (result != null) return result;
                 } catch (Throwable error) {

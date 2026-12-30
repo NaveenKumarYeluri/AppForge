@@ -15,7 +15,10 @@ class PlayerOptionsTest {
         assertTrue(player.description.isNotBlank())
         assertTrue(player.defaultEnabled)
         assertTrue(player.factoryClass.endsWith("PlayerPatch"))
-        assertEquals("noarg", player.factoryKind)
+        assertEquals("options", player.factoryKind)
+        assertTrue(player.options.any {
+            it.id == PlayerPatch.OPTION_IN_APP_DOWNLOADER && it.defaultEnabled
+        })
         assertEquals(
             listOf(YouTubePatches.VERSION_21_23, YouTubePatches.TARGET_VERSION),
             player.supportedVersions
