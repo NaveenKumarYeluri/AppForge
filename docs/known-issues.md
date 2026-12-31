@@ -14,6 +14,62 @@ Use this template when adding an issue:
 
 ## Open
 
+### Android 9/16 watch UI and dark-theme follow-up batch (issues 1-18)
+- Build/theme/device: `1.9.20-patches38` (pending publish), Sindoor Black,
+  Android 9 OPPO CPH1859 (`test-2123-final3`).
+- Fixed/implemented:
+  1. **Date/Views/Likes Video details icons**: stopped caching an empty
+     offscreen drawable result (`0`) before the icon drawable is laid out;
+     transparent/very dark icon tints are normalized to theme text and the
+     icon color filter is re-applied when YouTube's Elements drawable clears
+     it. All three icons verified visible (`#B8A0A0`) on Android 9.
+  2. **Show transcript border**: Description panel `Show transcript` is a
+     `ViewGroup` (`contentDescription="Show transcript"`), now styled as an
+     outlined pill (elevated surface + border).
+  3. **Likes/Views/Date display delay**: runtime UI pass throttle reduced
+     400ms -> 120ms (dialog 200ms -> 80ms), follow-up pass 350ms -> 120ms.
+  4. **Comments RYD label misplaced**: `bottom_ui_container` has top padding
+     (status bar inset); inline RYD label now subtracts container padding so
+     it sits under the watch Like pill instead of over the Comments header.
+     Like-button lookup is restricted to the watch action row (upper screen,
+     small action bounds).
+  5. **Watch Download button**: stock Download action is visually hidden
+     (alpha 0) and replaced by a custom drawn `DownloadActionView` overlay
+     wired to the in-app downloader dialog/external downloader priority.
+     Overlay is only shown when the watch action row Like button is in the
+     same band and no engagement panel (Description/Comments) is open; it is
+     removed on Home/other screens.
+  6. **Menu icon squares (Report/Captions/Location/Like/Dislike/Save, expand
+     buttons)**: neutral `uhe` plates no longer become white/black squares;
+     small neutral ImageView plates are replaced with a non-null transparent
+     background (keeps SwipeRefreshLayout internals safe);
+     opaque/blank `ElementsDrawable` loading placeholders are no longer
+     white-tinted and known menu rows (Report/Save/Like/Dislike/Share/
+     Download/link/loop/play/more) get clean fallback glyphs. Verified
+     More-sheet fallback glyphs on `test-2123-final3` (Save/Share/Report).
+  7. **Comment sort chips**: Top/Newest/Topics/Timed chips get accent stroke
+     borders (selected accent fill, unselected elevated surface) including
+     chips whose label is only in a child TextView.
+  8. **Describe the vibe / comment prompt**: outlined pill treatment plus
+     arrow/content, and opaque white avatar/placeholder drawables are
+     neutralized (fixes white channel/profile square).
+  9. **Comments borders and carousel dots**: comments preview card, prompt
+     input pill (`Share your thoughts` / dynamic `Reminds me of...`),
+     full-sheet comment input, carousel/community cards and stats/date/
+     hashtag/location chips get elevated surface + border; carousel dot rows
+     in wide header rows are detected and drawn as active white pill +
+     visible grey inactive dots.
+  10. **Description surfaces**: description text card, stats cards, hashtag
+      and location chips get bordered elevated surfaces; stock dark `#111`
+      large surfaces are lifted to the elevated card surface in custom dark
+      themes.
+  11. **Disabled Captions row**: distinct elevated surface card background.
+- Status: **Fixed in `1.9.20-patches38` (Android 9 verified with
+  `test-2123-final3`, including Show transcript border, description/stats/
+  hashtag/input borders, Date/Views/Likes icons and More-sheet fallback
+  glyphs; carousel-dot live visual still needs a video showing the community
+  carousel card; Android 16 re-test after bundle update)**.
+
 ### In-app video/audio downloader
 - Build/theme/device: `1.9.20-patches37`, Android 9 `test-2123-dl12` /
   `test-2123-dl15` / `test-2123-dl17`.

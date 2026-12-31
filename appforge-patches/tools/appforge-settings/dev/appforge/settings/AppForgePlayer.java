@@ -1530,7 +1530,7 @@ public final class AppForgePlayer {
                 removeInlineRyd();
                 return;
             }
-            View likeButton = findTextContentDescView(decor, "like this video");
+            View likeButton = findWatchLikeActionView(decor);
             if (likeButton == null) {
                 removeInlineRyd();
                 return;
@@ -1553,8 +1553,10 @@ public final class AppForgePlayer {
             }
             int density = (int) Math.max(1f,
                     activity.getResources().getDisplayMetrics().density);
-            int left = likeRect.left - containerRect.left + density;
-            int top = likeRect.bottom - containerRect.top + density;
+            int left = likeRect.left - containerRect.left
+                    - container.getPaddingLeft() + density;
+            int top = likeRect.bottom - containerRect.top
+                    - container.getPaddingTop() + density;
             int maxTop = container.getHeight() - 20 * density;
             if (maxTop > 0 && top > maxTop) {
                 removeInlineRyd();
@@ -1567,7 +1569,7 @@ public final class AppForgePlayer {
                 view = new TextView(container.getContext());
                 view.setTag("appforge_ryd_inline");
                 view.setTextSize(11f);
-                view.setTextColor(0xFF606060);
+                view.setTextColor(AppForgeTheme.getActiveSubtleColor());
                 view.setSingleLine(true);
                 view.setIncludeFontPadding(false);
                 view.setBackgroundColor(0x00000000);
@@ -1614,6 +1616,55 @@ public final class AppForgePlayer {
             rydInlineSignature = "";
         } catch (Throwable ignored) {
         }
+    }
+
+    private static View findWatchLikeActionView(View decor) {
+        try {
+            if (decor == null) return null;
+            int screenH = decor.getResources().getDisplayMetrics().heightPixels;
+            if (screenH <= 0) screenH = 2160;
+            float density = decor.getResources().getDisplayMetrics().density;
+            if (density <= 0f) density = 3f;
+            return findWatchLikeActionView(decor, screenH, density, 0);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static View findWatchLikeActionView(View root, int screenH,
+                                                float density, int depth) {
+        try {
+            if (root == null || pathTooDeep(depth)
+                    || root.getVisibility() != View.VISIBLE) {
+                return null;
+            }
+            CharSequence desc = root.getContentDescription();
+            if (desc != null && desc.toString().toLowerCase(
+                    java.util.Locale.ROOT).contains("like this video")) {
+                Rect rect = new Rect();
+                if (root.getGlobalVisibleRect(rect)
+                        && rect.width() > 0 && rect.height() > 0
+                        && rect.top >= 0 && rect.top < screenH * 0.6f
+                        && rect.height() <= (int) (100f * density)
+                        && rect.width() <= (int) (140f * density)) {
+                    return root;
+                }
+            }
+            if (root instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) root;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View found = findWatchLikeActionView(group.getChildAt(i),
+                            screenH, density, depth + 1);
+                    if (found != null) return found;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean pathTooDeep(int depth) {
+        return depth > 80;
     }
 
     private static View findTextContentDescView(View root, String needle) {

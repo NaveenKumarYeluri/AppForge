@@ -8,6 +8,7 @@ import android.content.res.Resources;
 import android.os.Build;
 import android.os.SystemClock;
 import android.graphics.PorterDuff;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
@@ -17,8 +18,10 @@ import android.view.Window;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.regex.Pattern;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -87,6 +90,9 @@ public final class AppForgeTheme {
     private static volatile boolean UI_PASS_CHANGED = false;
     private static final Map<View, Integer> UI_DARK_ICON_FILTER =
             Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, android.graphics.ColorFilter> UI_DARK_ICON_FILTER_OBJ =
+            Collections.synchronizedMap(new WeakHashMap<View,
+                    android.graphics.ColorFilter>());
     private static final Map<View, Integer> UI_DARK_TEXT_FILTER =
             Collections.synchronizedMap(new WeakHashMap<View, Integer>());
     private static final Map<Drawable, Integer> UI_DARK_IMAGESPAN_FILTER =
@@ -110,6 +116,9 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
     private static volatile boolean ACTIVE_DARK_CUSTOM = false;
     private static volatile int ACTIVE_BG = 0xFFFFFFFF;
+    private static volatile int ACTIVE_SURFACE = 0xFFF5F5F5;
+    private static volatile int ACTIVE_ELEVATED_SURFACE = 0xFFF5F5F5;
+    private static volatile int ACTIVE_BORDER = 0xFFD0D0D0;
     private static volatile int ACTIVE_TEXT = 0xFF1C1A14;
     private static volatile int ACTIVE_SUBTLE = 0xFF6B6255;
     private static volatile int ACTIVE_ACCENT = 0xFFE07B00;
@@ -137,6 +146,29 @@ public final class AppForgeTheme {
             UI_DOWNLOAD_ACTION_LISTENERS =
             Collections.synchronizedMap(new WeakHashMap<View,
                     View.OnClickListener>());
+    private static final Map<View, Integer> UI_OUTLINE_LAST =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, Float> UI_DOWNLOAD_STOCK_ALPHA =
+            Collections.synchronizedMap(new WeakHashMap<View, Float>());
+    private static final Map<View, Drawable> UI_NEUTRALIZED_IMAGE_DRAWABLE =
+            Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
+    private static final Map<View, Integer> UI_NEUTRALIZED_IMAGE_FILTER =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<Drawable, Integer> UI_WHITE_PLACEHOLDER_FILTER =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Integer>());
+    private static final Map<Drawable, Boolean> UI_WHITE_SQUARE_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Map<Drawable, Boolean> UI_OPAQUE_PLATE_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Map<View, String> UI_PLACEHOLDER_GLYPH =
+            Collections.synchronizedMap(new WeakHashMap<View, String>());
+    private static final Map<View, String> UI_ROW_GLYPH_TYPE =
+            Collections.synchronizedMap(new WeakHashMap<View, String>());
+    private static volatile WeakReference<View> DOWNLOAD_OVERLAY_REF;
+    private static volatile WeakReference<View> DOWNLOAD_OVERLAY_PARENT_REF;
+    private static volatile String DOWNLOAD_OVERLAY_SIGNATURE = "";
+    private static volatile boolean DOWNLOAD_STOCK_SEEN = false;
+    private static volatile boolean CURRENT_DESCRIPTION_UI = false;
     private static final android.graphics.Paint SUBSCRIBE_BG_PAINT =
             new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private static final android.graphics.RectF SUBSCRIBE_RECT =
@@ -441,14 +473,11 @@ public final class AppForgeTheme {
                         mappedName = "yt_black4";
                     }
                 } else {
-                    // Dark themes: light neutral surfaces become dark
-                    // backgrounds; dark neutral foregrounds/icons become light
-                    // text so action/menu icons stay visible.
-                    if (luminance >= 232) {
-                        mappedName = "yt_black2";
-                    } else {
-                        mappedName = "yt_white1";
-                    }
+                    // Dark themes: neutral Luhe/uhe fills are surface plates,
+                    // placeholders or chip backgrounds rather than foreground
+                    // glyphs. Keep them dark so icon plates never turn into
+                    // solid white squares over light icons.
+                    mappedName = "yt_black2";
                 }
                 int resolved = resolveThemeColor(mappedName, colorValue);
                 if (resolved == colorValue) return colorValue;
@@ -1269,6 +1298,22 @@ public final class AppForgeTheme {
 
     private static void remapDarkImageView(ImageView image) {
         try {
+            Drawable neutralized = UI_NEUTRALIZED_IMAGE_DRAWABLE.get(image);
+            if (neutralized != null) {
+                if (neutralized == image.getDrawable()) {
+                    Integer color = UI_NEUTRALIZED_IMAGE_FILTER.get(image);
+                    if (color != null) {
+                        try {
+                            image.setColorFilter(color.intValue(),
+                                    PorterDuff.Mode.SRC_IN);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    return;
+                }
+                UI_NEUTRALIZED_IMAGE_DRAWABLE.remove(image);
+                UI_NEUTRALIZED_IMAGE_FILTER.remove(image);
+            }
             boolean hasImageTint = image.getImageTintList() != null;
             android.content.res.ColorStateList tint = image.getImageTintList();
             if (tint != null) {
@@ -1278,6 +1323,31 @@ public final class AppForgeTheme {
                 }
             }
             Drawable drawable = image.getDrawable();
+            if (drawable instanceof SimpleGlyphDrawable) {
+                return;
+            }
+            if (drawable != null) {
+                String glyphType = getImageGlyphType(image);
+                if (glyphType != null && isFailedIconDrawable(drawable)) {
+                    if (UI_DARK_ICON_FILTER.remove(image) != null) {
+                        UI_DARK_ICON_FILTER_OBJ.remove(image);
+                        image.clearColorFilter();
+                    }
+                    if (installPlaceholderGlyph(image, glyphType)) {
+                        return;
+                    }
+                }
+            }
+            if (drawable != null && isOpaquePlateDrawable(drawable)) {
+                if (UI_DARK_ICON_FILTER.remove(image) != null) {
+                    UI_DARK_ICON_FILTER_OBJ.remove(image);
+                    image.clearColorFilter();
+                }
+                if (installPlaceholderGlyph(image, null)) {
+                    return;
+                }
+                return;
+            }
             if (drawable != null) {
                 android.graphics.ColorFilter filter = drawable.getColorFilter();
                 if (filter != null) {
@@ -1295,10 +1365,33 @@ public final class AppForgeTheme {
                     int tintColor = tint.getDefaultColor();
                     tintAlreadyReadable =
                             remapDarkNeutralColor(tintColor) == tintColor;
+                    int w = image.getWidth();
+                    int h = image.getHeight();
+                    if (!isAvatarLikeImage(image) && w > 0 && h > 0
+                            && w <= 144 && h <= 144) {
+                        android.content.res.ColorStateList currentTint =
+                                image.getImageTintList();
+                        int effective = currentTint != null
+                                ? currentTint.getDefaultColor() : tintColor;
+                        int alpha = (effective >>> 24) & 0xFF;
+                        int r = (effective >>> 16) & 0xFF;
+                        int g = (effective >>> 8) & 0xFF;
+                        int b = effective & 0xFF;
+                        int chroma = Math.max(r, Math.max(g, b))
+                                - Math.min(r, Math.min(g, b));
+                        int luma = (r * 299 + g * 587 + b * 114) / 1000;
+                        if (alpha < 160 || (chroma <= 24 && luma < 90)) {
+                            image.setImageTintList(
+                                    android.content.res.ColorStateList
+                                            .valueOf(ACTIVE_TEXT));
+                            tintAlreadyReadable = true;
+                        }
+                    }
                 } catch (Throwable ignored) {
                 }
             }
-            if (isDarkIconTarget(image)) {
+            if (isDarkIconTarget(image)
+                    || (!isAvatarLikeImage(image) && isMenuRowIcon(image))) {
                 desired = isDarkIconSelected(image) ? ACTIVE_ACCENT : ACTIVE_TEXT;
             } else if (!tintAlreadyReadable && !isAvatarLikeImage(image)
                     && drawable != null) {
@@ -1317,13 +1410,474 @@ public final class AppForgeTheme {
             }
             if (desired != 0) {
                 Integer previous = UI_DARK_ICON_FILTER.get(image);
-                if (previous == null || previous.intValue() != desired) {
+                android.graphics.ColorFilter currentObject =
+                        image.getColorFilter();
+                android.graphics.ColorFilter appliedObject =
+                        UI_DARK_ICON_FILTER_OBJ.get(image);
+                boolean missing = currentObject == null
+                        || (appliedObject != null
+                        && currentObject != appliedObject);
+                if (previous == null || previous.intValue() != desired
+                        || missing) {
                     image.setColorFilter(desired, PorterDuff.Mode.SRC_IN);
                     UI_DARK_ICON_FILTER.put(image, Integer.valueOf(desired));
+                    UI_DARK_ICON_FILTER_OBJ.put(image, image.getColorFilter());
                     UI_PASS_CHANGED = true;
                 }
             } else if (UI_DARK_ICON_FILTER.remove(image) != null) {
+                UI_DARK_ICON_FILTER_OBJ.remove(image);
                 image.clearColorFilter();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean isMenuRowIcon(ImageView image) {
+        try {
+            if (image == null || isAvatarLikeImage(image)) return false;
+            int w = image.getWidth();
+            int h = image.getHeight();
+            if (w < 24 || h < 24 || w > 160 || h > 160) return false;
+            Drawable drawable = image.getDrawable();
+            if (drawable == null
+                    || drawable instanceof android.graphics.drawable.BitmapDrawable) {
+                return false;
+            }
+            float density = 3f;
+            if (image.getResources() != null) {
+                density = image.getResources().getDisplayMetrics().density;
+            }
+            View current = image;
+            for (int depth = 0; depth < 4; depth++) {
+                if (!(current.getParent() instanceof View)) break;
+                View parent = (View) current.getParent();
+                CharSequence pd = parent.getContentDescription();
+                if (pd != null) {
+                    String lower = pd.toString().trim()
+                            .toLowerCase(java.util.Locale.ROOT);
+                    if (lower.length() > 0 && lower.length() <= 40
+                            && lower.indexOf('\n') < 0) {
+                        if (lower.startsWith("@")
+                                || lower.startsWith("go to channel")) {
+                            return false;
+                        }
+                        int pw = parent.getWidth();
+                        int ph = parent.getHeight();
+                        if (pw >= w && ph > 0
+                                && ph <= (int) (96f * density)) {
+                            return true;
+                        }
+                    }
+                }
+                current = parent;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static String getRowTextFromHost(View host) {
+        try {
+            if (!(host instanceof ViewGroup)) return "";
+            List<Object> mounts = componentHostMountItems((ViewGroup) host);
+            for (int i = 0; i < mounts.size() && i < 12; i++) {
+                Object mount = mounts.get(i);
+                if (mount == null) continue;
+                Object direct = findMountedDrawable(mount);
+                Object[] candidates = new Object[] { direct, mount };
+                for (int c = 0; c < candidates.length; c++) {
+                    Object obj = candidates[c];
+                    if (obj == null) continue;
+                    Object f = getFieldObject(obj, "f");
+                    if (f instanceof CharSequence) {
+                        String s = f.toString().trim();
+                        if (s.length() > 0 && s.length() <= 80) return s;
+                    }
+                    Object text = getFieldObject(obj, "text");
+                    if (text instanceof CharSequence) {
+                        String s = text.toString().trim();
+                        if (s.length() > 0 && s.length() <= 80) return s;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String getRowLabel(ImageView image) {
+        try {
+            View current = image;
+            for (int depth = 0; depth < 5 && current != null; depth++) {
+                if (current != image) {
+                    CharSequence cd = current.getContentDescription();
+                    if (cd != null && cd.toString().trim().length() > 0) {
+                        return cd.toString().trim()
+                                .toLowerCase(java.util.Locale.ROOT);
+                    }
+                    String txt = getRowTextFromHost(current);
+                    if (!txt.isEmpty()) {
+                        return txt.toLowerCase(java.util.Locale.ROOT);
+                    }
+                    if (current instanceof ViewGroup) {
+                        ViewGroup g = (ViewGroup) current;
+                        for (int i = 0; i < g.getChildCount(); i++) {
+                            View child = g.getChildAt(i);
+                            if (child == image) continue;
+                            if (child instanceof TextView) {
+                                String t = getTextOrHint((TextView) child);
+                                if (!t.isEmpty()) {
+                                    return t.toLowerCase(java.util.Locale.ROOT);
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!(current.getParent() instanceof View)) break;
+                current = (View) current.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    private static String glyphTypeForLabel(String label) {
+        if (label == null) return null;
+        String l = label.toLowerCase(java.util.Locale.ROOT).trim();
+        if (l.contains("report")) return "report";
+        if (l.contains("save")) return "save";
+        if (l.contains("like") && !l.contains("dislike")) return "like";
+        if (l.contains("dislike")) return "dislike";
+        if (l.contains("share")) return "share";
+        if (l.contains("download")) return "download";
+        if (l.contains("copy link") || l.equals("copy")) return "link";
+        if (l.contains("loop") || l.contains("repeat")) return "loop";
+        if (l.contains("play") || l.contains("autoplay")) return "play";
+        if (l.contains("more") || l.contains("menu")) return "more";
+        return null;
+    }
+
+    private static boolean isFailedIconDrawable(Drawable drawable) {
+        if (drawable == null) return false;
+        try {
+            double[] stats = renderDrawableStats(drawable, null);
+            if (stats == null) return false;
+            if (stats[3] <= 0) return true;
+            return stats[0] >= 0.90 && stats[3] >= 50
+                    && (stats[2] <= 80 || stats[1] >= 0.55);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static String getImageGlyphType(ImageView image) {
+        try {
+            if (image == null) return null;
+            int w = image.getWidth();
+            int h = image.getHeight();
+            if (w < 32 || h < 32 || w > 160 || h > 160) return null;
+            String cached = UI_ROW_GLYPH_TYPE.get(image);
+            if (cached != null && !cached.isEmpty()) return cached;
+            String label = getRowLabel(image);
+            String type = glyphTypeForLabel(label);
+            if (type != null) UI_ROW_GLYPH_TYPE.put(image, type);
+            return type;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean installPlaceholderGlyph(ImageView image,
+                                                   String type) {
+        try {
+            if (type == null) {
+                String label = getRowLabel(image);
+                type = glyphTypeForLabel(label);
+            }
+            if (type == null) return false;
+            String signature = type + "|" + Integer.toHexString(ACTIVE_TEXT);
+            if (signature.equals(UI_PLACEHOLDER_GLYPH.get(image))
+                    && image.getDrawable() instanceof SimpleGlyphDrawable) {
+                return true;
+            }
+            image.setColorFilter(null);
+            image.setImageDrawable(new SimpleGlyphDrawable(type, ACTIVE_TEXT));
+            UI_PLACEHOLDER_GLYPH.put(image, signature);
+            UI_PASS_CHANGED = true;
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static final class SimpleGlyphDrawable extends Drawable {
+        private final String type;
+        private final android.graphics.Paint paint =
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+
+        SimpleGlyphDrawable(String type, int color) {
+            this.type = type;
+            paint.setColor(color);
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            int w = b.width();
+            int h = b.height();
+            if (w <= 0 || h <= 0) return;
+            float cx = b.exactCenterX();
+            float cy = b.exactCenterY();
+            float u = Math.min(w, h) * 0.64f;
+            float left = cx - u / 2f;
+            float top = cy - u / 2f;
+            float right = cx + u / 2f;
+            float bottom = cy + u / 2f;
+            path.reset();
+            paint.setStyle(android.graphics.Paint.Style.FILL);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            float sw = Math.max(2.5f, u * 0.09f);
+            if ("report".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawLine(left + u * 0.24f, top + u * 0.1f,
+                        left + u * 0.24f, bottom - u * 0.08f, paint);
+                path.moveTo(left + u * 0.24f, top + u * 0.12f);
+                path.lineTo(right - u * 0.08f, top + u * 0.22f);
+                path.lineTo(left + u * 0.24f, top + u * 0.48f);
+                path.close();
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawPath(path, paint);
+            } else if ("save".equals(type)) {
+                path.moveTo(left + u * 0.2f, top + u * 0.08f);
+                path.lineTo(right - u * 0.2f, top + u * 0.08f);
+                path.lineTo(right - u * 0.2f, bottom - u * 0.08f);
+                path.lineTo(cx, bottom - u * 0.28f);
+                path.lineTo(left + u * 0.2f, bottom - u * 0.08f);
+                path.close();
+                canvas.drawPath(path, paint);
+            } else if ("share".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                float r = u * 0.095f;
+                float x1 = left + u * 0.22f;
+                float y1 = cy;
+                float x2 = right - u * 0.18f;
+                float y2 = top + u * 0.24f;
+                float y3 = bottom - u * 0.24f;
+                canvas.drawLine(x1, y1, x2, y2, paint);
+                canvas.drawLine(x1, y1, x2, y3, paint);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawCircle(x1, y1, r, paint);
+                canvas.drawCircle(x2, y2, r, paint);
+                canvas.drawCircle(x2, y3, r, paint);
+            } else if ("download".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawLine(cx, top + u * 0.1f, cx, top + u * 0.62f, paint);
+                canvas.drawLine(cx - u * 0.2f, top + u * 0.44f,
+                        cx, top + u * 0.64f, paint);
+                canvas.drawLine(cx + u * 0.2f, top + u * 0.44f,
+                        cx, top + u * 0.64f, paint);
+                canvas.drawLine(left + u * 0.12f, bottom - u * 0.12f,
+                        right - u * 0.12f, bottom - u * 0.12f, paint);
+            } else if ("like".equals(type) || "dislike".equals(type)) {
+                boolean down = "dislike".equals(type);
+                canvas.save();
+                if (down) canvas.rotate(180f, cx, cy);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                android.graphics.RectF hand = new android.graphics.RectF(
+                        left + u * 0.12f, cy - u * 0.18f,
+                        left + u * 0.32f, bottom - u * 0.2f);
+                canvas.drawRoundRect(hand, u * 0.05f, u * 0.05f, paint);
+                path.reset();
+                path.moveTo(left + u * 0.34f, cy - u * 0.18f);
+                path.lineTo(left + u * 0.62f, cy - u * 0.42f);
+                path.lineTo(right - u * 0.16f, cy - u * 0.36f);
+                path.lineTo(right - u * 0.24f, cy + u * 0.28f);
+                path.lineTo(left + u * 0.5f, cy + u * 0.34f);
+                path.lineTo(left + u * 0.34f, cy + u * 0.14f);
+                path.close();
+                canvas.drawPath(path, paint);
+                canvas.restore();
+            } else if ("link".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawRoundRect(new android.graphics.RectF(
+                        left + u * 0.08f, cy - u * 0.22f,
+                        cx + u * 0.2f, cy + u * 0.1f),
+                        u * 0.14f, u * 0.14f, paint);
+                canvas.drawRoundRect(new android.graphics.RectF(
+                        cx - u * 0.16f, cy - u * 0.08f,
+                        right - u * 0.08f, cy + u * 0.24f),
+                        u * 0.14f, u * 0.14f, paint);
+            } else if ("loop".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                android.graphics.RectF oval = new android.graphics.RectF(
+                        left + u * 0.12f, top + u * 0.12f,
+                        right - u * 0.12f, bottom - u * 0.12f);
+                canvas.drawArc(oval, 40f, 290f, false, paint);
+                canvas.drawLine(left + u * 0.12f, top + u * 0.42f,
+                        left + u * 0.34f, top + u * 0.16f, paint);
+                canvas.drawLine(left + u * 0.12f, top + u * 0.42f,
+                        left + u * 0.42f, top + u * 0.46f, paint);
+            } else if ("play".equals(type)) {
+                path.moveTo(left + u * 0.26f, top + u * 0.14f);
+                path.lineTo(right - u * 0.16f, cy);
+                path.lineTo(left + u * 0.26f, bottom - u * 0.14f);
+                path.close();
+                canvas.drawPath(path, paint);
+            } else if ("more".equals(type)) {
+                float r = Math.max(2.5f, u * 0.075f);
+                canvas.drawCircle(cx - u * 0.28f, cy, r, paint);
+                canvas.drawCircle(cx, cy, r, paint);
+                canvas.drawCircle(cx + u * 0.28f, cy, r, paint);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            paint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
+            paint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /** Returns {opaqueFillRatio, nearWhiteRatio, meanLuma, opaquePixelCount}. */
+    private static double[] renderDrawableStats(Drawable drawable, int[] state) {
+        try {
+            if (drawable == null) return null;
+            int iw = drawable.getIntrinsicWidth();
+            int ih = drawable.getIntrinsicHeight();
+            android.graphics.Rect bounds = drawable.getBounds();
+            if (iw <= 0 || ih <= 0) {
+                iw = bounds.width();
+                ih = bounds.height();
+            }
+            if (iw <= 0 || ih <= 0) return null;
+            int bw = Math.max(8, Math.min(32, iw));
+            int bh = Math.max(8, Math.min(32, ih));
+            if (iw > ih) bh = Math.max(1, (int) Math.round((double) bw * ih / iw));
+            if (ih > iw) bw = Math.max(1, (int) Math.round((double) bh * iw / ih));
+            bw = Math.max(1, Math.min(40, bw));
+            bh = Math.max(1, Math.min(40, bh));
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+            android.graphics.Rect oldBounds = new android.graphics.Rect(bounds);
+            int[] oldState = drawable.getState();
+            try {
+                if (state != null && state.length > 0) drawable.setState(state);
+                drawable.setBounds(0, 0, bw, bh);
+                drawable.draw(canvas);
+            } finally {
+                drawable.setBounds(oldBounds);
+                if (oldState != null) drawable.setState(oldState);
+            }
+            int opaque = 0;
+            int white = 0;
+            long lumaSum = 0;
+            int total = bw * bh;
+            for (int y = 0; y < bh; y++) {
+                for (int x = 0; x < bw; x++) {
+                    int px = bmp.getPixel(x, y);
+                    int a = (px >>> 24) & 0xFF;
+                    if (a < 128) continue;
+                    int r = (px >>> 16) & 0xFF;
+                    int g = (px >>> 8) & 0xFF;
+                    int b = px & 0xFF;
+                    opaque++;
+                    lumaSum += (r * 299 + g * 587 + b * 114) / 1000;
+                    if (r >= 230 && g >= 230 && b >= 230) white++;
+                }
+            }
+            bmp.recycle();
+            double meanLuma = opaque > 0 ? (double) lumaSum / opaque : 0;
+            return new double[] {
+                    (double) opaque / total,
+                    (double) white / total,
+                    meanLuma,
+                    opaque
+            };
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isWhiteSquareDrawable(Drawable drawable) {
+        if (drawable == null) return false;
+        try {
+            Boolean cached = UI_WHITE_SQUARE_CACHE.get(drawable);
+            if (cached != null) return cached.booleanValue();
+            double[] stats = renderDrawableStats(drawable, null);
+            boolean white = stats != null
+                    && stats[0] >= 0.72 && stats[1] >= 0.55;
+            UI_WHITE_SQUARE_CACHE.put(drawable, Boolean.valueOf(white));
+            return white;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isOpaquePlateDrawable(Drawable drawable) {
+        if (drawable == null) return false;
+        try {
+            boolean mutableBitmap = getFieldObject(drawable, "e")
+                    instanceof android.graphics.Bitmap;
+            if (!mutableBitmap) {
+                Boolean cached = UI_OPAQUE_PLATE_CACHE.get(drawable);
+                if (cached != null) return cached.booleanValue();
+            }
+            double[] stats = renderDrawableStats(drawable, null);
+            boolean plate = stats != null && stats[0] >= 0.90
+                    && stats[3] >= 50
+                    && (stats[2] <= 80 || stats[1] >= 0.55);
+            if (!mutableBitmap) {
+                UI_OPAQUE_PLATE_CACHE.put(drawable, Boolean.valueOf(plate));
+            }
+            return plate;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void neutralizeWhiteSquareDrawable(ImageView image,
+                                                      int neutralColor) {
+        try {
+            if (image == null) return;
+            Drawable drawable = image.getDrawable();
+            if (drawable == null) return;
+            int w = image.getWidth();
+            int h = image.getHeight();
+            if (w < 16 || h < 16 || w > 280 || h > 280) return;
+            if (Math.abs(w - h) > Math.max(w, h) * 0.45f) return;
+            if (isWhiteSquareDrawable(drawable)) {
+                Integer previous = UI_NEUTRALIZED_IMAGE_FILTER.get(image);
+                if (previous == null || previous.intValue() != neutralColor
+                        || UI_NEUTRALIZED_IMAGE_DRAWABLE.get(image) != drawable) {
+                    image.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                    UI_NEUTRALIZED_IMAGE_DRAWABLE.put(image, drawable);
+                    UI_NEUTRALIZED_IMAGE_FILTER.put(image, Integer.valueOf(neutralColor));
+                    UI_PASS_CHANGED = true;
+                }
+            } else if (UI_NEUTRALIZED_IMAGE_DRAWABLE.get(image) == drawable) {
+                UI_NEUTRALIZED_IMAGE_DRAWABLE.remove(image);
+                UI_NEUTRALIZED_IMAGE_FILTER.remove(image);
+                try {
+                    image.clearColorFilter();
+                } catch (Throwable ignored) {
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -1384,7 +1938,8 @@ public final class AppForgeTheme {
                 ih = bounds.height();
             }
             if (iw <= 0 || ih <= 0) {
-                UI_DARK_MONO_DRAWABLE.put(drawable, Integer.valueOf(0));
+                // The drawable may not be laid out yet; do not cache 0 or the
+                // icon stays permanently unmapped once it loads.
                 return 0;
             }
             int bw = Math.min(48, Math.max(8, iw));
@@ -1438,7 +1993,9 @@ public final class AppForgeTheme {
                     result = 0xFF000000 | (avgR << 16) | (avgG << 8) | avgB;
                 }
             }
-            UI_DARK_MONO_DRAWABLE.put(drawable, Integer.valueOf(result));
+            if (count > 0) {
+                UI_DARK_MONO_DRAWABLE.put(drawable, Integer.valueOf(result));
+            }
             return result;
         } catch (Throwable ignored) {
             return 0;
@@ -1475,12 +2032,12 @@ public final class AppForgeTheme {
             }
             long now = SystemClock.uptimeMillis();
             Long last = UI_PASS_LAST.get(decor);
-            if (last != null && now - last.longValue() < 400L) {
+            if (last != null && now - last.longValue() < 120L) {
                 if (UI_PENDING.put(decor, Boolean.TRUE) == null) {
                     final Activity pendingActivity = activity;
                     final View pendingDecor = decor;
                     final int[] pendingColors = colors;
-                    long delay = Math.max(16L, 400L - (now - last.longValue()));
+                    long delay = Math.max(16L, 120L - (now - last.longValue()));
                     decor.postDelayed(new Runnable() {
                         @Override
                         public void run() {
@@ -1605,12 +2162,13 @@ public final class AppForgeTheme {
             if (theme == null || theme.stock) return;
             long now = SystemClock.uptimeMillis();
             Long last = UI_PASS_LAST.get(decor);
-            if (last != null && now - last.longValue() < 200L) return;
+            if (last != null && now - last.longValue() < 80L) return;
             UI_PASS_LAST.put(decor, Long.valueOf(now));
             applyConfig(context.getResources(), theme);
             int[] palette = paletteFor(context, theme);
             updateActivePalette(theme, palette);
             if (decor.getWidth() <= 0 || decor.getHeight() <= 0) return;
+            CURRENT_DESCRIPTION_UI = isDescriptionUi(decor);
             traverseUi(null, decor, palette[3], palette[2], palette[0], true, false);
         } catch (Throwable ignored) {
         }
@@ -1628,7 +2186,7 @@ public final class AppForgeTheme {
                     if (!decor.isAttachedToWindow()) return;
                     maybeApplyUiTweaks(activity, decor, colors);
                 }
-            }, 350L);
+            }, 120L);
         } catch (Throwable ignored) {
         }
     }
@@ -1641,7 +2199,12 @@ public final class AppForgeTheme {
         if (youtubeSettings) {
             fixYoutubeSettingsRows(activity, decor);
         }
+        DOWNLOAD_STOCK_SEEN = false;
+        CURRENT_DESCRIPTION_UI = isDescriptionUi(decor);
         traverseUi(activity, decor, accent, text, background, customTheme, youtubeSettings);
+        if (!DOWNLOAD_STOCK_SEEN) {
+            removeDownloadOverlay();
+        }
         try {
             AppForgeGeneral.applyRuntimeUi(activity, decor, accent, text, background);
         } catch (Throwable ignored) {
@@ -1668,6 +2231,7 @@ public final class AppForgeTheme {
                                    int background, boolean customTheme,
                                    boolean youtubeSettings) {
         if (view == null) return;
+        if ("appforge_download_overlay".equals(view.getTag())) return;
         try {
             if (view instanceof ViewGroup && view.getId() != View.NO_ID) {
                 String entry = view.getResources().getResourceEntryName(view.getId());
@@ -1680,7 +2244,8 @@ public final class AppForgeTheme {
         CharSequence description = view.getContentDescription();
         if (description != null) {
             String cd = description.toString();
-            if (!youtubeSettings && "Download".equalsIgnoreCase(cd)) {
+            if (!youtubeSettings && "Download".equalsIgnoreCase(cd)
+                    && !"appforge_download_overlay".equals(view.getTag())) {
                 boolean hideDownload = AppForgeSettings.isEnabled(
                         AppForgeSettings.KEY_PLAYER_HIDE_DOWNLOAD_BUTTON, false)
                         || ((!AppForgeSettings.isApplied(
@@ -1691,11 +2256,23 @@ public final class AppForgeTheme {
                                 AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON,
                                 false));
                 if (hideDownload) {
+                    restoreStockDownloadVisual(view);
+                    removeDownloadOverlay();
                     if (view.getVisibility() != View.GONE) {
                         view.setVisibility(View.GONE);
                         return;
                     }
+                } else if (activity != null && isWatchDownloadAction(view)) {
+                    if (isOverlayBlocked(view, activity)) {
+                        restoreStockDownloadVisual(view);
+                        removeDownloadOverlay();
+                    } else {
+                        DOWNLOAD_STOCK_SEEN = true;
+                        hideStockDownloadVisual(view);
+                        ensureDownloadOverlay(view, activity);
+                    }
                 } else {
+                    restoreStockDownloadVisual(view);
                     ensureDownloadActionClickable(view, activity != null);
                 }
             }
@@ -1711,6 +2288,10 @@ public final class AppForgeTheme {
         }
         if (customTheme) {
             styleCommentSortChip(view, accent, text, background);
+            if (view instanceof ViewGroup) {
+                styleCarouselDots((ViewGroup) view, accent, text, background);
+            }
+            styleOutlinedElements(view, accent, text, background);
             normalizeViewSurface(view, accent, text, background);
         }
         if (customTheme && view instanceof ViewGroup) {
@@ -1741,14 +2322,17 @@ public final class AppForgeTheme {
         }
         if (customTheme && view instanceof ImageView) {
             ImageView image = (ImageView) view;
-            maybeTintShortsShelfIcon(activity, image, accent);
-            int neutralText = blendColor(text, background, 0.6f);
-            int neutralPlaceholder = blendColor(text, background, 0.14f);
-            neutralizeAvatarPlaceholder(image, neutralText);
-            neutralizeImagePlaceholder(image, accent, neutralPlaceholder);
-            neutralizeAvatarShapes(image, accent, neutralPlaceholder);
-            if (ACTIVE_DARK_CUSTOM) {
-                remapDarkImageView(image);
+            if (!isRefreshIndicatorView(image)) {
+                maybeTintShortsShelfIcon(activity, image, accent);
+                int neutralText = blendColor(text, background, 0.6f);
+                int neutralPlaceholder = blendColor(text, background, 0.14f);
+                neutralizeAvatarPlaceholder(image, neutralText);
+                neutralizeImagePlaceholder(image, accent, neutralPlaceholder);
+                neutralizeAvatarShapes(image, accent, neutralPlaceholder);
+                if (ACTIVE_DARK_CUSTOM) {
+                    neutralizeWhiteSquareDrawable(image, neutralPlaceholder);
+                    remapDarkImageView(image);
+                }
             }
         }
         if (view instanceof ViewGroup) {
@@ -1988,7 +2572,8 @@ public final class AppForgeTheme {
     }
 
     private static int getNeutralSurfaceColor(int background) {
-        return blendColor(0xFF808080, background, ACTIVE_DARK_CUSTOM ? 0.12f : 0.08f);
+        if (ACTIVE_DARK_CUSTOM) return ACTIVE_ELEVATED_SURFACE;
+        return blendColor(0xFF808080, background, 0.08f);
     }
 
     private static void normalizeViewSurface(View view, int accent, int text, int background) {
@@ -2049,10 +2634,18 @@ public final class AppForgeTheme {
         return false;
     }
 
+    private static boolean isSurfaceFillName(String name) {
+        return "uhe".equalsIgnoreCase(name) || "luhe".equalsIgnoreCase(name);
+    }
+
+    private static boolean isSurfaceFillDrawable(Drawable d) {
+        return d != null && isSurfaceFillName(d.getClass().getSimpleName());
+    }
+
     private static int getSurfaceDrawableColor(Drawable d) {
         try {
             if (d == null) return 0;
-            if ("uhe".equalsIgnoreCase(d.getClass().getSimpleName())) {
+            if (isSurfaceFillDrawable(d)) {
                 Object v = getFieldObject(d, "a");
                 if (v instanceof Integer) return ((Integer) v).intValue();
             }
@@ -2083,9 +2676,37 @@ public final class AppForgeTheme {
             Object mount = mounts.get(i);
             if (mount == null) continue;
             Object direct = findMountedDrawable(mount);
-            if (direct != null) {
+            if (direct instanceof Drawable) {
+                Drawable directDrawable = (Drawable) direct;
+                if (ACTIVE_DARK_CUSTOM) {
+                    boolean whitePlaceholder = isWhiteSquareDrawable(directDrawable);
+                    if (whitePlaceholder) {
+                        int neutral = blendColor(ACTIVE_TEXT, ACTIVE_SURFACE, 0.24f);
+                        Integer previous = UI_WHITE_PLACEHOLDER_FILTER
+                                .get(directDrawable);
+                        if (previous == null
+                                || previous.intValue() != neutral
+                                || directDrawable.getColorFilter() == null) {
+                            directDrawable.setColorFilter(neutral,
+                                    PorterDuff.Mode.SRC_IN);
+                            directDrawable.invalidateSelf();
+                            UI_WHITE_PLACEHOLDER_FILTER.put(directDrawable,
+                                    Integer.valueOf(neutral));
+                            UI_SURFACE_FILTER.put(directDrawable,
+                                    Integer.valueOf(neutral));
+                            UI_PASS_CHANGED = true;
+                        }
+                        continue;
+                    } else if (UI_WHITE_PLACEHOLDER_FILTER
+                            .remove(directDrawable) != null) {
+                        directDrawable.clearColorFilter();
+                        directDrawable.invalidateSelf();
+                        UI_SURFACE_FILTER.remove(directDrawable);
+                        UI_PASS_CHANGED = true;
+                    }
+                }
                 List<Drawable> surfaces = new ArrayList<Drawable>();
-                collectSurfaceDrawables(direct, surfaces, 0);
+                collectSurfaceDrawables(directDrawable, surfaces, 0);
                 for (Drawable d : surfaces) {
                     android.graphics.Rect b = d.getBounds();
                     int w = b.width() > 0 ? b.width() : hw;
@@ -2101,7 +2722,7 @@ public final class AppForgeTheme {
         if (!(obj instanceof Drawable)) return;
         Drawable d = (Drawable) obj;
         String name = d.getClass().getSimpleName();
-        if ("uhe".equalsIgnoreCase(name)) {
+        if (isSurfaceFillName(name)) {
             if (!out.contains(d)) out.add(d);
             return;
         }
@@ -2134,19 +2755,19 @@ public final class AppForgeTheme {
             int sb = surfaceColor & 0xFF;
             int surfaceChroma = Math.max(sr, Math.max(sg, sb))
                     - Math.min(sr, Math.min(sg, sb));
-            boolean videoTint = "uhe".equalsIgnoreCase(name)
+            boolean videoTint = isSurfaceFillName(name)
                     && surfaceAlpha == 0x21 && surfaceChroma > 16;
             int surfaceLuma = (sr * 299 + sg * 587 + sb * 114) / 1000;
             boolean smallPlaceholder = ACTIVE_DARK_CUSTOM
                     && surfaceAlpha > 0 && surfaceChroma <= 16
                     && surfaceLuma >= 170
-                    && ("uhe".equalsIgnoreCase(name)
+                    && (isSurfaceFillName(name)
                     || d instanceof android.graphics.drawable.ColorDrawable
                     || d instanceof GradientDrawable
                     || d instanceof android.graphics.drawable.ShapeDrawable);
             if (!videoTint && !smallPlaceholder
                     && (w < 250 || h < 80 || (long) w * h < 40000L)) return;
-            if ("uhe".equalsIgnoreCase(name)) {
+            if (isSurfaceFillName(name)) {
                 Object colorValue = getFieldObject(d, "a");
                 if (colorValue instanceof Integer) {
                     applySurfaceRule(d, ((Integer) colorValue).intValue(),
@@ -2222,9 +2843,17 @@ public final class AppForgeTheme {
             int neutral = getNeutralSurfaceColor(background);
             int filterColor = 0;
             if (alpha < 255) {
-                if (chroma > 16) filterColor = 0xFF808080;
+                if (chroma > 16) filterColor = ACTIVE_DARK_CUSTOM
+                        ? ACTIVE_ELEVATED_SURFACE : 0xFF808080;
             } else if (ACTIVE_DARK_CUSTOM) {
-                if (luma >= 95 || chroma > 16) filterColor = neutral;
+                // Stock dark raised surfaces (#111111/#212121) sit too close
+                // to a pure-black custom background; lift them to the
+                // elevated card surface so stats/description cards read as
+                // distinct surfaces like stock YouTube dark.
+                if (luma >= 95 || chroma > 16
+                        || (alpha == 255 && luma >= 8 && luma <= 60)) {
+                    filterColor = ACTIVE_ELEVATED_SURFACE;
+                }
             } else {
                 if (luma <= 185 || chroma > 16) filterColor = neutral;
             }
@@ -2370,6 +2999,428 @@ public final class AppForgeTheme {
      * YouTube's listener keep the shared OfflineVideoCommand hook so the
      * selected item's own video id reaches the picker.
      */
+    private static boolean isOverlayBlocked(View stock, Activity activity) {
+        try {
+            if (stock == null || activity == null || activity.getWindow() == null) {
+                return true;
+            }
+            View decor = activity.getWindow().getDecorView();
+            if (decor == null) return true;
+            String pkg = decor.getContext().getPackageName();
+            Resources res = decor.getResources();
+            String[] panelIds = new String[] {
+                    "engagement_panel_content",
+                    "panel_content_touch_wrapper"
+            };
+            int minPanelHeight = dpPx(decor, 140f);
+            for (int i = 0; i < panelIds.length; i++) {
+                int id = res.getIdentifier(panelIds[i], "id", pkg);
+                if (id == 0) continue;
+                View panel = decor.findViewById(id);
+                if (panel == null || panel.getVisibility() != View.VISIBLE) {
+                    continue;
+                }
+                if (panel.getAlpha() < 0.05f) continue;
+                Rect r = new Rect();
+                if (panel.getGlobalVisibleRect(r) && r.height() > minPanelHeight
+                        && r.width() > 0) {
+                    int idHeight = panel.getHeight();
+                    if (idHeight <= 0) idHeight = r.height();
+                    if (idHeight > minPanelHeight) return true;
+                }
+            }
+            Rect stockRect = new Rect();
+            if (!stock.getGlobalVisibleRect(stockRect)
+                    || stockRect.width() <= 0 || stockRect.height() <= 0) {
+                return true;
+            }
+            return !hasWatchLikeActionNear(decor, stockRect, 0);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    private static boolean hasWatchLikeActionNear(View root, Rect stockRect,
+                                                  int depth) {
+        try {
+            if (root == null || depth > 60 || root.getVisibility() != View.VISIBLE) {
+                return false;
+            }
+            CharSequence desc = root.getContentDescription();
+            if (desc != null && desc.toString().toLowerCase(
+                    java.util.Locale.ROOT).contains("like this video")) {
+                Rect r = new Rect();
+                if (root.getGlobalVisibleRect(r) && r.width() > 0
+                        && r.height() > 0
+                        && Math.abs(r.top - stockRect.top) <= stockRect.height() + 20) {
+                    return true;
+                }
+            }
+            if (root instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) root;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (hasWatchLikeActionNear(group.getChildAt(i), stockRect,
+                            depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isWatchDownloadAction(View view) {
+        try {
+            if (view == null || !view.isClickable()) return false;
+            Rect rect = new Rect();
+            if (!view.getGlobalVisibleRect(rect)) return false;
+            if (rect.width() <= 0 || rect.height() <= 0) return false;
+            int screenH = view.getResources().getDisplayMetrics().heightPixels;
+            if (screenH <= 0) screenH = 2160;
+            return rect.top >= 0 && rect.top < (int) (screenH * 0.62f)
+                    && rect.height() <= (int) (120f
+                    * view.getResources().getDisplayMetrics().density);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void hideStockDownloadVisual(View view) {
+        try {
+            if (view == null) return;
+            if (!UI_DOWNLOAD_STOCK_ALPHA.containsKey(view)) {
+                UI_DOWNLOAD_STOCK_ALPHA.put(view, Float.valueOf(view.getAlpha()));
+            }
+            if (view.getAlpha() != 0f) view.setAlpha(0f);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void restoreStockDownloadVisual(View view) {
+        try {
+            if (view == null) return;
+            Float original = UI_DOWNLOAD_STOCK_ALPHA.remove(view);
+            if (original != null && view.getAlpha() != original.floatValue()) {
+                view.setAlpha(original.floatValue());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void removeDownloadOverlay() {
+        try {
+            WeakReference<View> ref = DOWNLOAD_OVERLAY_REF;
+            View overlay = ref == null ? null : ref.get();
+            if (overlay != null && overlay.getParent() instanceof ViewGroup) {
+                ((ViewGroup) overlay.getParent()).removeView(overlay);
+            }
+            DOWNLOAD_OVERLAY_REF = null;
+            DOWNLOAD_OVERLAY_PARENT_REF = null;
+            DOWNLOAD_OVERLAY_SIGNATURE = "";
+            if (!UI_DOWNLOAD_STOCK_ALPHA.isEmpty()) {
+                List<View> tracked = new ArrayList<View>(
+                        UI_DOWNLOAD_STOCK_ALPHA.keySet());
+                for (int i = 0; i < tracked.size(); i++) {
+                    restoreStockDownloadVisual(tracked.get(i));
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static android.widget.FrameLayout findOverlayContainer(View decor) {
+        try {
+            if (decor == null) return null;
+            String pkg = decor.getContext().getPackageName();
+            int id = decor.getResources().getIdentifier(
+                    "bottom_ui_container", "id", pkg);
+            if (id != 0) {
+                View found = decor.findViewById(id);
+                if (found instanceof android.widget.FrameLayout) {
+                    return (android.widget.FrameLayout) found;
+                }
+            }
+            View content = decor.findViewById(android.R.id.content);
+            if (content instanceof android.widget.FrameLayout) {
+                return (android.widget.FrameLayout) content;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static ImageView findFirstIconView(View root, int depth) {
+        try {
+            if (root == null || depth > 3 || root.getVisibility() != View.VISIBLE) {
+                return null;
+            }
+            if (root instanceof ImageView
+                    && root.getWidth() > 0 && root.getHeight() > 0) {
+                return (ImageView) root;
+            }
+            if (root instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) root;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    ImageView found = findFirstIconView(group.getChildAt(i),
+                            depth + 1);
+                    if (found != null) return found;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void handleDownloadOverlayClick(View v) {
+        try {
+            String videoId = AppForgePlayer.getCurrentVideoId();
+            if (videoId == null) videoId = "";
+            boolean handled = AppForgePlayer.inAppDownloadButtonOnClick(videoId);
+            if (!handled && !AppForgeSettings.isEnabled(
+                    AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON,
+                    false)) {
+                Context context = AppForgeSettings.getCurrentActivity();
+                if (context == null) context = v.getContext();
+                AppForgeDownloads.openDownloadDialog(context, videoId);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void ensureDownloadOverlay(final View stock,
+                                             final Activity activity) {
+        try {
+            if (stock == null || activity == null) return;
+            View decor = activity.getWindow() != null
+                    ? activity.getWindow().getDecorView() : null;
+            if (decor == null) return;
+            android.widget.FrameLayout container = findOverlayContainer(decor);
+            if (container == null) return;
+            Rect stockRect = new Rect();
+            if (!stock.getGlobalVisibleRect(stockRect)
+                    || stockRect.width() <= 0 || stockRect.height() <= 0) {
+                return;
+            }
+            Rect iconRect = new Rect(stockRect);
+            ImageView icon = findFirstIconView(stock, 0);
+            if (icon != null) {
+                Rect ir = new Rect();
+                if (icon.getGlobalVisibleRect(ir)
+                        && ir.width() > 0 && ir.height() > 0) {
+                    iconRect.set(ir);
+                }
+            }
+            int density = Math.max(1, Math.round(
+                    stock.getResources().getDisplayMetrics().density));
+            int iconSize = Math.max(iconRect.width(), iconRect.height());
+            int size = Math.max(44 * density,
+                    Math.min(60 * density, iconSize + 16 * density));
+            int centerX = iconRect.left + iconRect.width() / 2;
+            int centerY = iconRect.top + iconRect.height() / 2;
+            int screenW = decor.getWidth() > 0 ? decor.getWidth()
+                    : stock.getResources().getDisplayMetrics().widthPixels;
+            int screenH = decor.getHeight() > 0 ? decor.getHeight()
+                    : stock.getResources().getDisplayMetrics().heightPixels;
+            if (screenW <= 0) screenW = 1080;
+            if (screenH <= 0) screenH = 2160;
+            int left = Math.max(0, Math.min(screenW - size, centerX - size / 2));
+            int top = Math.max(0, Math.min(screenH - size, centerY - size / 2));
+            Rect containerRect = new Rect();
+            if (!container.getGlobalVisibleRect(containerRect)) {
+                containerRect.set(0, 0, container.getWidth(),
+                        container.getHeight());
+            }
+            int leftMargin = left - containerRect.left
+                    - container.getPaddingLeft();
+            int topMargin = top - containerRect.top
+                    - container.getPaddingTop();
+            if (leftMargin < 0) leftMargin = 0;
+            if (topMargin < 0) topMargin = 0;
+            DownloadActionView overlay = null;
+            WeakReference<View> ref = DOWNLOAD_OVERLAY_REF;
+            View existing = ref == null ? null : ref.get();
+            if (existing instanceof DownloadActionView) {
+                overlay = (DownloadActionView) existing;
+            }
+            if (overlay == null) {
+                overlay = new DownloadActionView(container.getContext());
+                overlay.setTag("appforge_download_overlay");
+                overlay.setContentDescription("Download");
+                overlay.setClickable(true);
+                overlay.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        handleDownloadOverlayClick(v);
+                    }
+                });
+                DOWNLOAD_OVERLAY_REF = new WeakReference<View>(overlay);
+                DOWNLOAD_OVERLAY_PARENT_REF =
+                        new WeakReference<View>(container);
+                DOWNLOAD_OVERLAY_SIGNATURE = "";
+            }
+            overlay.setGlyphColor(ACTIVE_TEXT);
+            View oldParent = overlay.getParent() instanceof View
+                    ? (View) overlay.getParent() : null;
+            if (oldParent != null && oldParent != container) {
+                ((ViewGroup) oldParent).removeView(overlay);
+                DOWNLOAD_OVERLAY_SIGNATURE = "";
+            }
+            if (overlay.getParent() == null) {
+                container.addView(overlay);
+            }
+            String signature = leftMargin + "," + topMargin + "," + size
+                    + "," + overlay.getGlyphColor();
+            if (!signature.equals(DOWNLOAD_OVERLAY_SIGNATURE)) {
+                android.widget.FrameLayout.LayoutParams params =
+                        new android.widget.FrameLayout.LayoutParams(size, size,
+                                android.view.Gravity.TOP
+                                        | android.view.Gravity.START);
+                params.leftMargin = leftMargin;
+                params.topMargin = topMargin;
+                overlay.setLayoutParams(params);
+                DOWNLOAD_OVERLAY_SIGNATURE = signature;
+            }
+            if (overlay.getVisibility() != View.VISIBLE) {
+                overlay.setVisibility(View.VISIBLE);
+            }
+            overlay.invalidate();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean containsAnyText(View view, String... needles) {
+        try {
+            if (view == null || needles == null) return false;
+            if (view instanceof TextView) {
+                TextView tv = (TextView) view;
+                String text = "";
+                CharSequence raw = tv.getText();
+                if (raw != null) {
+                    text = raw.toString()
+                            .toLowerCase(java.util.Locale.ROOT);
+                }
+                CharSequence hint = tv.getHint();
+                if (hint != null) {
+                    text = text + " " + hint.toString()
+                            .toLowerCase(java.util.Locale.ROOT);
+                }
+                for (int i = 0; i < needles.length; i++) {
+                    if (needles[i] != null && text.contains(needles[i])) {
+                        return true;
+                    }
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (containsAnyText(group.getChildAt(i), needles)) {
+                        return true;
+                    }
+                }
+            }
+            CharSequence desc = view.getContentDescription();
+            if (desc != null) {
+                String lower = desc.toString()
+                        .toLowerCase(java.util.Locale.ROOT);
+                for (int i = 0; i < needles.length; i++) {
+                    if (needles[i] != null && lower.contains(needles[i])) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean containsExactText(View view, String exactLower) {
+        try {
+            if (view == null || exactLower == null) return false;
+            if (view instanceof TextView) {
+                CharSequence raw = ((TextView) view).getText();
+                if (raw != null && exactLower.equalsIgnoreCase(
+                        raw.toString().trim())) {
+                    return true;
+                }
+            }
+            CharSequence desc = view.getContentDescription();
+            if (desc != null && exactLower.equalsIgnoreCase(
+                    desc.toString().trim())) {
+                return true;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (containsExactText(group.getChildAt(i), exactLower)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isDescriptionUi(View decor) {
+        return containsAnyText(decor, "video details", "transcript",
+                "show transcript") || containsExactText(decor, "description");
+    }
+
+    private static final class DownloadActionView extends View {
+        private final android.graphics.Paint paint =
+                new android.graphics.Paint(
+                        android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private int glyphColor = 0xFFFFFFFF;
+
+        DownloadActionView(Context context) {
+            super(context);
+        }
+
+        void setGlyphColor(int color) {
+            if (glyphColor != color) {
+                glyphColor = color;
+                invalidate();
+            }
+        }
+
+        int getGlyphColor() {
+            return glyphColor;
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            super.onDraw(canvas);
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float s = Math.min(w, h) * 0.27f;
+            if (isPressed()) {
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                paint.setColor((glyphColor & 0x00FFFFFF) | 0x22000000);
+                canvas.drawCircle(cx, cy, Math.min(w, h) * 0.44f, paint);
+            }
+            paint.setColor(glyphColor);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setStrokeWidth(Math.max(3f, s * 0.20f));
+            canvas.drawLine(cx, cy - s * 0.95f, cx, cy + s * 0.42f, paint);
+            canvas.drawLine(cx - s * 0.55f, cy - s * 0.12f,
+                    cx, cy + s * 0.46f, paint);
+            canvas.drawLine(cx + s * 0.55f, cy - s * 0.12f,
+                    cx, cy + s * 0.46f, paint);
+            float trayY = cy + s * 1.02f;
+            canvas.drawLine(cx - s * 0.82f, trayY - s * 0.34f,
+                    cx - s * 0.82f, trayY, paint);
+            canvas.drawLine(cx - s * 0.82f, trayY, cx + s * 0.82f, trayY, paint);
+            canvas.drawLine(cx + s * 0.82f, trayY, cx + s * 0.82f,
+                    trayY - s * 0.34f, paint);
+        }
+    }
+
     private static void ensureDownloadActionClickable(final View view,
                                                        boolean overrideStockAction) {
         if (view == null) return;
@@ -2414,22 +3465,481 @@ public final class AppForgeTheme {
             if (!(view instanceof ViewGroup)) return;
             ViewGroup chip = (ViewGroup) view;
             CharSequence description = chip.getContentDescription();
-            if (description == null) return;
-            String label = description.toString().trim();
-            if (!isCommentSortChipLabel(label)) return;
+            String label = description == null ? ""
+                    : description.toString().trim();
+            if (!isCommentSortChipLabel(label)) {
+                TextView tv = findFirstTextView(chip, 0);
+                if (tv == null) return;
+                CharSequence raw = tv.getText();
+                if (raw == null) return;
+                label = raw.toString().trim();
+                if (!isCommentSortChipLabel(label)) return;
+            }
             int w = chip.getWidth();
             int h = chip.getHeight();
-            if (w <= 0 || h <= 0 || w > 380 || h > 160) return;
+            if (w <= 0 || h <= 0 || w > 420 || h > 170) return;
             boolean selected = !chip.isClickable() || chip.isSelected()
                     || chip.isActivated();
             COMMENT_SORT_CHIP_SELECTED.put(label.toLowerCase(
                     java.util.Locale.ROOT), Boolean.valueOf(selected));
-            int targetBg = selected ? accent
-                    : getNeutralSurfaceColor(background);
-            applyRoundedBackground(chip, targetBg);
+            int fill = selected ? accent
+                    : (ACTIVE_DARK_CUSTOM ? ACTIVE_ELEVATED_SURFACE
+                    : getNeutralSurfaceColor(background));
+            float radius = Math.max(h, 48) / 2f;
+            applyOutlinedBackground(chip, fill, accent,
+                    dpPx(chip, 1.2f), radius);
             styleChipContents(chip, selected ? 0xFFFFFFFF : text);
         } catch (Throwable ignored) {
         }
+    }
+
+    private static TextView findFirstTextView(View view, int depth) {
+        try {
+            if (view == null || depth > 3) return null;
+            if (view instanceof TextView) return (TextView) view;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    TextView found = findFirstTextView(group.getChildAt(i),
+                            depth + 1);
+                    if (found != null) return found;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean containsLongText(View view, int minLength,
+                                            int depth) {
+        try {
+            if (view == null || depth > 5) return false;
+            if (view instanceof TextView) {
+                CharSequence raw = ((TextView) view).getText();
+                if (raw != null && raw.toString().trim().length() >= minLength) {
+                    return true;
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (containsLongText(group.getChildAt(i), minLength,
+                            depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static final Pattern DATE_LABEL_PATTERN = Pattern.compile(
+            "(?i)^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)"
+            + "[a-z]*\\.? +\\d{1,2}(,? +\\d{4})?$");
+
+    private static boolean isStatsOrDateDesc(String desc, String lower) {
+        if (desc == null || desc.isEmpty() || desc.length() > 60) return false;
+        boolean hasDigit = false;
+        for (int i = 0; i < desc.length(); i++) {
+            if (Character.isDigit(desc.charAt(i))) {
+                hasDigit = true;
+                break;
+            }
+        }
+        if (hasDigit && (lower.endsWith(" likes")
+                || lower.endsWith(" like")
+                || lower.endsWith(" views")
+                || lower.endsWith(" view")
+                || lower.startsWith("likes ")
+                || lower.startsWith("views "))) {
+            return true;
+        }
+        return DATE_LABEL_PATTERN.matcher(desc.trim()).matches();
+    }
+
+    private static void styleCarouselDots(ViewGroup group, int accent,
+                                          int text, int background) {
+        try {
+            if (group == null || !ACTIVE_DARK_CUSTOM) return;
+            int gw = group.getWidth();
+            int gh = group.getHeight();
+            if (gw <= 0 || gh <= 0 || gw > 1200 || gh > 170) return;
+            if (group.isClickable()) return;
+            int count = group.getChildCount();
+            if (count < 2 || count > 10) return;
+            int firstTop = -1;
+            int firstH = -1;
+            int activeCount = 0;
+            for (int i = 0; i < count; i++) {
+                View child = group.getChildAt(i);
+                if (child == null || child.getVisibility() == View.GONE) return;
+                int w = child.getWidth();
+                int h = child.getHeight();
+                if (w < 10 || w > 90 || h < 10 || h > 44) return;
+                if (w > h * 3.0f || w < h * 0.7f) return;
+                CharSequence cd = child.getContentDescription();
+                if (cd != null && cd.length() > 0) return;
+                if (child instanceof TextView) return;
+                if (firstH < 0) {
+                    firstH = h;
+                    firstTop = child.getTop();
+                } else {
+                    if (Math.abs(h - firstH) > 6) return;
+                    if (Math.abs(child.getTop() - firstTop) > 10) return;
+                }
+                if (w > h * 1.35f) activeCount++;
+            }
+            if (activeCount > 1) return;
+            int activeColor = ACTIVE_TEXT;
+            int inactiveColor = blendColor(ACTIVE_SUBTLE,
+                    ACTIVE_ELEVATED_SURFACE, 0.5f);
+            int activeIndex = -1;
+            for (int i = 0; i < count; i++) {
+                View child = group.getChildAt(i);
+                int w = child.getWidth();
+                int h = child.getHeight();
+                boolean active = child.isSelected() || child.isActivated()
+                        || w > h * 1.35f;
+                if (!active && child.getBackground() != null) {
+                    int c = getSurfaceDrawableColor(child.getBackground());
+                    int alpha = (c >>> 24) & 0xFF;
+                    int r = (c >>> 16) & 0xFF;
+                    int g = (c >>> 8) & 0xFF;
+                    int b = c & 0xFF;
+                    int luma = (r * 299 + g * 587 + b * 114) / 1000;
+                    if (alpha > 0 && luma >= 140) active = true;
+                }
+                if (active && activeIndex < 0) activeIndex = i;
+            }
+            if (activeIndex < 0) activeIndex = 0;
+            for (int i = 0; i < count; i++) {
+                View child = group.getChildAt(i);
+                int h = child.getHeight();
+                if (child instanceof ImageView
+                        && !isRefreshIndicatorView(child)) {
+                    ((ImageView) child).setImageDrawable(null);
+                }
+                try {
+                    if (Build.VERSION.SDK_INT >= 23
+                            && child.getForeground() != null) {
+                        child.setForeground(null);
+                    }
+                } catch (Throwable ignored) {
+                }
+                if (child.getAlpha() != 1f) child.setAlpha(1f);
+                if (child.getVisibility() != View.VISIBLE) {
+                    child.setVisibility(View.VISIBLE);
+                }
+                applyOutlinedBackground(child,
+                        i == activeIndex ? activeColor : inactiveColor,
+                        0, 0, h / 2f);
+                UI_PASS_CHANGED = true;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static boolean containsCarouselDots(View view, int depth) {
+        try {
+            if (view == null || depth > 6) return false;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                int count = group.getChildCount();
+                if (count >= 2 && count <= 10 && group.getHeight() > 0
+                        && group.getHeight() <= 170
+                        && group.getWidth() >= 120
+                        && group.getWidth() <= 1200) {
+                    int firstH = -1;
+                    boolean allDots = true;
+                    for (int i = 0; i < count; i++) {
+                        View child = group.getChildAt(i);
+                        if (child == null || child.getVisibility() == View.GONE) {
+                            allDots = false;
+                            break;
+                        }
+                        int w = child.getWidth();
+                        int h = child.getHeight();
+                        if (w < 10 || w > 90 || h < 10 || h > 44
+                                || w > h * 3.0f || w < h * 0.7f) {
+                            allDots = false;
+                            break;
+                        }
+                        CharSequence cd = child.getContentDescription();
+                        if ((cd != null && cd.length() > 0)
+                                || child instanceof TextView) {
+                            allDots = false;
+                            break;
+                        }
+                        if (firstH < 0) firstH = h;
+                        else if (Math.abs(h - firstH) > 6) {
+                            allDots = false;
+                            break;
+                        }
+                    }
+                    if (allDots) return true;
+                }
+                for (int i = 0; i < count; i++) {
+                    if (containsCarouselDots(group.getChildAt(i), depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean containsChildClass(View view, String classSuffix,
+                                              int depth) {
+        try {
+            if (view == null || depth > 5) return false;
+            if (view.getClass().getName().endsWith(classSuffix)) return true;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (containsChildClass(group.getChildAt(i), classSuffix,
+                            depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static String getTextOrHint(TextView tv) {
+        if (tv == null) return "";
+        try {
+            CharSequence raw = tv.getText();
+            String text = raw == null ? "" : raw.toString().trim();
+            if (!text.isEmpty()) return text;
+            CharSequence hint = tv.getHint();
+            return hint == null ? "" : hint.toString().trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static boolean isInsideHorizontalScroll(View view) {
+        try {
+            View current = view;
+            for (int depth = 0; depth < 4 && current != null; depth++) {
+                if (current.getClass().getName().endsWith("HorizontalScrollView")) {
+                    return true;
+                }
+                if (!(current.getParent() instanceof View)) break;
+                current = (View) current.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean containsEditText(View view, int depth) {
+        try {
+            if (view == null || depth > 4) return false;
+            if (view instanceof android.widget.EditText) return true;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    if (containsEditText(group.getChildAt(i), depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static View findPromptContainer(View view) {
+        try {
+            View best = null;
+            View current = view;
+            for (int depth = 0; depth < 4 && current != null; depth++) {
+                int w = current.getWidth();
+                int h = current.getHeight();
+                if (w >= 300 && h >= 50 && h <= 190) {
+                    if (current.isClickable() && current instanceof ViewGroup) {
+                        return current;
+                    }
+                    if (best == null) best = current;
+                }
+                if (!(current.getParent() instanceof View)) break;
+                current = (View) current.getParent();
+            }
+            return best;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void styleOutlinedElements(View view, int accent, int text,
+                                              int background) {
+        try {
+            if (view instanceof TextView) {
+                TextView tv = (TextView) view;
+                String lower = getTextOrHint(tv)
+                        .toLowerCase(java.util.Locale.ROOT);
+                if ("show transcript".equals(lower)) {
+                    if (tv.getPaddingLeft() < dpPx(tv, 10)) {
+                        tv.setPadding(dpPx(tv, 16), dpPx(tv, 7),
+                                dpPx(tv, 16), dpPx(tv, 7));
+                    }
+                    tv.setTextColor(ACTIVE_TEXT);
+                    applyOutlinedBackground(tv, ACTIVE_ELEVATED_SURFACE,
+                            ACTIVE_BORDER, dpPx(tv, 1.2f), dpPx(tv, 18f));
+                    return;
+                }
+                boolean promptLabel = lower.startsWith("share your thoughts")
+                        || lower.startsWith("say something")
+                        || lower.startsWith("add a comment")
+                        || lower.startsWith("comment publicly")
+                        || lower.startsWith("describe the vibe")
+                        || lower.contains("reminds me")
+                        || lower.contains("describe the vibe")
+                        || lower.contains("start the conversation")
+                        || lower.contains("comment publicly")
+                        || lower.contains("thoughts")
+                        || lower.contains("vibe");
+                if (promptLabel || (tv instanceof android.widget.EditText
+                        && (lower.length() <= 4 || lower.contains("…")
+                        || lower.contains("...")))) {
+                    View pill = findPromptContainer(tv);
+                    if (pill != null && pill != tv) {
+                        applyOutlinedBackground(pill,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(pill, 1.2f),
+                                Math.min(pill.getHeight() / 2f,
+                                        dpPx(pill, 44f)));
+                        try {
+                            tv.setBackground(null);
+                        } catch (Throwable ignored) {
+                        }
+                    } else if (promptLabel) {
+                        if (tv.getPaddingLeft() < dpPx(tv, 10)) {
+                            tv.setPadding(dpPx(tv, 18), dpPx(tv, 9),
+                                    dpPx(tv, 18), dpPx(tv, 9));
+                        }
+                        tv.setTextColor(ACTIVE_TEXT);
+                        applyOutlinedBackground(tv,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(tv, 1.2f), dpPx(tv, 24f));
+                    }
+                    return;
+                }
+                if (lower.contains("community")
+                        || lower.startsWith("start discussions")
+                        || lower.startsWith("get answers, explore")
+                        || lower.startsWith("perfect soundtrack")
+                        || lower.startsWith("summarize the video")) {
+                    View card = findClickablePillAncestor(tv, 450, 110, 1100);
+                    if (card != null) {
+                        applyOutlinedBackground(card,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(card, 1.2f), dpPx(card, 14f));
+                    }
+                    return;
+                }
+            }
+            if (view instanceof ViewGroup) {
+                int w = view.getWidth();
+                int h = view.getHeight();
+                CharSequence descObj = view.getContentDescription();
+                String desc = descObj == null ? "" : descObj.toString().trim();
+                String lower = desc.toLowerCase(java.util.Locale.ROOT);
+                String clsName = view.getClass().getName();
+                boolean scrollingView = clsName.contains("RecyclerView")
+                        || clsName.contains("ScrollView");
+                if (!desc.isEmpty()) {
+                    if ("show transcript".equals(lower)
+                            && w >= 200 && h >= 60 && h <= 220) {
+                        applyOutlinedBackground(view,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(view, 1.2f), h / 2f);
+                        return;
+                    }
+                    if (lower.startsWith("captions")
+                            && (lower.equals("captions")
+                            || lower.contains("unavailable"))
+                            && w >= 600 && h >= 90 && h <= 300) {
+                        applyOutlinedBackground(view,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(view, 1f), dpPx(view, 12f));
+                        return;
+                    }
+                    if (isStatsOrDateDesc(desc, lower)
+                            && w >= 120 && h >= 80 && h <= 460) {
+                        applyOutlinedBackground(view,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(view, 1.2f), dpPx(view, 14f));
+                        return;
+                    }
+                    if (view.isClickable()
+                            && h >= 48 && h <= 165 && w >= 80
+                            && (desc.startsWith("#")
+                            || isInsideHorizontalScroll(view))) {
+                        if (view.getPaddingLeft() < dpPx(view, 8)) {
+                            view.setPadding(dpPx(view, 14), view.getPaddingTop(),
+                                    dpPx(view, 14), view.getPaddingBottom());
+                        }
+                        applyOutlinedBackground(view,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(view, 1f), h / 2f);
+                        return;
+                    }
+                    if (view.isClickable() && w >= 400 && h >= 50 && h <= 190
+                            && (lower.contains("reminds me")
+                            || lower.contains("share your thoughts")
+                            || lower.contains("say something")
+                            || lower.contains("add a comment")
+                            || lower.contains("describe the vibe")
+                            || lower.contains("start the conversation")
+                            || lower.contains("…")
+                            || lower.contains("..."))) {
+                        applyOutlinedBackground(view,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(view, 1.2f), h / 2f);
+                        return;
+                    }
+                }
+                if (view.isClickable() && desc.isEmpty() && !scrollingView
+                        && w >= 550 && h >= 130 && h <= 1150) {
+                    boolean card = CURRENT_DESCRIPTION_UI
+                            || containsCarouselDots(view, 0)
+                            || containsChildClass(view, "RecyclerView", 0)
+                            || containsEditText(view, 0);
+                    if (card) {
+                        applyOutlinedBackground(view,
+                                ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,
+                                dpPx(view, 1.2f), dpPx(view, 14f));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static View findClickablePillAncestor(View view, int minWidth,
+                                                  int minHeight, int maxHeight) {
+        try {
+            View current = view;
+            for (int depth = 0; depth < 5 && current != null; depth++) {
+                int w = current.getWidth();
+                int h = current.getHeight();
+                if (w >= minWidth && h >= minHeight && h <= maxHeight) {
+                    if (current.isClickable() || current != view) {
+                        return current;
+                    }
+                }
+                if (!(current.getParent() instanceof View)) break;
+                current = (View) current.getParent();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static void applyFlatBackground(View view, int color) {
@@ -2725,15 +4235,73 @@ public final class AppForgeTheme {
         }
     }
 
+    private static boolean isRefreshIndicatorView(View view) {
+        try {
+            if (view == null) return false;
+            if (view.getClass().getName().contains("CircleImageView")) return true;
+            if (view.getParent() instanceof View) {
+                String parentName = view.getParent().getClass().getName();
+                if (parentName.contains("SwipeRefreshLayout")) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean clearNeutralIconPlate(ImageView image) {
+        try {
+            if (image == null || isRefreshIndicatorView(image)) return false;
+            int w = image.getWidth();
+            int h = image.getHeight();
+            if (w <= 0 || h <= 0) return false;
+            if (Math.max(w, h) > 280) return false;
+            Drawable foreground = image.getDrawable();
+            if (foreground == null) return false;
+            Drawable bg = image.getBackground();
+            if (bg == null) return false;
+            if (!isSurfaceFillDrawable(bg)
+                    && !(bg instanceof android.graphics.drawable.ColorDrawable)
+                    && !(bg instanceof GradientDrawable)
+                    && !(bg instanceof android.graphics.drawable.ShapeDrawable)) {
+                return false;
+            }
+            int color = getSurfaceDrawableColor(bg);
+            int alpha = (color >>> 24) & 0xFF;
+            if (alpha == 0 || color == 0) return false;
+            if (alpha < 180 && isSurfaceFillDrawable(bg)) return false;
+            int r = (color >>> 16) & 0xFF;
+            int g = (color >>> 8) & 0xFF;
+            int b = color & 0xFF;
+            int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+            if (chroma > 24) return false;
+            if (color == ACTIVE_ACCENT) return false;
+            try {
+                if (image.getBackgroundTintList() != null) {
+                    image.setBackgroundTintList(null);
+                }
+            } catch (Throwable ignored) {
+            }
+            // Keep a non-null transparent drawable: SwipeRefreshLayout and other
+            // YouTube/Litho components call getBackground().setAlpha() and
+            // crash if the background was removed entirely.
+            image.setBackgroundColor(0x00000000);
+            UI_PLACEHOLDER_FILTERED.remove(bg);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void neutralizeImagePlaceholder(ImageView image, int accent,
                                                    int neutralColor) {
         try {
+            if (ACTIVE_DARK_CUSTOM && clearNeutralIconPlate(image)) return;
             Drawable background = image.getBackground();
             if (background == null) return;
             String name = background.getClass().getSimpleName().toLowerCase(
                     java.util.Locale.ROOT);
             int color = getSurfaceDrawableColor(background);
-            if (color == 0 && "uhe".equals(name)) {
+            if (color == 0 && isSurfaceFillDrawable(background)) {
                 Object colorValue = getFieldObject(background, "a");
                 if (colorValue instanceof Integer) {
                     color = ((Integer) colorValue).intValue();
@@ -2756,6 +4324,14 @@ public final class AppForgeTheme {
                 darkLightPlaceholder = containsDarkLightPlaceholder(background, 0);
             }
             if (color == accent || coloured || darkLightPlaceholder) {
+                if (ACTIVE_DARK_CUSTOM) {
+                    try {
+                        if (image.getBackgroundTintList() != null) {
+                            image.setBackgroundTintList(null);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
                 Integer applied = UI_PLACEHOLDER_FILTERED.get(background);
                 if (applied == null || applied.intValue() != neutralColor) {
                     background.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
@@ -2798,6 +4374,48 @@ public final class AppForgeTheme {
         int b = Math.round((foreground & 0xFF) * amount
                 + (background & 0xFF) * (1f - amount));
         return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    private static int dpPx(View view, float value) {
+        float density = 3f;
+        try {
+            if (view != null && view.getResources() != null) {
+                density = view.getResources().getDisplayMetrics().density;
+            }
+        } catch (Throwable ignored) {
+        }
+        return Math.max(1, Math.round(value * density));
+    }
+
+    private static Drawable applyOutlinedBackground(View view, int fill,
+                                                   int stroke,
+                                                   int strokeWidthPx,
+                                                   float radius) {
+        if (view == null) return null;
+        int key = fill ^ Integer.rotateLeft(stroke, 8)
+                ^ (strokeWidthPx * 31) ^ Float.floatToIntBits(radius);
+        Integer previous = UI_OUTLINE_LAST.get(view);
+        Drawable existing = UI_APPLIED_BG.get(view);
+        if (previous != null && previous.intValue() == key
+                && existing != null && view.getBackground() == existing) {
+            return existing;
+        }
+        try {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setShape(GradientDrawable.RECTANGLE);
+            drawable.setColor(fill);
+            drawable.setCornerRadius(radius);
+            if (strokeWidthPx > 0) {
+                drawable.setStroke(strokeWidthPx, stroke);
+            }
+            view.setBackground(drawable);
+            UI_APPLIED_BG.put(view, drawable);
+            UI_LAST_BG.put(view, Integer.valueOf(fill));
+            UI_OUTLINE_LAST.put(view, Integer.valueOf(key));
+            return drawable;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static Drawable applyRoundedBackground(View view, int color) {
@@ -3175,6 +4793,18 @@ public final class AppForgeTheme {
         }
     }
 
+    public static int getActiveTextColor() {
+        return ACTIVE_TEXT;
+    }
+
+    public static int getActiveSubtleColor() {
+        return ACTIVE_SUBTLE;
+    }
+
+    public static int getActiveElevatedSurfaceColor() {
+        return ACTIVE_ELEVATED_SURFACE;
+    }
+
     private static void updateActivePalette(ThemeInfo theme, int[] palette) {
         if (theme == null || palette == null) return;
         boolean dark;
@@ -3187,9 +4817,19 @@ public final class AppForgeTheme {
         }
         ACTIVE_DARK_CUSTOM = !theme.stock && dark;
         ACTIVE_BG = palette[0];
+        ACTIVE_SURFACE = palette.length > 1 ? palette[1] : palette[0];
         ACTIVE_TEXT = palette[2];
         ACTIVE_ACCENT = palette[3];
-        ACTIVE_SUBTLE = palette[4];
+        ACTIVE_SUBTLE = palette.length > 4 ? palette[4] : palette[2];
+        if (ACTIVE_DARK_CUSTOM) {
+            // Make cards, chips and input pills clearly distinct from pure
+            // black custom-theme backgrounds, like stock YouTube dark surfaces.
+            ACTIVE_ELEVATED_SURFACE = blendColor(ACTIVE_TEXT, ACTIVE_SURFACE, 0.10f);
+            ACTIVE_BORDER = blendColor(ACTIVE_TEXT, ACTIVE_SURFACE, 0.28f);
+        } else {
+            ACTIVE_ELEVATED_SURFACE = ACTIVE_SURFACE;
+            ACTIVE_BORDER = blendColor(ACTIVE_TEXT, ACTIVE_SURFACE, 0.22f);
+        }
     }
 
     private static void applyConfig(Resources resources, ThemeInfo theme) {
