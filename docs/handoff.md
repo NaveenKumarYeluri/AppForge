@@ -4,19 +4,32 @@ Last updated: 2026-12-31 (after `1.9.20-patches38`)
 
 ## Current release state
 
-- Latest source code commit on `main`: `9238d27` — `fix(theme): fix watch
-  icons, comments borders and download overlay`
-- Latest published signed patch bundle: **`1.9.20-patches38`** on release
+- Latest source code commit on `main`: `26da89f` — `fix(theme): fix watch
+  icon alpha, placeholders, avatar and runtime lag`
+- Latest published signed patch bundle: **`1.9.20-patches39`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches38`; previous
-  bundle was `1.9.20-patches37` from `c50de92` / `00a7d72`).
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches39`; `patches38`
+  from `9238d27` was superseded due to regressions fixed in `26da89f`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches38`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches39`, `releaseTag=v1.9.20`).
 
-## Verified batch (`9238d27` / `1.9.20-patches38`)
+## Verified batch (`26da89f` / `1.9.20-patches39`)
 
-Android 9 `test-2123-final3` (Sindoor Black):
+Android 9 `test-2123-final4` (Sindoor Black):
+- Fixed `patches38` regressions: idle CPU on paused watch page 0.0% (was
+  ~70% due to duplicate UI passes/continuous follow-up/reflection); action row
+  Like/Dislike/Share/More icons white/visible (reset ImageView imageAlpha);
+  stock watch Download icon replaced in place with custom glyph (click opened
+  AppForge "Download video" picker; no loading spinner/overlay); Save bookmark
+  and Report flag fallback glyphs white and normal-sized; player More submenu
+  icons (Loop/Ambient mode/Stable volume/Sleep timer/Watch in VR/Help) visible
+  white glyphs; live/channel avatar white placeholder darkened until real
+  image loads; existing border/RYD/description fixes retained.
+- Verified: CPU idle 0%, action row visibility, Download picker, More sheet
+  Save/Report icons, player More submenu icons, live avatar no white square.
+
+Android 9 `test-2123-final3` (Sindoor Black, `patches38` base fixes):
 - Watch UI issues 1-18: Date/Views/Likes detail icons visible (drawable-cache
   fix + tint normalization/reapply); Show transcript outlined pill; RYD inline
   label placed under Like pill (container padding fix); custom drawn watch

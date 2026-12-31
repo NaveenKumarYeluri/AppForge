@@ -16,7 +16,8 @@ Use this template when adding an issue:
 
 ### Android 9/16 watch UI follow-up 2 (supersedes `patches38`)
 - Build/theme/device: `1.9.20-patches39`, Sindoor Black, Android 9 OPPO
-  CPH1859 (`test-2123-final4`).
+  CPH1859 (`test-2123-final4`). Supersedes `patches38`, which was still being
+  tested by the user after `patches38` published.
 - Issues in `patches38` fixed:
   1. **Lag**: removed the duplicate throttled UI pass (preDraw pass plus
      queued pass, ~5-6 full traversals/sec) and continuous carousel-dot
@@ -56,7 +57,7 @@ Use this template when adding an issue:
   live visual still pending a video with the community carousel card; Android
   16 verification still requires updating Manager -> Check patch updates ->
   re-patch/reinstall.
-- Status: **Fixed in `9238d27`/pending patches39 commit (Android 9 verified
+- Status: **Fixed in `26da89f` / `1.9.20-patches39` (Android 9 verified
   `test-2123-final4`; Android 16 re-test pending bundle update)**.
 
 ### Android 9/16 watch UI and dark-theme follow-up batch (issues 1-18)

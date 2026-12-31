@@ -152,20 +152,20 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `9238d27` (fixed Android 9/16 watch UI issues 1-18:
-  Date/Views/Likes detail icons via drawable-cache and tint reapply, Show
-  transcript outlined pill, RYD inline label padding, custom watch Download
-  overlay scoped to the action row, menu icon placeholder squares replaced
-  with fallback glyphs, comment sort chip borders, carousel dot detection,
-  comment/description stats/hashtag/location/input surfaces, disabled
-  Captions row and live avatar white-square neutralization; previous
-  `c50de92` fixed downloader 403/throttling with bounded 2 MiB Range chunks +
-  local-address-bound TLS media sockets + `IOS_PRODUCER` metadata priority,
-  added Pause/Resume/Cancel notification and Settings controls plus
-  persistent download history; `8435450` in-app video/audio downloader).
-- Latest published bundle: `1.9.20-patches38` on release `v1.9.20`
-  (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundle was `1.9.20-patches37` from `c50de92`).
+- Latest code commit: `26da89f` (fixed `patches38` regressions and UI
+  issues: single throttled UI pass + cached drawable stats/card decisions
+  reducing idle CPU from ~70% to 0%, reset imageAlpha on action/menu fallback
+  glyphs, replace stock watch Download icon in place with custom glyph,
+  detect empty/plate Elements menu icons and render full-size fallback glyphs
+  for Report/Save/Captions/Ambient/Volume/etc., darken white avatar
+  placeholders until real image loads; includes previous `9238d27` fixes for
+  Date/Views/Likes icons, Show transcript border, RYD padding, comment/chat
+  input and stats/hashtag/description surfaces, carousel dots, disabled
+  Captions row; previous `c50de92` downloader 403/throttling + controls/history;
+  `8435450` in-app video/audio downloader).
+- Latest published bundle: `1.9.20-patches39` on release `v1.9.20`
+  (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; supersedes
+  `1.9.20-patches38` from `9238d27` and `1.9.20-patches37` from `c50de92`).
 - Manager APK remains `1.9.20`.
 - In-app downloader (`c50de92` / `patches37`): `AppForgeDownloads` replaces
   YouTube's Download action, shows a grouped **Video:** / **Audio Only:** picker
