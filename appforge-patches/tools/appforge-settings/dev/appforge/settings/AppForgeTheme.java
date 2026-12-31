@@ -160,10 +160,26 @@ public final class AppForgeTheme {
             Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
     private static final Map<Drawable, Boolean> UI_OPAQUE_PLATE_CACHE =
             Collections.synchronizedMap(new WeakHashMap<Drawable, Boolean>());
+    private static final Map<Object, double[]> UI_DRAWABLE_STATS_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<Object, double[]>());
+    private static final Map<View, String> UI_DOTS_SIGNATURE =
+            Collections.synchronizedMap(new WeakHashMap<View, String>());
+    private static final Map<View, Integer> UI_CARD_STYLE_CACHE =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, Drawable> UI_AVATAR_PLACEHOLDER_DRAWABLE =
+            Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
+    private static final Map<View, Integer> UI_AVATAR_PLACEHOLDER_COLOR =
+            Collections.synchronizedMap(new WeakHashMap<View, Integer>());
+    private static final Map<View, Boolean> UI_AVATAR_PARENT_SCANNED =
+            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
     private static final Map<View, String> UI_PLACEHOLDER_GLYPH =
             Collections.synchronizedMap(new WeakHashMap<View, String>());
     private static final Map<View, String> UI_ROW_GLYPH_TYPE =
             Collections.synchronizedMap(new WeakHashMap<View, String>());
+    private static final Map<View, Long> UI_ROW_GLYPH_ATTEMPT =
+            Collections.synchronizedMap(new WeakHashMap<View, Long>());
+    private static final Map<View, Long> UI_ROW_GLYPH_FIRST =
+            Collections.synchronizedMap(new WeakHashMap<View, Long>());
     private static volatile WeakReference<View> DOWNLOAD_OVERLAY_REF;
     private static volatile WeakReference<View> DOWNLOAD_OVERLAY_PARENT_REF;
     private static volatile String DOWNLOAD_OVERLAY_SIGNATURE = "";
@@ -1324,29 +1340,27 @@ public final class AppForgeTheme {
             }
             Drawable drawable = image.getDrawable();
             if (drawable instanceof SimpleGlyphDrawable) {
+                if (image.getImageAlpha() != 255) image.setImageAlpha(255);
+                if (image.getAlpha() != 1f) image.setAlpha(1f);
                 return;
             }
-            if (drawable != null) {
-                String glyphType = getImageGlyphType(image);
-                if (glyphType != null && isFailedIconDrawable(drawable)) {
+            int iw = image.getWidth();
+            int ih = image.getHeight();
+            if (drawable != null && !isAvatarLikeImage(image)
+                    && iw >= 32 && ih >= 32 && iw <= 160 && ih <= 160) {
+                boolean failed = isFailedIconDrawable(drawable);
+                if (failed || isOpaquePlateDrawable(drawable)) {
                     if (UI_DARK_ICON_FILTER.remove(image) != null) {
                         UI_DARK_ICON_FILTER_OBJ.remove(image);
                         image.clearColorFilter();
                     }
-                    if (installPlaceholderGlyph(image, glyphType)) {
+                    String glyphType = getImageGlyphType(image);
+                    if (glyphType != null
+                            && installPlaceholderGlyph(image, glyphType)) {
                         return;
                     }
-                }
-            }
-            if (drawable != null && isOpaquePlateDrawable(drawable)) {
-                if (UI_DARK_ICON_FILTER.remove(image) != null) {
-                    UI_DARK_ICON_FILTER_OBJ.remove(image);
-                    image.clearColorFilter();
-                }
-                if (installPlaceholderGlyph(image, null)) {
                     return;
                 }
-                return;
             }
             if (drawable != null) {
                 android.graphics.ColorFilter filter = drawable.getColorFilter();
@@ -1419,6 +1433,8 @@ public final class AppForgeTheme {
                         && currentObject != appliedObject);
                 if (previous == null || previous.intValue() != desired
                         || missing) {
+                    if (image.getImageAlpha() != 255) image.setImageAlpha(255);
+                    if (image.getAlpha() != 1f) image.setAlpha(1f);
                     image.setColorFilter(desired, PorterDuff.Mode.SRC_IN);
                     UI_DARK_ICON_FILTER.put(image, Integer.valueOf(desired));
                     UI_DARK_ICON_FILTER_OBJ.put(image, image.getColorFilter());
@@ -1542,10 +1558,27 @@ public final class AppForgeTheme {
     }
 
     private static String glyphTypeForLabel(String label) {
-        if (label == null) return null;
-        String l = label.toLowerCase(java.util.Locale.ROOT).trim();
+        String l = label == null ? ""
+                : label.toLowerCase(java.util.Locale.ROOT).trim();
         if (l.contains("report")) return "report";
-        if (l.contains("save")) return "save";
+        if (l.contains("save") || l.contains("watch later")) return "save";
+        if (l.contains("not interested") || l.contains("block")) return "block";
+        if (l.contains("caption") || l.contains("subtitle")) return "captions";
+        if (l.contains("ambient")) return "ambient";
+        if (l.contains("volume")) return "volume";
+        if (l.contains("audio") || l.contains("track")) return "audio";
+        if (l.contains("quality")) return "quality";
+        if (l.contains("speed") || l.contains("playback")) return "speed";
+        if (l.contains("night") || l.contains("dark") || l.contains("theme")) {
+            return "night";
+        }
+        if (l.contains("timer") || l.contains("sleep")) return "timer";
+        if (l.contains("stat") || l.contains("nerd") || l.contains("info")) {
+            return "stats";
+        }
+        if (l.contains("zoom") || l.contains("fill")) return "zoom";
+        if (l.contains("setting") || l.contains("gear")) return "settings";
+        if (l.contains("pin")) return "pin";
         if (l.contains("like") && !l.contains("dislike")) return "like";
         if (l.contains("dislike")) return "dislike";
         if (l.contains("share")) return "share";
@@ -1554,13 +1587,33 @@ public final class AppForgeTheme {
         if (l.contains("loop") || l.contains("repeat")) return "loop";
         if (l.contains("play") || l.contains("autoplay")) return "play";
         if (l.contains("more") || l.contains("menu")) return "more";
-        return null;
+        return "generic";
+    }
+
+    private static Object drawableStatsKey(Drawable drawable) {
+        return drawable;
+    }
+
+    private static double[] getCachedDrawableStats(Drawable drawable) {
+        if (drawable == null) return null;
+        try {
+            Object key = drawableStatsKey(drawable);
+            double[] cached = UI_DRAWABLE_STATS_CACHE.get(key);
+            if (cached != null) return cached;
+            double[] stats = renderDrawableStats(drawable, null);
+            if (stats != null) {
+                UI_DRAWABLE_STATS_CACHE.put(key, stats);
+            }
+            return stats;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static boolean isFailedIconDrawable(Drawable drawable) {
         if (drawable == null) return false;
         try {
-            double[] stats = renderDrawableStats(drawable, null);
+            double[] stats = getCachedDrawableStats(drawable);
             if (stats == null) return false;
             if (stats[3] <= 0) return true;
             return stats[0] >= 0.90 && stats[3] >= 50
@@ -1578,7 +1631,22 @@ public final class AppForgeTheme {
             if (w < 32 || h < 32 || w > 160 || h > 160) return null;
             String cached = UI_ROW_GLYPH_TYPE.get(image);
             if (cached != null && !cached.isEmpty()) return cached;
+            long now = SystemClock.uptimeMillis();
+            Long firstAttempt = UI_ROW_GLYPH_FIRST.get(image);
+            if (firstAttempt == null) {
+                UI_ROW_GLYPH_FIRST.put(image, Long.valueOf(now));
+                firstAttempt = Long.valueOf(now);
+            }
+            Long lastAttempt = UI_ROW_GLYPH_ATTEMPT.get(image);
+            if (lastAttempt != null && now - lastAttempt.longValue() < 250L) {
+                return null;
+            }
+            UI_ROW_GLYPH_ATTEMPT.put(image, Long.valueOf(now));
             String label = getRowLabel(image);
+            if ((label == null || label.length() == 0)
+                    && now - firstAttempt.longValue() < 1000L) {
+                return null;
+            }
             String type = glyphTypeForLabel(label);
             if (type != null) UI_ROW_GLYPH_TYPE.put(image, type);
             return type;
@@ -1594,13 +1662,15 @@ public final class AppForgeTheme {
                 String label = getRowLabel(image);
                 type = glyphTypeForLabel(label);
             }
-            if (type == null) return false;
+            if (type == null) type = "generic";
             String signature = type + "|" + Integer.toHexString(ACTIVE_TEXT);
             if (signature.equals(UI_PLACEHOLDER_GLYPH.get(image))
                     && image.getDrawable() instanceof SimpleGlyphDrawable) {
+                if (image.getImageAlpha() != 255) image.setImageAlpha(255);
                 return true;
             }
             image.setColorFilter(null);
+            image.setImageAlpha(255);
             image.setImageDrawable(new SimpleGlyphDrawable(type, ACTIVE_TEXT));
             UI_PLACEHOLDER_GLYPH.put(image, signature);
             UI_PASS_CHANGED = true;
@@ -1612,13 +1682,19 @@ public final class AppForgeTheme {
 
     private static final class SimpleGlyphDrawable extends Drawable {
         private final String type;
+        private final int color;
         private final android.graphics.Paint paint =
                 new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final android.graphics.Path path = new android.graphics.Path();
 
         SimpleGlyphDrawable(String type, int color) {
             this.type = type;
+            this.color = color;
             paint.setColor(color);
+        }
+
+        String getType() {
+            return type;
         }
 
         @Override
@@ -1629,44 +1705,57 @@ public final class AppForgeTheme {
             if (w <= 0 || h <= 0) return;
             float cx = b.exactCenterX();
             float cy = b.exactCenterY();
-            float u = Math.min(w, h) * 0.64f;
+            float u = Math.min(w, h) * 0.82f;
             float left = cx - u / 2f;
             float top = cy - u / 2f;
             float right = cx + u / 2f;
             float bottom = cy + u / 2f;
             path.reset();
+            paint.setColor(color);
+            paint.setAlpha(255);
             paint.setStyle(android.graphics.Paint.Style.FILL);
             paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
             paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-            float sw = Math.max(2.5f, u * 0.09f);
+            float sw = Math.max(2.8f, u * 0.11f);
             if ("report".equals(type)) {
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
-                paint.setStrokeWidth(sw);
-                canvas.drawLine(left + u * 0.24f, top + u * 0.1f,
-                        left + u * 0.24f, bottom - u * 0.08f, paint);
-                path.moveTo(left + u * 0.24f, top + u * 0.12f);
-                path.lineTo(right - u * 0.08f, top + u * 0.22f);
-                path.lineTo(left + u * 0.24f, top + u * 0.48f);
+                paint.setStrokeWidth(sw * 1.15f);
+                canvas.drawLine(left + u * 0.20f, top + u * 0.05f,
+                        left + u * 0.20f, bottom - u * 0.04f, paint);
+                path.moveTo(left + u * 0.20f, top + u * 0.10f);
+                path.lineTo(right - u * 0.06f, top + u * 0.22f);
+                path.lineTo(left + u * 0.20f, top + u * 0.56f);
                 path.close();
                 paint.setStyle(android.graphics.Paint.Style.FILL);
                 canvas.drawPath(path, paint);
-            } else if ("save".equals(type)) {
-                path.moveTo(left + u * 0.2f, top + u * 0.08f);
-                path.lineTo(right - u * 0.2f, top + u * 0.08f);
-                path.lineTo(right - u * 0.2f, bottom - u * 0.08f);
+            } else if ("save".equals(type) || "pin".equals(type)) {
+                if ("pin".equals(type)) {
+                    canvas.save();
+                    canvas.rotate(45f, cx, cy);
+                }
+                path.moveTo(left + u * 0.16f, top + u * 0.06f);
+                path.lineTo(right - u * 0.16f, top + u * 0.06f);
+                path.lineTo(right - u * 0.16f, bottom - u * 0.04f);
                 path.lineTo(cx, bottom - u * 0.28f);
-                path.lineTo(left + u * 0.2f, bottom - u * 0.08f);
+                path.lineTo(left + u * 0.16f, bottom - u * 0.04f);
                 path.close();
                 canvas.drawPath(path, paint);
+                if ("pin".equals(type)) canvas.restore();
+            } else if ("block".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawCircle(cx, cy, u * 0.38f, paint);
+                canvas.drawLine(cx - u * 0.27f, cy + u * 0.27f,
+                        cx + u * 0.27f, cy - u * 0.27f, paint);
             } else if ("share".equals(type)) {
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(sw);
-                float r = u * 0.095f;
-                float x1 = left + u * 0.22f;
+                float r = u * 0.10f;
+                float x1 = left + u * 0.18f;
                 float y1 = cy;
-                float x2 = right - u * 0.18f;
-                float y2 = top + u * 0.24f;
-                float y3 = bottom - u * 0.24f;
+                float x2 = right - u * 0.14f;
+                float y2 = top + u * 0.20f;
+                float y3 = bottom - u * 0.20f;
                 canvas.drawLine(x1, y1, x2, y2, paint);
                 canvas.drawLine(x1, y1, x2, y3, paint);
                 paint.setStyle(android.graphics.Paint.Style.FILL);
@@ -1676,29 +1765,153 @@ public final class AppForgeTheme {
             } else if ("download".equals(type)) {
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(sw);
-                canvas.drawLine(cx, top + u * 0.1f, cx, top + u * 0.62f, paint);
-                canvas.drawLine(cx - u * 0.2f, top + u * 0.44f,
-                        cx, top + u * 0.64f, paint);
-                canvas.drawLine(cx + u * 0.2f, top + u * 0.44f,
-                        cx, top + u * 0.64f, paint);
-                canvas.drawLine(left + u * 0.12f, bottom - u * 0.12f,
-                        right - u * 0.12f, bottom - u * 0.12f, paint);
+                canvas.drawLine(cx, top + u * 0.05f, cx, top + u * 0.62f, paint);
+                canvas.drawLine(cx - u * 0.25f, top + u * 0.40f,
+                        cx, top + u * 0.66f, paint);
+                canvas.drawLine(cx + u * 0.25f, top + u * 0.40f,
+                        cx, top + u * 0.66f, paint);
+                canvas.drawLine(left + u * 0.08f, bottom - u * 0.10f,
+                        right - u * 0.08f, bottom - u * 0.10f, paint);
+            } else if ("captions".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawRoundRect(new android.graphics.RectF(
+                        left + u * 0.04f, top + u * 0.18f,
+                        right - u * 0.04f, bottom - u * 0.18f),
+                        u * 0.12f, u * 0.12f, paint);
+                paint.setStrokeWidth(sw * 0.85f);
+                canvas.drawLine(left + u * 0.22f, cy - u * 0.06f,
+                        left + u * 0.38f, cy - u * 0.06f, paint);
+                canvas.drawLine(left + u * 0.22f, cy + u * 0.08f,
+                        left + u * 0.34f, cy + u * 0.08f, paint);
+                canvas.drawLine(right - u * 0.38f, cy - u * 0.06f,
+                        right - u * 0.22f, cy - u * 0.06f, paint);
+                canvas.drawLine(right - u * 0.34f, cy + u * 0.08f,
+                        right - u * 0.22f, cy + u * 0.08f, paint);
+            } else if ("ambient".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawCircle(cx, cy, u * 0.20f, paint);
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.PI * i / 4.0;
+                    float r1 = u * 0.31f;
+                    float r2 = u * 0.40f;
+                    float c = (float) Math.cos(a);
+                    float s = (float) Math.sin(a);
+                    canvas.drawLine(cx + c * r1, cy + s * r1,
+                            cx + c * r2, cy + s * r2, paint);
+                }
+            } else if ("volume".equals(type) || "audio".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                path.moveTo(left + u * 0.10f, cy - u * 0.14f);
+                path.lineTo(left + u * 0.27f, cy - u * 0.14f);
+                path.lineTo(left + u * 0.46f, cy - u * 0.34f);
+                path.lineTo(left + u * 0.46f, cy + u * 0.34f);
+                path.lineTo(left + u * 0.27f, cy + u * 0.14f);
+                path.lineTo(left + u * 0.10f, cy + u * 0.14f);
+                path.close();
+                canvas.drawPath(path, paint);
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawArc(new android.graphics.RectF(
+                        cx - u * 0.14f, cy - u * 0.26f,
+                        cx + u * 0.34f, cy + u * 0.26f),
+                        -55f, 110f, false, paint);
+                canvas.drawArc(new android.graphics.RectF(
+                        cx - u * 0.04f, cy - u * 0.38f,
+                        cx + u * 0.48f, cy + u * 0.38f),
+                        -52f, 104f, false, paint);
+            } else if ("quality".equals(type) || "settings".equals(type)) {
+                if ("settings".equals(type)) {
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(sw);
+                    canvas.drawCircle(cx, cy, u * 0.24f, paint);
+                    canvas.drawCircle(cx, cy, u * 0.42f, paint);
+                    for (int i = 0; i < 8; i++) {
+                        double a = Math.PI * i / 4.0;
+                        float c = (float) Math.cos(a);
+                        float s = (float) Math.sin(a);
+                        canvas.drawLine(cx + c * u * 0.35f, cy + s * u * 0.35f,
+                                cx + c * u * 0.45f, cy + s * u * 0.45f, paint);
+                    }
+                } else {
+                    paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    paint.setStrokeWidth(sw * 0.85f);
+                    for (int i = 0; i < 3; i++) {
+                        float y = top + u * (0.24f + i * 0.26f);
+                        canvas.drawLine(left + u * 0.06f, y,
+                                right - u * 0.06f, y, paint);
+                        float x = left + u * (i == 1 ? 0.64f : 0.34f);
+                        paint.setStyle(android.graphics.Paint.Style.FILL);
+                        canvas.drawCircle(x, y, sw * 0.8f, paint);
+                        paint.setStyle(android.graphics.Paint.Style.STROKE);
+                    }
+                }
+            } else if ("speed".equals(type) || "timer".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawCircle(cx, cy, u * 0.40f, paint);
+                canvas.drawLine(cx, cy, cx + u * 0.18f, cy - u * 0.20f, paint);
+                if ("timer".equals(type)) {
+                    canvas.drawLine(cx, cy - u * 0.48f, cx, cy - u * 0.36f, paint);
+                    canvas.drawLine(cx - u * 0.10f, top + u * 0.02f,
+                            cx + u * 0.10f, top + u * 0.02f, paint);
+                } else {
+                    canvas.drawLine(cx, cy, cx - u * 0.16f, cy + u * 0.10f, paint);
+                }
+            } else if ("night".equals(type)) {
+                path.moveTo(cx + u * 0.22f, top + u * 0.10f);
+                path.quadTo(left + u * 0.08f, cy,
+                        cx + u * 0.14f, bottom - u * 0.08f);
+                path.quadTo(cx - u * 0.28f, bottom - u * 0.18f,
+                        cx - u * 0.28f, cy - u * 0.12f);
+                path.quadTo(cx - u * 0.28f, top + u * 0.24f,
+                        cx + u * 0.22f, top + u * 0.10f);
+                path.close();
+                canvas.drawPath(path, paint);
+            } else if ("stats".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                float bw = u * 0.16f;
+                canvas.drawRect(left + u * 0.16f, cy + u * 0.02f,
+                        left + u * 0.16f + bw, bottom - u * 0.08f, paint);
+                canvas.drawRect(cx - bw / 2f, cy - u * 0.20f,
+                        cx + bw / 2f, bottom - u * 0.08f, paint);
+                canvas.drawRect(right - u * 0.16f - bw, cy - u * 0.36f,
+                        right - u * 0.16f, bottom - u * 0.08f, paint);
+            } else if ("zoom".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                float a = u * 0.36f;
+                float k = u * 0.12f;
+                float l = left + u * 0.12f;
+                float t = top + u * 0.12f;
+                float r = right - u * 0.12f;
+                float bt = bottom - u * 0.12f;
+                canvas.drawLine(l, t + k, l, t, paint);
+                canvas.drawLine(l, t, l + k, t, paint);
+                canvas.drawLine(r - k, t, r, t, paint);
+                canvas.drawLine(r, t, r, t + k, paint);
+                canvas.drawLine(l, bt - k, l, bt, paint);
+                canvas.drawLine(l, bt, l + k, bt, paint);
+                canvas.drawLine(r - k, bt, r, bt, paint);
+                canvas.drawLine(r, bt, r, bt - k, paint);
+                canvas.drawCircle(cx, cy, a * 0.35f, paint);
             } else if ("like".equals(type) || "dislike".equals(type)) {
                 boolean down = "dislike".equals(type);
                 canvas.save();
                 if (down) canvas.rotate(180f, cx, cy);
                 paint.setStyle(android.graphics.Paint.Style.FILL);
                 android.graphics.RectF hand = new android.graphics.RectF(
-                        left + u * 0.12f, cy - u * 0.18f,
-                        left + u * 0.32f, bottom - u * 0.2f);
+                        left + u * 0.10f, cy - u * 0.18f,
+                        left + u * 0.30f, bottom - u * 0.20f);
                 canvas.drawRoundRect(hand, u * 0.05f, u * 0.05f, paint);
                 path.reset();
-                path.moveTo(left + u * 0.34f, cy - u * 0.18f);
-                path.lineTo(left + u * 0.62f, cy - u * 0.42f);
-                path.lineTo(right - u * 0.16f, cy - u * 0.36f);
-                path.lineTo(right - u * 0.24f, cy + u * 0.28f);
-                path.lineTo(left + u * 0.5f, cy + u * 0.34f);
-                path.lineTo(left + u * 0.34f, cy + u * 0.14f);
+                path.moveTo(left + u * 0.32f, cy - u * 0.18f);
+                path.lineTo(left + u * 0.58f, cy - u * 0.42f);
+                path.lineTo(right - u * 0.12f, cy - u * 0.34f);
+                path.lineTo(right - u * 0.20f, cy + u * 0.26f);
+                path.lineTo(left + u * 0.46f, cy + u * 0.34f);
+                path.lineTo(left + u * 0.32f, cy + u * 0.12f);
                 path.close();
                 canvas.drawPath(path, paint);
                 canvas.restore();
@@ -1706,41 +1919,47 @@ public final class AppForgeTheme {
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(sw);
                 canvas.drawRoundRect(new android.graphics.RectF(
-                        left + u * 0.08f, cy - u * 0.22f,
-                        cx + u * 0.2f, cy + u * 0.1f),
+                        left + u * 0.04f, cy - u * 0.24f,
+                        cx + u * 0.22f, cy + u * 0.10f),
                         u * 0.14f, u * 0.14f, paint);
                 canvas.drawRoundRect(new android.graphics.RectF(
-                        cx - u * 0.16f, cy - u * 0.08f,
-                        right - u * 0.08f, cy + u * 0.24f),
+                        cx - u * 0.18f, cy - u * 0.08f,
+                        right - u * 0.04f, cy + u * 0.26f),
                         u * 0.14f, u * 0.14f, paint);
             } else if ("loop".equals(type)) {
                 paint.setStyle(android.graphics.Paint.Style.STROKE);
                 paint.setStrokeWidth(sw);
                 android.graphics.RectF oval = new android.graphics.RectF(
-                        left + u * 0.12f, top + u * 0.12f,
-                        right - u * 0.12f, bottom - u * 0.12f);
+                        left + u * 0.08f, top + u * 0.08f,
+                        right - u * 0.08f, bottom - u * 0.08f);
                 canvas.drawArc(oval, 40f, 290f, false, paint);
-                canvas.drawLine(left + u * 0.12f, top + u * 0.42f,
-                        left + u * 0.34f, top + u * 0.16f, paint);
-                canvas.drawLine(left + u * 0.12f, top + u * 0.42f,
-                        left + u * 0.42f, top + u * 0.46f, paint);
+                canvas.drawLine(left + u * 0.10f, top + u * 0.40f,
+                        left + u * 0.34f, top + u * 0.14f, paint);
+                canvas.drawLine(left + u * 0.10f, top + u * 0.40f,
+                        left + u * 0.42f, top + u * 0.44f, paint);
             } else if ("play".equals(type)) {
-                path.moveTo(left + u * 0.26f, top + u * 0.14f);
-                path.lineTo(right - u * 0.16f, cy);
-                path.lineTo(left + u * 0.26f, bottom - u * 0.14f);
+                path.moveTo(left + u * 0.20f, top + u * 0.10f);
+                path.lineTo(right - u * 0.12f, cy);
+                path.lineTo(left + u * 0.20f, bottom - u * 0.10f);
                 path.close();
                 canvas.drawPath(path, paint);
             } else if ("more".equals(type)) {
-                float r = Math.max(2.5f, u * 0.075f);
-                canvas.drawCircle(cx - u * 0.28f, cy, r, paint);
+                float r = Math.max(2.8f, u * 0.085f);
+                canvas.drawCircle(cx - u * 0.30f, cy, r, paint);
                 canvas.drawCircle(cx, cy, r, paint);
-                canvas.drawCircle(cx + u * 0.28f, cy, r, paint);
+                canvas.drawCircle(cx + u * 0.30f, cy, r, paint);
+            } else if ("generic".equals(type)) {
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(sw);
+                canvas.drawCircle(cx, cy, u * 0.34f, paint);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawCircle(cx, cy, u * 0.09f, paint);
             }
         }
 
         @Override
         public void setAlpha(int alpha) {
-            paint.setAlpha(alpha);
+            paint.setAlpha(255);
         }
 
         @Override
@@ -1818,13 +2037,28 @@ public final class AppForgeTheme {
     private static boolean isWhiteSquareDrawable(Drawable drawable) {
         if (drawable == null) return false;
         try {
-            Boolean cached = UI_WHITE_SQUARE_CACHE.get(drawable);
-            if (cached != null) return cached.booleanValue();
-            double[] stats = renderDrawableStats(drawable, null);
-            boolean white = stats != null
-                    && stats[0] >= 0.72 && stats[1] >= 0.55;
-            UI_WHITE_SQUARE_CACHE.put(drawable, Boolean.valueOf(white));
-            return white;
+            double[] stats = getCachedDrawableStats(drawable);
+            return stats != null && stats[0] >= 0.72 && stats[1] >= 0.55;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isWhitePlaceholderBlockDrawable(Drawable drawable) {
+        if (drawable == null) return false;
+        try {
+            int iw = drawable.getIntrinsicWidth();
+            int ih = drawable.getIntrinsicHeight();
+            android.graphics.Rect b = drawable.getBounds();
+            if (iw <= 0 || ih <= 0) {
+                iw = b.width();
+                ih = b.height();
+            }
+            if (iw <= 0 || ih <= 0) return false;
+            float ratio = (float) iw / (float) ih;
+            if (ratio < 0.55f || ratio > 1.8f) return false;
+            double[] stats = getCachedDrawableStats(drawable);
+            return stats != null && stats[0] >= 0.45 && stats[1] >= 0.40;
         } catch (Throwable ignored) {
             return false;
         }
@@ -1833,22 +2067,113 @@ public final class AppForgeTheme {
     private static boolean isOpaquePlateDrawable(Drawable drawable) {
         if (drawable == null) return false;
         try {
-            boolean mutableBitmap = getFieldObject(drawable, "e")
-                    instanceof android.graphics.Bitmap;
-            if (!mutableBitmap) {
-                Boolean cached = UI_OPAQUE_PLATE_CACHE.get(drawable);
-                if (cached != null) return cached.booleanValue();
-            }
-            double[] stats = renderDrawableStats(drawable, null);
-            boolean plate = stats != null && stats[0] >= 0.90
+            double[] stats = getCachedDrawableStats(drawable);
+            return stats != null && stats[0] >= 0.90
                     && stats[3] >= 50
                     && (stats[2] <= 80 || stats[1] >= 0.55);
-            if (!mutableBitmap) {
-                UI_OPAQUE_PLATE_CACHE.put(drawable, Boolean.valueOf(plate));
-            }
-            return plate;
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    private static void neutralizeWhiteAvatarArtifacts(ImageView image,
+                                                       int neutralColor) {
+        try {
+            if (image == null) return;
+            int w = image.getWidth();
+            int h = image.getHeight();
+            if (w <= 0 || h <= 0 || w > 300 || h > 300) return;
+            Drawable fg = null;
+            if (Build.VERSION.SDK_INT >= 23) {
+                fg = image.getForeground();
+                if (fg != null && isWhitePlaceholderBlockDrawable(fg)) {
+                    fg.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
+                    fg.invalidateSelf();
+                    UI_PLACEHOLDER_FILTERED.put(fg, Integer.valueOf(neutralColor));
+                }
+            }
+            Drawable bg = image.getBackground();
+            boolean bgWhite = bg != null
+                    && (isWhitePlaceholderBlockDrawable(bg)
+                    || containsDarkLightPlaceholder(bg, 0));
+            if (bgWhite) {
+                try {
+                    if (image.getBackgroundTintList() != null) {
+                        image.setBackgroundTintList(null);
+                    }
+                } catch (Throwable ignored) {
+                }
+                image.setBackgroundColor(0x00000000);
+                UI_PLACEHOLDER_FILTERED.remove(bg);
+            }
+            Drawable fgImage = image.getDrawable();
+            if (fgImage != null && !(fgImage instanceof SimpleGlyphDrawable)) {
+                double[] stats = renderDrawableStats(fgImage,
+                        image.getDrawableState());
+                boolean lightPlaceholder = stats != null && stats[3] > 0
+                        && stats[0] >= 0.45 && stats[1] >= 0.30
+                        && stats[2] >= 175;
+                Drawable existingFilterDrawable =
+                        UI_AVATAR_PLACEHOLDER_DRAWABLE.get(image);
+                if (lightPlaceholder) {
+                    Integer previousColor =
+                            UI_AVATAR_PLACEHOLDER_COLOR.get(image);
+                    if (existingFilterDrawable != fgImage
+                            || previousColor == null
+                            || previousColor.intValue() != neutralColor
+                            || image.getColorFilter() == null) {
+                        image.setColorFilter(neutralColor,
+                                PorterDuff.Mode.SRC_IN);
+                        UI_AVATAR_PLACEHOLDER_DRAWABLE.put(image, fgImage);
+                        UI_AVATAR_PLACEHOLDER_COLOR.put(image,
+                                Integer.valueOf(neutralColor));
+                        UI_PASS_CHANGED = true;
+                    }
+                } else if (existingFilterDrawable == fgImage) {
+                    image.clearColorFilter();
+                    UI_AVATAR_PLACEHOLDER_DRAWABLE.remove(image);
+                    UI_AVATAR_PLACEHOLDER_COLOR.remove(image);
+                    UI_PASS_CHANGED = true;
+                }
+            }
+            View current = image;
+            boolean scanParents =
+                    UI_AVATAR_PARENT_SCANNED.put(image, Boolean.TRUE) == null;
+            for (int depth = 0; depth < 3; depth++) {
+                if (!(current.getParent() instanceof View)) break;
+                current = (View) current.getParent();
+                if (scanParents && current.getBackground() != null
+                        && (isWhitePlaceholderBlockDrawable(
+                        current.getBackground())
+                        || containsDarkLightPlaceholder(
+                        current.getBackground(), 0))) {
+                    current.getBackground().setColorFilter(neutralColor,
+                            PorterDuff.Mode.SRC_IN);
+                    current.getBackground().invalidateSelf();
+                    UI_PLACEHOLDER_FILTERED.put(current.getBackground(),
+                            Integer.valueOf(neutralColor));
+                }
+                if (scanParents && current instanceof ViewGroup) {
+                    ViewGroup vg = (ViewGroup) current;
+                    List<Object> mounts = componentHostMountItems(vg);
+                    for (int i = 0; i < mounts.size() && i < 16; i++) {
+                        Object mount = mounts.get(i);
+                        if (mount == null) continue;
+                        Object direct = findMountedDrawable(mount);
+                        if (direct instanceof Drawable
+                                && isWhitePlaceholderBlockDrawable(
+                                (Drawable) direct)) {
+                            Drawable dd = (Drawable) direct;
+                            dd.setColorFilter(neutralColor,
+                                    PorterDuff.Mode.SRC_IN);
+                            dd.invalidateSelf();
+                            UI_PLACEHOLDER_FILTERED.put(dd,
+                                    Integer.valueOf(neutralColor));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -2013,6 +2338,12 @@ public final class AppForgeTheme {
         if (activity == null || decor == null || colors == null) return;
         try {
             if (activity.getClass().getName().startsWith("dev.appforge.")) return;
+            long now = SystemClock.uptimeMillis();
+            Long last = UI_PASS_LAST.get(decor);
+            if (last != null && now - last.longValue() < 350L) {
+                return;
+            }
+            UI_PASS_LAST.put(decor, Long.valueOf(now));
             try {
                 ThemeInfo activeTheme = findTheme(activity, selectedThemeId(activity));
                 if (activeTheme != null) {
@@ -2030,38 +2361,6 @@ public final class AppForgeTheme {
                 }
             } catch (Throwable ignored) {
             }
-            long now = SystemClock.uptimeMillis();
-            Long last = UI_PASS_LAST.get(decor);
-            if (last != null && now - last.longValue() < 120L) {
-                if (UI_PENDING.put(decor, Boolean.TRUE) == null) {
-                    final Activity pendingActivity = activity;
-                    final View pendingDecor = decor;
-                    final int[] pendingColors = colors;
-                    long delay = Math.max(16L, 120L - (now - last.longValue()));
-                    decor.postDelayed(new Runnable() {
-                        @Override
-                        public void run() {
-                            UI_PENDING.remove(pendingDecor);
-                            if (!pendingDecor.isAttachedToWindow()) return;
-                            UI_PASS_LAST.put(pendingDecor,
-                                    Long.valueOf(SystemClock.uptimeMillis()));
-                            UI_PASS_CHANGED = false;
-                            try {
-                                applyUiTweaks(pendingActivity, pendingDecor,
-                                        pendingColors[0], pendingColors[1],
-                                        pendingColors[2], pendingColors[3] != 0);
-                                if (UI_PASS_CHANGED) {
-                                    scheduleUiFollowup(pendingActivity, pendingDecor,
-                                            pendingColors);
-                                }
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }, delay);
-                }
-                return;
-            }
-            UI_PASS_LAST.put(decor, Long.valueOf(now));
             UI_PASS_CHANGED = false;
             applyUiTweaks(activity, decor, colors[0], colors[1], colors[2],
                     colors[3] != 0);
@@ -2162,7 +2461,7 @@ public final class AppForgeTheme {
             if (theme == null || theme.stock) return;
             long now = SystemClock.uptimeMillis();
             Long last = UI_PASS_LAST.get(decor);
-            if (last != null && now - last.longValue() < 80L) return;
+            if (last != null && now - last.longValue() < 250L) return;
             UI_PASS_LAST.put(decor, Long.valueOf(now));
             applyConfig(context.getResources(), theme);
             int[] palette = paletteFor(context, theme);
@@ -2186,7 +2485,7 @@ public final class AppForgeTheme {
                     if (!decor.isAttachedToWindow()) return;
                     maybeApplyUiTweaks(activity, decor, colors);
                 }
-            }, 120L);
+            }, 380L);
         } catch (Throwable ignored) {
         }
     }
@@ -2199,12 +2498,9 @@ public final class AppForgeTheme {
         if (youtubeSettings) {
             fixYoutubeSettingsRows(activity, decor);
         }
-        DOWNLOAD_STOCK_SEEN = false;
         CURRENT_DESCRIPTION_UI = isDescriptionUi(decor);
         traverseUi(activity, decor, accent, text, background, customTheme, youtubeSettings);
-        if (!DOWNLOAD_STOCK_SEEN) {
-            removeDownloadOverlay();
-        }
+        removeDownloadOverlay();
         try {
             AppForgeGeneral.applyRuntimeUi(activity, decor, accent, text, background);
         } catch (Throwable ignored) {
@@ -2263,14 +2559,10 @@ public final class AppForgeTheme {
                         return;
                     }
                 } else if (activity != null && isWatchDownloadAction(view)) {
-                    if (isOverlayBlocked(view, activity)) {
-                        restoreStockDownloadVisual(view);
-                        removeDownloadOverlay();
-                    } else {
-                        DOWNLOAD_STOCK_SEEN = true;
-                        hideStockDownloadVisual(view);
-                        ensureDownloadOverlay(view, activity);
-                    }
+                    restoreStockDownloadVisual(view);
+                    removeDownloadOverlay();
+                    ensureDownloadActionClickable(view, true);
+                    installDownloadGlyphInStock(view);
                 } else {
                     restoreStockDownloadVisual(view);
                     ensureDownloadActionClickable(view, activity != null);
@@ -2329,6 +2621,9 @@ public final class AppForgeTheme {
                 neutralizeAvatarPlaceholder(image, neutralText);
                 neutralizeImagePlaceholder(image, accent, neutralPlaceholder);
                 neutralizeAvatarShapes(image, accent, neutralPlaceholder);
+                if (isAvatarLikeImage(image)) {
+                    neutralizeWhiteAvatarArtifacts(image, neutralPlaceholder);
+                }
                 if (ACTIVE_DARK_CUSTOM) {
                     neutralizeWhiteSquareDrawable(image, neutralPlaceholder);
                     remapDarkImageView(image);
@@ -2999,6 +3294,27 @@ public final class AppForgeTheme {
      * YouTube's listener keep the shared OfflineVideoCommand hook so the
      * selected item's own video id reaches the picker.
      */
+    private static void installDownloadGlyphInStock(View stock) {
+        try {
+            if (stock == null) return;
+            ImageView icon = findFirstIconView(stock, 0);
+            if (icon == null) return;
+            Drawable current = icon.getDrawable();
+            if (current instanceof SimpleGlyphDrawable
+                    && "download".equals(((SimpleGlyphDrawable) current).getType())) {
+                if (icon.getImageAlpha() != 255) icon.setImageAlpha(255);
+                if (icon.getAlpha() != 1f) icon.setAlpha(1f);
+                return;
+            }
+            icon.setColorFilter(null);
+            icon.setImageAlpha(255);
+            icon.setAlpha(1f);
+            icon.setImageDrawable(new SimpleGlyphDrawable("download", ACTIVE_TEXT));
+            UI_PASS_CHANGED = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static boolean isOverlayBlocked(View stock, Activity activity) {
         try {
             if (stock == null || activity == null || activity.getWindow() == null) {
@@ -3363,8 +3679,31 @@ public final class AppForgeTheme {
     }
 
     private static boolean isDescriptionUi(View decor) {
-        return containsAnyText(decor, "video details", "transcript",
-                "show transcript") || containsExactText(decor, "description");
+        try {
+            if (decor == null) return false;
+            String pkg = decor.getContext().getPackageName();
+            Resources res = decor.getResources();
+            int minH = dpPx(decor, 140f);
+            String[] ids = new String[] {
+                    "engagement_panel_content",
+                    "panel_content_touch_wrapper"
+            };
+            for (int i = 0; i < ids.length; i++) {
+                int id = res.getIdentifier(ids[i], "id", pkg);
+                if (id == 0) continue;
+                View panel = decor.findViewById(id);
+                if (panel == null || panel.getVisibility() != View.VISIBLE) {
+                    continue;
+                }
+                Rect r = new Rect();
+                if (panel.getHeight() > minH && panel.getGlobalVisibleRect(r)
+                        && r.height() > minH) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static final class DownloadActionView extends View {
@@ -3613,6 +3952,21 @@ public final class AppForgeTheme {
                 if (active && activeIndex < 0) activeIndex = i;
             }
             if (activeIndex < 0) activeIndex = 0;
+            String dotSig = activeIndex + "|" + count + "|" + firstH
+                    + "|" + Integer.toHexString(activeColor)
+                    + "|" + Integer.toHexString(inactiveColor);
+            if (dotSig.equals(UI_DOTS_SIGNATURE.get(group))) {
+                boolean applied = true;
+                for (int i = 0; i < count; i++) {
+                    View child = group.getChildAt(i);
+                    if (UI_APPLIED_BG.get(child) != child.getBackground()) {
+                        applied = false;
+                        break;
+                    }
+                }
+                if (applied) return;
+            }
+            UI_DOTS_SIGNATURE.put(group, dotSig);
             for (int i = 0; i < count; i++) {
                 View child = group.getChildAt(i);
                 int h = child.getHeight();
@@ -3634,8 +3988,8 @@ public final class AppForgeTheme {
                 applyOutlinedBackground(child,
                         i == activeIndex ? activeColor : inactiveColor,
                         0, 0, h / 2f);
-                UI_PASS_CHANGED = true;
             }
+            UI_PASS_CHANGED = true;
         } catch (Throwable ignored) {
         }
     }
@@ -3907,10 +4261,23 @@ public final class AppForgeTheme {
                 }
                 if (view.isClickable() && desc.isEmpty() && !scrollingView
                         && w >= 550 && h >= 130 && h <= 1150) {
-                    boolean card = CURRENT_DESCRIPTION_UI
-                            || containsCarouselDots(view, 0)
-                            || containsChildClass(view, "RecyclerView", 0)
-                            || containsEditText(view, 0);
+                    boolean card;
+                    if (CURRENT_DESCRIPTION_UI) {
+                        card = true;
+                    } else {
+                        int cacheKey = ((w * 31 + h) * 31
+                                + ((ViewGroup) view).getChildCount()) | 1;
+                        Integer cached = UI_CARD_STYLE_CACHE.get(view);
+                        if (cached != null && Math.abs(cached.intValue()) == cacheKey) {
+                            card = cached.intValue() > 0;
+                        } else {
+                            card = containsCarouselDots(view, 0)
+                                    || containsChildClass(view, "RecyclerView", 0)
+                                    || containsEditText(view, 0);
+                            UI_CARD_STYLE_CACHE.put(view, Integer.valueOf(
+                                    card ? cacheKey : -cacheKey));
+                        }
+                    }
                     if (card) {
                         applyOutlinedBackground(view,
                                 ACTIVE_ELEVATED_SURFACE, ACTIVE_BORDER,

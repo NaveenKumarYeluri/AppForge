@@ -14,6 +14,51 @@ Use this template when adding an issue:
 
 ## Open
 
+### Android 9/16 watch UI follow-up 2 (supersedes `patches38`)
+- Build/theme/device: `1.9.20-patches39`, Sindoor Black, Android 9 OPPO
+  CPH1859 (`test-2123-final4`).
+- Issues in `patches38` fixed:
+  1. **Lag**: removed the duplicate throttled UI pass (preDraw pass plus
+     queued pass, ~5-6 full traversals/sec) and continuous carousel-dot
+     follow-up; cached drawable stats/card decisions; moved theme config
+     check after throttle. Idle CPU on paused watch page dropped from ~70% to
+     0.0% on Android 9.
+  2. **Missing/dim Like/Dislike/Share/More action icons**: fallback glyphs
+     were inheriting ImageView `imageAlpha` (40% -> `#666666` on black); reset
+     imageAlpha/alpha to 255 for fallback and target icons. Action row icons
+     verified white/visible.
+  3. **Download button loading**: removed the scoped overlay approach; the
+     stock watch Download icon ImageView is now replaced in place with the
+     custom download glyph (and the stock click listener overridden). Clicking
+     opens the AppForge download picker (`Download video` 1080p/720p list);
+     no spinner/loading state and no overlay appearing on Home/comments/
+     description.
+  4. **Save/Report icons**: Elements menu placeholder drawables are detected
+     by render stats (empty/opaque plate) and replaced with clean fallback
+     glyphs; Save bookmark/Report flag verified white and normal-sized.
+  5. **Captions/Ambient mode/Stable volume etc. black squares**: added glyph
+     types for captions, ambient, volume/audio, quality, speed, night/theme,
+     timer, stats, zoom, settings, pin, block, plus generic fallback, and
+     reset alpha. Verified player More submenu icons (Loop, Ambient mode,
+     Stable volume, Sleep timer, Watch in VR, Help & feedback) visible white.
+  6. **White live/profile avatar**: avatar placeholder drawables matching a
+     light placeholder (`fill>=0.45`, `white>=0.30`, `luma>=175`) are tinted
+     to the neutral placeholder color while loading and the filter is cleared
+     when the real image loads; avatar foreground/background/parent mount
+     white blocks are neutralized. Verified live channel avatar no longer
+     white.
+  7. **RYD label / comments chip borders / carousel dots / Show transcript /
+     description+stats+hashtag+location+input surfaces / disabled Captions
+     row**: retained from previous batch; verified Show transcript border,
+     description/stats/hashtag surfaces and comment input pill border on
+     Android 9.
+- Notes: `1.9.20-patches38` should be replaced by `patches39`; carousel-dot
+  live visual still pending a video with the community carousel card; Android
+  16 verification still requires updating Manager -> Check patch updates ->
+  re-patch/reinstall.
+- Status: **Fixed in `9238d27`/pending patches39 commit (Android 9 verified
+  `test-2123-final4`; Android 16 re-test pending bundle update)**.
+
 ### Android 9/16 watch UI and dark-theme follow-up batch (issues 1-18)
 - Build/theme/device: `1.9.20-patches38`, Sindoor Black,
   Android 9 OPPO CPH1859 (`test-2123-final3`).
@@ -64,11 +109,9 @@ Use this template when adding an issue:
       large surfaces are lifted to the elevated card surface in custom dark
       themes.
   11. **Disabled Captions row**: distinct elevated surface card background.
-- Status: **Fixed in `9238d27` / `1.9.20-patches38` (Android 9 verified with
-  `test-2123-final3`, including Show transcript border, description/stats/
-  hashtag/input borders, Date/Views/Likes icons and More-sheet fallback
-  glyphs; carousel-dot live visual still needs a video showing the community
-  carousel card; Android 16 re-test after bundle update)**.
+- Status: **Superseded by `1.9.20-patches39` — `patches38` had regressions
+  (lag, dim action icons, Download overlay/loading, menu placeholder squares,
+  white avatar placeholder) fixed in the follow-up batch above**.
 
 ### In-app video/audio downloader
 - Build/theme/device: `1.9.20-patches37`, Android 9 `test-2123-dl12` /
