@@ -15,7 +15,7 @@ Use this template when adding an issue:
 ## Open
 
 ### Android 9/16 watch UI and dark-theme follow-up batch (issues 1-18)
-- Build/theme/device: `1.9.20-patches38` (pending publish), Sindoor Black,
+- Build/theme/device: `1.9.20-patches38`, Sindoor Black,
   Android 9 OPPO CPH1859 (`test-2123-final3`).
 - Fixed/implemented:
   1. **Date/Views/Likes Video details icons**: stopped caching an empty
@@ -64,7 +64,7 @@ Use this template when adding an issue:
       large surfaces are lifted to the elevated card surface in custom dark
       themes.
   11. **Disabled Captions row**: distinct elevated surface card background.
-- Status: **Fixed in `1.9.20-patches38` (Android 9 verified with
+- Status: **Fixed in `9238d27` / `1.9.20-patches38` (Android 9 verified with
   `test-2123-final3`, including Show transcript border, description/stats/
   hashtag/input borders, Date/Views/Likes icons and More-sheet fallback
   glyphs; carousel-dot live visual still needs a video showing the community
@@ -128,8 +128,9 @@ Use this template when adding an issue:
 - Fixes in this batch: publish `patches37` so the downloader fixes reach the
   Android 16 clone; added `shorts_lockup` to the Shorts feed identifiers used by
   the 21.47 component names (`shorts_lockup_cell.e`).
-- Status: **Download fix pending user bundle update on Android 16; Shorts
-  pattern added; community-post/theme Android 16 verification still open**.
+- Status: **Download fix and Android 9/16 watch UI batch published in
+  `1.9.20-patches38`; Shorts pattern added; Android 16 bundle update and
+  community-post/theme verification still open**.
 
 ### Dark/grey theme video-page sweep (watch menus, chips, Mix, live chat)
 - Build/theme/device: `1.9.20-patches35` (`e8759a6`), Kumkum Grey and Chandan

@@ -152,30 +152,20 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `c50de92` (fixed downloader 403/throttling with bounded
-  2 MiB Range chunks + local-address-bound TLS media sockets + `IOS_PRODUCER`
-  metadata priority, added Pause/Resume/Cancel notification and Settings
-  controls plus persistent download history with Open/Delete file/Remove/Clear,
-  preserved external downloader priority, enlarged AppForge Settings icons,
-  neutralized dark/grey theme placeholder boxes and tightened Shorts shelf
-  accent icon replacement; added `shorts_lockup` for Android 16 base
-  21.47.483; previous `8435450` in-app video/audio downloader; `e8759a6` dark
-  UI sweep; `718f34b` grouped theme list; `99eeb65` HLS-only/fallback fix;
-  `97e425d` dark text/Subscribe/products ads; `116aacf` thumbnails; `276fe3b`
-  accent placeholders; `f8f3be9` RYD inline + Subscribe pills; `30f257f`
-  Subscribe color; `7f03e94` RichText theme hooks; `9a261b8` RYD cache;
-  `f18ef72` Seekbar custom paint; `efc9449` debug log toggles; `269178f`
-  DeArrow branding cache; `8cc398a` thumbnails/Shorts; `3904ee9` Seekbar/RYD;
-  `bff7063` Seekbar/Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches37` on release `v1.9.20`
+- Latest code commit: `9238d27` (fixed Android 9/16 watch UI issues 1-18:
+  Date/Views/Likes detail icons via drawable-cache and tint reapply, Show
+  transcript outlined pill, RYD inline label padding, custom watch Download
+  overlay scoped to the action row, menu icon placeholder squares replaced
+  with fallback glyphs, comment sort chip borders, carousel dot detection,
+  comment/description stats/hashtag/location/input surfaces, disabled
+  Captions row and live avatar white-square neutralization; previous
+  `c50de92` fixed downloader 403/throttling with bounded 2 MiB Range chunks +
+  local-address-bound TLS media sockets + `IOS_PRODUCER` metadata priority,
+  added Pause/Resume/Cancel notification and Settings controls plus
+  persistent download history; `8435450` in-app video/audio downloader).
+- Latest published bundle: `1.9.20-patches38` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundles were `patches36` from `8435450`, `patches35` from `e8759a6`,
-  `patches34` from `718f34b`, `patches33` from `99eeb65`, `patches32` from
-  `97e425d`, `patches31` from `116aacf`, `patches30` from `276fe3b`,
-  `patches29` from `f8f3be9`, `patches28` from `30f257f`, `patches27` from
-  `7f03e94`, `patches26` from `9a261b8`, `patches25` from `f18ef72`,
-  `patches24` from `efc9449`, `patches23` from `269178f`, `patches22` from
-  `8cc398a` and `patches21` from `3904ee9`).
+  bundle was `1.9.20-patches37` from `c50de92`).
 - Manager APK remains `1.9.20`.
 - In-app downloader (`c50de92` / `patches37`): `AppForgeDownloads` replaces
   YouTube's Download action, shows a grouped **Video:** / **Audio Only:** picker

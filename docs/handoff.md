@@ -1,26 +1,39 @@
 # Session Handoff
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31 (after `1.9.20-patches38`)
 
 ## Current release state
 
-- Latest source code commit on `main`: `c50de92` — `fix(downloads): fix media 403/throttling and add download controls`
-- Latest published signed patch bundle: **`1.9.20-patches37`** on release
+- Latest source code commit on `main`: `9238d27` — `fix(theme): fix watch
+  icons, comments borders and download overlay`
+- Latest published signed patch bundle: **`1.9.20-patches38`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches37`; previous
-  bundles were `1.9.20-patches36` from `8435450` / `90e2536`,
-  `1.9.20-patches35` from `e8759a6`, `1.9.20-patches34` from
-  `718f34b`, `1.9.20-patches33` from
-  `99eeb65`, `1.9.20-patches32` from `97e425d`,
-  `1.9.20-patches31` from `116aacf`,
-  `1.9.20-patches30` from `276fe3b`, `1.9.20-patches29` from `f8f3be9`,
-  `1.9.20-patches28` from `30f257f`, `1.9.20-patches27` from `7f03e94`,
-  `1.9.20-patches26` from `9a261b8`, `1.9.20-patches25` from `f18ef72`,
-  `1.9.20-patches24` from `efc9449`, `1.9.20-patches23` from `269178f`,
-  `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`).
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches38`; previous
+  bundle was `1.9.20-patches37` from `c50de92` / `00a7d72`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches37`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches38`, `releaseTag=v1.9.20`).
+
+## Verified batch (`9238d27` / `1.9.20-patches38`)
+
+Android 9 `test-2123-final3` (Sindoor Black):
+- Watch UI issues 1-18: Date/Views/Likes detail icons visible (drawable-cache
+  fix + tint normalization/reapply); Show transcript outlined pill; RYD inline
+  label placed under Like pill (container padding fix); custom drawn watch
+  Download overlay scoped only to the watch action row (hidden in
+  comments/description/Home); `ElementsDrawable` placeholder plates skipped
+  and fallback glyphs for Report/Save/Share/Like/Dislike/Download/link/loop/
+  play/more (verified More-sheet Save/Share/Report glyphs); comment sort chip
+  accent borders; comment preview/community cards, prompt inputs and chat
+  input pills bordered; carousel dots detected on wide header rows; stats/
+  date/hashtag/location chips and description block on elevated borders;
+  disabled Captions row distinct surface; live avatar white-square drawables
+  neutralized.
+- Verified: More sheet icons no longer squares; Description Show transcript
+  border, stats/hashtag/description surfaces, input pill border, Date/Views/
+  Likes icons; RYD label position; Download overlay hidden on Description.
+- Remaining: carousel-dot live visual on a community-card video, Android 16
+  re-test after bundle update.
 
 ## Verified batch (`c50de92` / `1.9.20-patches37`)
 
