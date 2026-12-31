@@ -152,55 +152,44 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `8435450` (in-app video/audio downloader: yt-dlp-style
-  InnerTube metadata backend in `SpoofStreams`, `AppForgeDownloads` grouped
-  Video/Audio Only picker with sizes, 1080p H.264+AAC MP4 muxing, M4A/WebM
-  audio-only, Range retry/resume, notifications and `Download/AppForge` saving;
-  replaced Download action click handling in `AppForgePlayer`/`AppForgeTheme`;
-  Manager Player patch **In-app downloader** option; previous `e8759a6` dark
-  UI sweep: watch/dialog/player menus, expanded
-  details and stats surfaces, comments sort chips and profile/default avatars,
-  Mix panel rows and posted-video Mix bar, live chat sign-in/VEM card, generic
-  monochrome icon remap, InsetDrawable/LayerDrawable surface normalization;
-  previous `718f34b` grouped theme list stock/white/black/grey/Material You and
-  fixed dark-theme icons, menus, Mix bar and description details; `99eeb65`
-  rejected HLS-only `manifest.googlevideo.com` spoof responses in `hasMediaUrls`
-  and applied media URL validation to every fallback client; `97e425d` fixed
-  dark/grey text, Subscribe wording and products ad filtering; `116aacf` stopped
-  Shorts-heuristic profile-pic replacement and made DeArrow modes load immediate
-  fallback; `276fe3b` neutralized `uhe` accent placeholders and recolored Litho
-  Subscribe ComponentHost background mounts; `f8f3be9` moved RYD inline and
-  added filled Subscribe pills; `30f257f` fixed ComponentHost Subscribe color;
-  `7f03e94` added RichText/ComponentHost theme hooks; `9a261b8` added RYD
-  persistent SharedPreferences cache, stale fallback and retry backoff;
-  `f18ef72` added Seekbar custom-drawn InlineTimeBar paint tinting; `efc9449`
-  wired Miscellaneous centralized debug logging toggles; `269178f` added
-  Alternative thumbnails DeArrow branding async cache, 404 miss/fallback and
-  API-unavailable toast; `8cc398a` wired thumbnail URL rewrite via SpoofStreams,
-  Video tap-and-hold speed + Shorts quality selection, Misc image-host rewrite;
-  `3904ee9` finished Seekbar tap/slide seek and RYD Shorts gating/Misc client
-  overlay label; `bff7063` ported Seekbar and Alternative thumbnails menus).
-- Latest published bundle: `1.9.20-patches36` on release `v1.9.20`
+- Latest code commit: `c50de92` (fixed downloader 403/throttling with bounded
+  2 MiB Range chunks + local-address-bound TLS media sockets + `IOS_PRODUCER`
+  metadata priority, added Pause/Resume/Cancel notification and Settings
+  controls plus persistent download history with Open/Delete file/Remove/Clear,
+  preserved external downloader priority, enlarged AppForge Settings icons,
+  neutralized dark/grey theme placeholder boxes and tightened Shorts shelf
+  accent icon replacement; added `shorts_lockup` for Android 16 base
+  21.47.483; previous `8435450` in-app video/audio downloader; `e8759a6` dark
+  UI sweep; `718f34b` grouped theme list; `99eeb65` HLS-only/fallback fix;
+  `97e425d` dark text/Subscribe/products ads; `116aacf` thumbnails; `276fe3b`
+  accent placeholders; `f8f3be9` RYD inline + Subscribe pills; `30f257f`
+  Subscribe color; `7f03e94` RichText theme hooks; `9a261b8` RYD cache;
+  `f18ef72` Seekbar custom paint; `efc9449` debug log toggles; `269178f`
+  DeArrow branding cache; `8cc398a` thumbnails/Shorts; `3904ee9` Seekbar/RYD;
+  `bff7063` Seekbar/Alternative thumbnails menus).
+- Latest published bundle: `1.9.20-patches37` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; previous
-  bundles were `patches35` from `e8759a6`, `patches34` from `718f34b`,
-  `patches33` from `99eeb65`,
-  `patches32` from `97e425d`, `patches31` from `116aacf`,
-  `patches30` from `276fe3b`, `patches29` from `f8f3be9`,
-  `patches28` from `30f257f`, `patches27` from `7f03e94`, `patches26` from
-  `9a261b8`, `patches25` from `f18ef72`, `patches24` from `efc9449`,
-  `patches23` from `269178f`, `patches22` from `8cc398a` and `patches21` from
-  `3904ee9`).
+  bundles were `patches36` from `8435450`, `patches35` from `e8759a6`,
+  `patches34` from `718f34b`, `patches33` from `99eeb65`, `patches32` from
+  `97e425d`, `patches31` from `116aacf`, `patches30` from `276fe3b`,
+  `patches29` from `f8f3be9`, `patches28` from `30f257f`, `patches27` from
+  `7f03e94`, `patches26` from `9a261b8`, `patches25` from `f18ef72`,
+  `patches24` from `efc9449`, `patches23` from `269178f`, `patches22` from
+  `8cc398a` and `patches21` from `3904ee9`).
 - Manager APK remains `1.9.20`.
-- In-app downloader (`8435450` / `patches36`): `AppForgeDownloads` replaces
+- In-app downloader (`c50de92` / `patches37`): `AppForgeDownloads` replaces
   YouTube's Download action, shows a grouped **Video:** / **Audio Only:** picker
   with format/quality/size, downloads video+AAC audio and muxes to MP4 up to
   1080p H.264 on Android 9 (`MediaExtractor`/`MediaMuxer`), offers audio-only
-  M4A AAC and WebM Opus, retries/resumes HTTP downloads, saves to
-  `Download/AppForge`, and adds AppForge Settings -> Downloads plus Manager
-  Player option **In-app downloader**. Verified Android 9 `test-2123-dl7`
-  (1080p MP4 with vide+soun tracks, M4A/WebM audio files, grouped dialog and
-  settings). Limitation: WebM VP9/Opus video mux rejected by Android 9
-  MediaMuxer; live/HLS-only unsupported.
+  M4A AAC and WebM Opus, downloads via bounded 2 MiB Range chunks over a
+  local-address-bound TLS socket (with URL refresh/redirects), saves to
+  `Download/AppForge`, and adds notification/Settings Pause-Resume-Cancel plus
+  persistent download history (Open/Delete file/Remove/Clear) and Manager
+  Player option **In-app downloader**. Verified Android 9
+  `test-2123-dl12/dl15/dl17` (1080p MP4 262,641,003 bytes, 240p/144p MP4 with
+  vide+soun tracks, Pause/Resume/Cancel, history UI, icon sizing). Limitation:
+  WebM VP9/Opus video mux rejected by Android 9 MediaMuxer; live/HLS-only
+  unsupported; pause ignored during mux/save.
 - Dark-UI sweep (`e8759a6` / `patches35`): `ThemePatch.injectDialogWindowHook`
   attaches runtime listeners to Dialog/bottom-sheet windows; dark menu icons
   use state-aware offscreen monochrome rendering; video-tinted Cairo/uhe

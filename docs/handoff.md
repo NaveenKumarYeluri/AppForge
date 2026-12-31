@@ -4,12 +4,12 @@ Last updated: 2026-12-30
 
 ## Current release state
 
-- Latest source code commit on `main`: `8435450` – `feat(downloads): add
-  in-app video and audio downloader`
-- Latest published signed patch bundle: **`1.9.20-patches36`** on release
+- Latest source code commit on `main`: `c50de92` — `fix(downloads): fix media 403/throttling and add download controls`
+- Latest published signed patch bundle: **`1.9.20-patches37`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches36`; previous
-  bundles were `1.9.20-patches35` from `e8759a6`, `1.9.20-patches34` from
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches37`; previous
+  bundles were `1.9.20-patches36` from `8435450` / `90e2536`,
+  `1.9.20-patches35` from `e8759a6`, `1.9.20-patches34` from
   `718f34b`, `1.9.20-patches33` from
   `99eeb65`, `1.9.20-patches32` from `97e425d`,
   `1.9.20-patches31` from `116aacf`,
@@ -20,9 +20,49 @@ Last updated: 2026-12-30
   `1.9.20-patches22` from `8cc398a` and `1.9.20-patches21` from `3904ee9`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches36`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches37`, `releaseTag=v1.9.20`).
 
-## Verified on Android 9 (OPPO CPH1859, SDK 28)
+## Verified batch (`c50de92` / `1.9.20-patches37`)
+
+Downloader fixes + controls/history (Android 9 `test-2123-dl12` / `dl15` /
+`dl17`):
+- 403/throttling root cause: googlevideo throttled plain/open-ended GETs
+  (~30-40 KB/s, sometimes HTTP 403). Switched metadata priority to
+  `IOS_PRODUCER -> IOS -> visionOS` with valid iOS device fields, media fetches
+  use a raw TLS socket bound to the metadata request's local address and
+  bounded 2 MiB `Range` chunks, follow 302 redirects, stop at Content-Length,
+  refresh URLs once on 403, retry unbound, and use unique per-task temp dirs.
+- Verified 1080p H.264+AAC MP4 from `l4hmy11Yot8` (262,641,003 bytes) and
+  240p MP4 (25,827,813 bytes; `vide`/`soun`, 709.7 s), plus 144p MP4
+  (17,197,352 bytes).
+- Added Pause/Resume/Cancel broadcast actions on notifications and live active
+  rows in AppForge Settings -> Downloads; Cancel also aborts inside the mux
+  loop. Verified Pause stops chunk requests, Resume continues, Cancel removes
+  the task and records it Cancelled.
+- Added persistent SharedPreferences download history (completed/failed/
+  cancelled, max 100, unique IDs across sessions) with Settings Open / Delete
+  file / Remove / Clear history. Verified history list and OPEN button render;
+  MediaStore lookup added for Android 9 file paths.
+- Watch Download click listener now calls `AppForgePlayer.
+  inAppDownloadButtonOnClick` so external-downloader priority is preserved.
+- AppForge Settings category icons enlarged from 20sp/36dp to 24sp/40dp.
+- Dark/grey theme follow-ups: neutralize light-neutral `uhe`/ColorDrawable/
+  GradientDrawable placeholders and nested avatar shapes at small sizes;
+  expanded dark icon action-label remap; restricted Shorts shelf icon
+  replacement to parents containing a "Shorts" label.
+- Android 16 target 21.47.483: added `shorts_lockup` to Shorts feed
+  identifiers. Bundle update required on device (Manager update flow); Android
+  16 theme/community-post verification and remaining user theme screenshots
+  remain open.
+
+Older in-app downloader batch (`8435450` / `1.9.20-patches36`):
+- Dialog, grouping, video+audio muxing, audio-only formats, Settings page and
+  Manager Player option remain as verified on `test-2123-dl7`.
+- Known limitation: VP9/Opus WebM video+audio muxing is omitted (Android 9
+  MediaMuxer rejects WebM tracks); live/HLS-only unsupported. Pause ignored
+  during mux/save (Cancel available).
+
+Earlier verified batches:
 
 In-app downloader (`8435450` / `1.9.20-patches36`, verified `test-2123-dl7`):
 - Replaced YouTube's watch Download action with AppForge's own picker; the
