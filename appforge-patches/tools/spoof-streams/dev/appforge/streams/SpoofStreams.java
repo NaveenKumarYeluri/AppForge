@@ -86,6 +86,8 @@ public final class SpoofStreams {
     private static final Map<String, Future<byte[]>> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, String> DOWNLOAD_INFO_CACHE =
             new ConcurrentHashMap<>();
+    private static final ThreadLocal<String> LAST_PLAYER_LOCAL_ADDRESS =
+            new ThreadLocal<String>();
     private static final Map<String, Map<String, String>> HEADER_CACHE =
             new ConcurrentHashMap<>();
     private static final Set<Object> SPOOFED_PLAYER_RESPONSES =
@@ -117,11 +119,24 @@ public final class SpoofStreams {
      * selected client User-Agent and visitor data.
      */
     public static String fetchDownloadInfoJson(String videoId) {
+        return fetchDownloadInfoJson(videoId, false);
+    }
+
+    /**
+     * Force-refreshes downloadable format URLs. Media URLs are tied to the
+     * client IP used for the player request, so the downloader refreshes them
+     * once when googlevideo rejects a stale or mismatched URL.
+     */
+    public static String fetchDownloadInfoJson(String videoId, boolean forceRefresh) {
         if (videoId == null || !VIDEO_ID_PATTERN.matcher(videoId).matches()) {
             return null;
         }
-        String cached = DOWNLOAD_INFO_CACHE.get(videoId);
-        if (cached != null) return cached;
+        if (forceRefresh) {
+            DOWNLOAD_INFO_CACHE.remove(videoId);
+        } else {
+            String cached = DOWNLOAD_INFO_CACHE.get(videoId);
+            if (cached != null) return cached;
+        }
         Map<String, String> headers = HEADER_CACHE.get(videoId);
         if (headers == null || headers.isEmpty()) headers = lastHeaders;
         if (headers == null) headers = Collections.emptyMap();
@@ -129,17 +144,21 @@ public final class SpoofStreams {
         if (visitor == null) visitor = "";
         try {
             Object[][] clients = new Object[][] {
-                    {"ios", 5, IOS_CLIENT_VERSION,
-                            "iPhone16,2", "iPhone", "iOS", "18.1.0",
-                            null, IOS_USER_AGENT, false},
+                    // IOS_PRODUCER gives direct H.264/AAC URLs that are not
+                    // tied to a PO token; IOS is kept as the first fallback
+                    // because some low-resolution IOS streams return 403.
                     {"ios_producer", 92, IOS_PRODUCER_CLIENT_VERSION,
-                            "Apple", "iPhone16,2", "iPhone", "18.3.2.22D82",
+                            "Apple", "iPhone16,2", "iOS", "18.3.2.22D82",
                             null, IOS_PRODUCER_USER_AGENT, false},
+                    {"ios", 5, IOS_CLIENT_VERSION,
+                            "Apple", "iPhone16,2", "iOS", "18.1.0",
+                            null, IOS_USER_AGENT, false},
                     {"visionos", 101, VISIONOS_CLIENT_VERSION,
                             "Apple", "RealityDevice17,1", "visionOS",
                             "26.5.23O471", null, VISIONOS_USER_AGENT, false}
             };
             for (Object[] client : clients) {
+                LAST_PLAYER_LOCAL_ADDRESS.remove();
                 byte[] raw = fetchPlayerClientPath(
                         videoId, headers,
                         (String) client[0], ((Integer) client[1]).intValue(),
@@ -153,10 +172,13 @@ public final class SpoofStreams {
                     JSONObject info = new JSONObject(
                             new String(raw, StandardCharsets.UTF_8));
                     if (!hasDownloadableFormats(info)) continue;
+                    String localAddress = LAST_PLAYER_LOCAL_ADDRESS.get();
+                    if (localAddress == null) localAddress = "";
                     JSONObject wrapper = new JSONObject();
                     wrapper.put("info", info);
                     wrapper.put("userAgent", client[8] == null ? "" : (String) client[8]);
                     wrapper.put("visitorData", visitor);
+                    wrapper.put("localAddress", localAddress);
                     String result = wrapper.toString();
                     DOWNLOAD_INFO_CACHE.put(videoId, result);
                     AppForgeLog.info(TAG, "Download info for " + videoId
@@ -933,7 +955,7 @@ public final class SpoofStreams {
         }
         byte[] viaIos = fetchPlayerClient(
                 videoId, headers, "ios", 5, IOS_CLIENT_VERSION,
-                "iPhone16,2", "iPhone", "iOS", "18.1.0", null,
+                "Apple", "iPhone16,2", "iOS", "18.1.0", null,
                 IOS_USER_AGENT, false);
         AppForgeLog.info(TAG, "IOS result for " + videoId + ": "
                 + (viaIos == null ? "null" : viaIos.length + " bytes"));
@@ -1442,6 +1464,11 @@ public final class SpoofStreams {
                 AppForgeLog.warn(TAG, clientKind + " " + clientVersion + " HTTP " + status
                         + " for " + videoId + " (" + statusLine + ")");
                 return null;
+            }
+            try {
+                LAST_PLAYER_LOCAL_ADDRESS.set(
+                        socket.getLocalAddress().getHostAddress());
+            } catch (Throwable ignored) {
             }
             return responseBody;
         } finally {

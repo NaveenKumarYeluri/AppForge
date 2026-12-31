@@ -6,11 +6,15 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.media.MediaCodec;
 import android.media.MediaExtractor;
@@ -38,6 +42,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -45,17 +50,28 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
-import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * AppForge's independent in-app video downloader.
@@ -74,7 +90,24 @@ public final class AppForgeDownloads {
     private static final String TAG = "AppForgeDownloads";
     private static final String CHANNEL_ID = "appforge_downloads";
     private static final String FOLDER_NAME = "AppForge";
+    private static final String ACTION_CONTROL =
+            "dev.appforge.settings.DOWNLOAD_CONTROL";
+    private static final String EXTRA_TASK_ID = "task_id";
+    private static final String EXTRA_COMMAND = "command";
+    private static final String CMD_PAUSE = "pause";
+    private static final String CMD_RESUME = "resume";
+    private static final String CMD_CANCEL = "cancel";
+    private static final String HISTORY_PREFS = "appforge_download_history";
+    private static final String HISTORY_KEY = "history";
+    private static final int MAX_HISTORY = 100;
     private static final int REQUEST_STORAGE = 4831;
+    static final int STATUS_QUEUED = 0;
+    static final int STATUS_DOWNLOADING = 1;
+    static final int STATUS_PAUSED = 2;
+    static final int STATUS_MUXING = 3;
+    static final int STATUS_COMPLETED = 4;
+    static final int STATUS_FAILED = 5;
+    static final int STATUS_CANCELLED = 6;
     private static final int TYPE_PROGRESSIVE = 0;
     private static final int TYPE_MUXED = 1;
     private static final int TYPE_AUDIO = 2;
@@ -86,8 +119,86 @@ public final class AppForgeDownloads {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final AtomicInteger NEXT_NOTIFICATION_ID =
             new AtomicInteger(4210);
+    private static final Map<Integer, DownloadTask> ACTIVE =
+            Collections.synchronizedMap(
+                    new LinkedHashMap<Integer, DownloadTask>());
+    private static final List<HistoryRecord> HISTORY =
+            new ArrayList<HistoryRecord>();
+    private static boolean historyLoaded;
+    private static boolean controlReceiverRegistered;
+    private static BroadcastReceiver controlReceiver;
 
     private AppForgeDownloads() {
+    }
+
+    static final class DownloadTask {
+        final int id;
+        final String videoId;
+        final String title;
+        final String formatName;
+        final String qualityText;
+        final String sizeText;
+        final String extension;
+        final String mime;
+        final long createdAt;
+        final VideoInfo info;
+        final DownloadOption option;
+        final File workDir;
+        final File finalTemp;
+        final File videoTemp;
+        final File audioTemp;
+        volatile int status = STATUS_QUEUED;
+        volatile int progress = -1;
+        volatile boolean paused;
+        volatile boolean cancelled;
+        volatile boolean started;
+        volatile Socket activeSocket;
+        boolean terminal;
+
+        DownloadTask(int id, VideoInfo info, DownloadOption option,
+                     String title, File workDir) {
+            this.id = id;
+            this.videoId = info.videoId == null ? "" : info.videoId;
+            this.title = title;
+            this.formatName = option.formatName == null ? "" : option.formatName;
+            this.qualityText = option.qualityText == null ? "" : option.qualityText;
+            this.sizeText = option.sizeText == null ? "" : option.sizeText;
+            this.extension = option.extension == null ? "" : option.extension;
+            this.mime = option.mime == null ? "" : option.mime;
+            this.createdAt = System.currentTimeMillis();
+            this.info = info;
+            this.option = option;
+            this.workDir = workDir;
+            this.finalTemp = new File(workDir, "download." + option.extension);
+            if (option.type == TYPE_MUXED) {
+                String audioExt = option.audioExtension == null
+                        || option.audioExtension.isEmpty()
+                        ? ("webm".equals(option.extension) ? "webm" : "m4a")
+                        : option.audioExtension;
+                this.videoTemp = new File(workDir, "video." + option.extension);
+                this.audioTemp = new File(workDir, "audio." + audioExt);
+            } else {
+                this.videoTemp = null;
+                this.audioTemp = null;
+            }
+        }
+    }
+
+    static final class HistoryRecord {
+        long id;
+        long timestamp;
+        String videoId = "";
+        String title = "";
+        String formatName = "";
+        String qualityText = "";
+        String sizeText = "";
+        String extension = "";
+        String mime = "";
+        String fileName = "";
+        String path = "";
+        String uri = "";
+        String status = "";
+        String error = "";
     }
 
     private static final class DownloadOption {
@@ -103,6 +214,8 @@ public final class AppForgeDownloads {
         String sizeText;
         int height;
         int bitrate;
+        int itag;
+        int audioItag;
         long videoBytes;
         long audioBytes;
         long totalBytes;
@@ -114,6 +227,7 @@ public final class AppForgeDownloads {
         String author = "";
         String userAgent = "";
         String visitorData = "";
+        String localAddress = "";
         String error = "";
         final List<DownloadOption> options = new ArrayList<DownloadOption>();
     }
@@ -468,9 +582,13 @@ public final class AppForgeDownloads {
     // ------------------------------------------------------------------
 
     private static VideoInfo fetchVideoInfo(String videoId) {
+        return fetchVideoInfo(videoId, false);
+    }
+
+    private static VideoInfo fetchVideoInfo(String videoId, boolean forceRefresh) {
         VideoInfo info = new VideoInfo();
         info.videoId = videoId;
-        String raw = fetchDownloadInfoJson(videoId);
+        String raw = fetchDownloadInfoJson(videoId, forceRefresh);
         if (raw == null || raw.isEmpty()) {
             info.error = "Could not fetch video streams. Check your network "
                     + "connection and try again.";
@@ -482,6 +600,7 @@ public final class AppForgeDownloads {
             if (player == null) player = wrapper;
             info.userAgent = wrapper.optString("userAgent", "");
             info.visitorData = wrapper.optString("visitorData", "");
+            info.localAddress = wrapper.optString("localAddress", "");
             JSONObject status = player.optJSONObject("playabilityStatus");
             if (status != null) {
                 String state = status.optString("status", "");
@@ -524,11 +643,13 @@ public final class AppForgeDownloads {
         return info;
     }
 
-    private static String fetchDownloadInfoJson(String videoId) {
+    private static String fetchDownloadInfoJson(String videoId, boolean forceRefresh) {
         try {
             Class<?> helper = Class.forName("dev.appforge.streams.SpoofStreams");
-            Method method = helper.getMethod("fetchDownloadInfoJson", String.class);
-            Object result = method.invoke(null, videoId);
+            Method method = helper.getMethod("fetchDownloadInfoJson",
+                    String.class, boolean.class);
+            Object result = method.invoke(null, videoId,
+                    Boolean.valueOf(forceRefresh));
             return result instanceof String ? (String) result : null;
         } catch (Throwable error) {
             AppForgeLog.warn(TAG, "helper fetch failed: " + error);
@@ -566,6 +687,7 @@ public final class AppForgeDownloads {
                                 formatName + " " + qualityText,
                                 url, null, "m4a", "audio/mp4", 0, bytes, 0);
                         audioOption.bitrate = bitrate;
+                        audioOption.itag = format.optInt("itag", 0);
                         if (bitrate > bestMuxAudioBitrate) {
                             bestMuxAudioBitrate = bitrate;
                             bestMuxAudio = audioOption;
@@ -577,6 +699,7 @@ public final class AppForgeDownloads {
                                 formatName + " " + qualityText,
                                 url, null, "webm", "audio/webm", 0, bytes, 0);
                         audioOption.bitrate = bitrate;
+                        audioOption.itag = format.optInt("itag", 0);
                     } else {
                         continue;
                     }
@@ -617,6 +740,7 @@ public final class AppForgeDownloads {
                     DownloadOption option = makeOption(TYPE_PROGRESSIVE,
                             quality + " MPEG-4 (video + audio)",
                             url, null, "mp4", "video/mp4", height, bytes, 0);
+                    option.itag = format.optInt("itag", 0);
                     option.formatName = "MPEG-4 \u2022 H.264 + AAC";
                     option.qualityText = quality;
                     option.sizeText = bytes > 0
@@ -665,6 +789,8 @@ public final class AppForgeDownloads {
                             "mp4", "video/mp4", height, videoBytes,
                             bestMuxAudio.totalBytes);
                     option.audioExtension = "m4a";
+                    option.itag = format.optInt("itag", 0);
+                    option.audioItag = bestMuxAudio.itag;
                     option.formatName = "MPEG-4 \u2022 H.264 + AAC";
                     option.qualityText = qualityText;
                     option.sizeText = total > 0
@@ -772,98 +898,493 @@ public final class AppForgeDownloads {
 
     private static void startDownload(Context context, final VideoInfo info,
                                       final DownloadOption option) {
-        final Context app = context.getApplicationContext() != null
-                ? context.getApplicationContext() : context;
-        final Activity activity = resolveActivity(context);
+        final Context app = appContext(context);
+        ensureControlReceiver(app);
+        ensureNotificationChannel(app);
         final int notificationId = NEXT_NOTIFICATION_ID.incrementAndGet();
         final String title = info.title == null || info.title.trim().isEmpty()
                 ? "AppForge video" : info.title;
-        ensureNotificationChannel(app);
-        updateProgressNotification(app, notificationId, title, -1);
+        File workRoot = new File(app.getCacheDir(), "appforge-downloads");
+        File workDir = new File(workRoot, "d-" + notificationId + "-"
+                + System.currentTimeMillis());
+        if (!workDir.exists() && !workDir.mkdirs()) {
+            toast(app, "Could not create temporary download folder");
+            return;
+        }
+        final DownloadTask task = new DownloadTask(notificationId, info,
+                option, title, workDir);
+        ACTIVE.put(notificationId, task);
+        updateProgressNotification(app, task);
         toast(app, "Download started");
+        enqueueTask(app, task);
+    }
+
+    private static Context appContext(Context context) {
+        if (context != null) {
+            Context app = context.getApplicationContext();
+            return app != null ? app : context;
+        }
+        Context app = AppForgeSettings.getAppContext();
+        if (app != null) {
+            Context outer = app.getApplicationContext();
+            return outer != null ? outer : app;
+        }
+        return null;
+    }
+
+    private static void enqueueTask(final Context app, final DownloadTask task) {
         EXECUTOR.execute(new Runnable() {
             @Override
             public void run() {
-                executeDownload(app, activity, notificationId, info, option, title);
+                executeDownload(app, resolveActivity(app), task);
             }
         });
     }
 
     private static void executeDownload(Context app, Activity activity,
-                                        int notificationId, VideoInfo info,
-                                        DownloadOption option, String title) {
-        File workDir = new File(app.getCacheDir(), "appforge-downloads");
-        if (!workDir.exists() && !workDir.mkdirs()) {
-            notifyFailure(app, notificationId, title,
-                    "Could not create temporary download folder");
+                                        DownloadTask task) {
+        if (task.terminal) return;
+        synchronized (task) {
+            if (task.terminal) return;
+            if (task.cancelled) {
+                // Handled below outside the lock.
+            } else if (task.paused) {
+                return;
+            } else {
+                task.started = true;
+                task.status = STATUS_DOWNLOADING;
+            }
+        }
+        if (task.cancelled) {
+            finishTask(app, task, STATUS_CANCELLED, "Cancelled", null);
             return;
         }
-        File finalTemp = new File(workDir,
-                "download-" + notificationId + "." + option.extension);
-        File videoTemp = null;
-        File audioTemp = null;
+        updateProgressNotification(app, task);
+        File finalTemp = task.finalTemp;
+        File videoTemp = task.videoTemp;
+        File audioTemp = task.audioTemp;
+        boolean keepFiles = false;
         try {
             ensureLegacyStoragePermission(app, activity);
-            String userAgent = info.userAgent == null || info.userAgent.isEmpty()
-                    ? DEFAULT_USER_AGENT : info.userAgent;
-            if (option.type == TYPE_MUXED) {
-                String audioExt = option.audioExtension == null
-                        || option.audioExtension.isEmpty()
-                        ? ("webm".equals(option.extension) ? "webm" : "m4a")
-                        : option.audioExtension;
-                videoTemp = new File(workDir,
-                        "video-" + notificationId + "." + option.extension);
-                audioTemp = new File(workDir,
-                        "audio-" + notificationId + "." + audioExt);
-                downloadToFile(option.url, videoTemp, option.videoBytes,
-                        app, notificationId, title, 2, 62,
-                        userAgent, info.visitorData);
-                downloadToFile(option.audioUrl, audioTemp, option.audioBytes,
-                        app, notificationId, title, 62, 88,
-                        userAgent, info.visitorData);
-                updateProgressNotification(app, notificationId, title, 90);
+            checkTaskControl(task);
+            if (task.option.type == TYPE_MUXED) {
+                downloadWithRefresh(task, true, videoTemp, app, 2, 62);
+                checkTaskControl(task);
+                downloadWithRefresh(task, false, audioTemp, app, 62, 88);
+                checkTaskControl(task);
+                task.status = STATUS_MUXING;
+                task.progress = 90;
+                updateProgressNotification(app, task);
                 muxVideoAudio(videoTemp, audioTemp, finalTemp,
-                        option.extension);
-                updateProgressNotification(app, notificationId, title, 98);
+                        task.option.extension, task);
+                checkTaskControl(task);
+                task.progress = 98;
+                updateProgressNotification(app, task);
             } else {
-                downloadToFile(option.url, finalTemp,
-                        option.totalBytes > 0 ? option.totalBytes
-                                : option.videoBytes,
-                        app, notificationId, title, 2, 98,
-                        userAgent, info.visitorData);
+                downloadWithRefresh(task, true, finalTemp, app, 2, 98);
+                checkTaskControl(task);
             }
             String baseName = sanitizeFileName(
-                    info.title == null || info.title.trim().isEmpty()
-                            ? "AppForge-" + info.videoId : info.title);
+                    task.info.title == null || task.info.title.trim().isEmpty()
+                            ? "AppForge-" + task.info.videoId : task.info.title);
             SavedFile saved = saveToDownloads(app, finalTemp, baseName,
-                    option.extension, option.mime);
-            updateCompleteNotification(app, notificationId, title,
-                    saved.displayName, saved.uri, option.mime, saved.path);
-            final String savedMessage = "Saved to Download/" + FOLDER_NAME + "/"
-                    + saved.displayName;
-            MAIN.post(new Runnable() {
-                @Override
-                public void run() {
-                    toast(AppForgeSettings.getAppContext(), savedMessage);
-                }
-            });
-            AppForgeLog.info(TAG, "Download complete " + savedMessage);
+                    task.option.extension, task.option.mime);
+            finishTask(app, task, STATUS_COMPLETED, "", saved);
+        } catch (DownloadStopException stop) {
+            if (task.cancelled) {
+                finishTask(app, task, STATUS_CANCELLED, "Cancelled", null);
+            } else if (task.paused) {
+                keepFiles = true;
+                if (task.progress < 0) task.progress = 0;
+                updateProgressNotification(app, task);
+            } else {
+                String message = shortError(stop);
+                AppForgeLog.warn(TAG, "Download failed: " + message, stop);
+                finishTask(app, task, STATUS_FAILED, message, null);
+            }
         } catch (Throwable error) {
             String message = shortError(error);
             AppForgeLog.warn(TAG, "Download failed: " + message, error);
-            notifyFailure(app, notificationId, title, message);
-            final String failMessage = "Download failed: " + message;
-            MAIN.post(new Runnable() {
-                @Override
-                public void run() {
-                    toast(AppForgeSettings.getAppContext(), failMessage);
-                }
-            });
+            finishTask(app, task, STATUS_FAILED, message, null);
         } finally {
-            deleteQuietly(finalTemp);
-            deleteQuietly(videoTemp);
-            deleteQuietly(audioTemp);
+            if (!keepFiles) {
+                deleteQuietly(finalTemp);
+                deleteQuietly(videoTemp);
+                deleteQuietly(audioTemp);
+            }
         }
+    }
+
+    private static void checkTaskControl(DownloadTask task)
+            throws DownloadStopException {
+        if (task.cancelled) throw new DownloadStopException("Cancelled");
+        if (task.paused && task.status != STATUS_MUXING) {
+            throw new DownloadStopException("Paused");
+        }
+    }
+
+    private static void finishTask(Context app, DownloadTask task, int status,
+                                   String error, SavedFile saved) {
+        synchronized (task) {
+            if (task.terminal) return;
+            task.terminal = true;
+            task.status = status;
+            if (status == STATUS_COMPLETED) task.progress = 100;
+            task.activeSocket = null;
+        }
+        Context ctx = app != null ? app : AppForgeSettings.getAppContext();
+        ACTIVE.remove(task.id);
+        cleanupTaskFiles(task);
+        HistoryRecord record = new HistoryRecord();
+        // Notification ids restart with each process; combine with creation time
+        // so history rows stay uniquely addressable across sessions.
+        record.id = task.createdAt * 100L + Math.abs(task.id % 100);
+        record.timestamp = System.currentTimeMillis();
+        record.videoId = task.videoId;
+        record.title = task.title;
+        record.formatName = task.formatName;
+        record.qualityText = task.qualityText;
+        record.sizeText = task.sizeText;
+        record.extension = task.extension;
+        record.mime = task.mime;
+        record.status = statusKey(status);
+        record.error = error == null ? "" : error;
+        if (saved != null) {
+            record.fileName = saved.displayName == null ? "" : saved.displayName;
+            record.path = saved.path == null ? "" : saved.path;
+            record.uri = saved.uri == null ? "" : saved.uri.toString();
+        }
+        addHistoryRecord(ctx, record);
+        if (status == STATUS_COMPLETED && saved != null) {
+            updateCompleteNotification(ctx, task.id, task.title,
+                    saved.displayName, saved.uri, task.mime, saved.path);
+            final String savedMessage = "Saved to Download/" + FOLDER_NAME + "/"
+                    + saved.displayName;
+            toast(ctx, savedMessage);
+            AppForgeLog.info(TAG, "Download complete " + savedMessage);
+        } else if (status == STATUS_CANCELLED) {
+            cancelNotification(ctx, task.id);
+            toast(ctx, "Download cancelled");
+        } else {
+            String message = error == null || error.isEmpty()
+                    ? "Download failed" : error;
+            notifyFailure(ctx, task.id, task.title, message);
+            toast(ctx, "Download failed: " + message);
+        }
+    }
+
+    private static String statusKey(int status) {
+        if (status == STATUS_COMPLETED) return "completed";
+        if (status == STATUS_CANCELLED) return "cancelled";
+        if (status == STATUS_PAUSED) return "paused";
+        return "failed";
+    }
+
+    private static void cleanupTaskFiles(DownloadTask task) {
+        if (task == null) return;
+        deleteQuietly(task.finalTemp);
+        deleteQuietly(task.videoTemp);
+        deleteQuietly(task.audioTemp);
+        deleteQuietly(task.workDir);
+    }
+
+    private static void closeTaskSocket(DownloadTask task) {
+        if (task == null) return;
+        Socket socket = task.activeSocket;
+        if (socket != null) {
+            try {
+                socket.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Download controls / history (notifications and Settings UI)
+    // ------------------------------------------------------------------
+
+    static List<DownloadTask> snapshotActive() {
+        synchronized (ACTIVE) {
+            return new ArrayList<DownloadTask>(ACTIVE.values());
+        }
+    }
+
+    static List<HistoryRecord> snapshotHistory() {
+        Context app = AppForgeSettings.getAppContext();
+        if (app != null) ensureHistoryLoaded(app);
+        synchronized (HISTORY) {
+            return new ArrayList<HistoryRecord>(HISTORY);
+        }
+    }
+
+    static void pauseDownload(Context context, int id) {
+        DownloadTask task = ACTIVE.get(id);
+        if (task == null) return;
+        synchronized (task) {
+            if (task.terminal || task.status == STATUS_PAUSED
+                    || task.status == STATUS_MUXING) return;
+            task.paused = true;
+            task.status = STATUS_PAUSED;
+            closeTaskSocket(task);
+        }
+        updateProgressNotification(appContext(context), task);
+    }
+
+    static void resumeDownload(Context context, int id) {
+        DownloadTask task = ACTIVE.get(id);
+        if (task == null) return;
+        synchronized (task) {
+            if (task.terminal || !task.paused) return;
+            task.paused = false;
+            task.status = STATUS_QUEUED;
+        }
+        Context app = appContext(context);
+        ensureControlReceiver(app);
+        updateProgressNotification(app, task);
+        enqueueTask(app, task);
+    }
+
+    static void cancelDownload(Context context, int id) {
+        DownloadTask task = ACTIVE.get(id);
+        if (task == null) return;
+        boolean finishNow = false;
+        synchronized (task) {
+            if (task.terminal) return;
+            task.cancelled = true;
+            task.paused = false;
+            if (!task.started || task.status == STATUS_PAUSED) {
+                finishNow = true;
+            } else {
+                closeTaskSocket(task);
+            }
+        }
+        if (finishNow) {
+            finishTask(appContext(context), task, STATUS_CANCELLED,
+                    "Cancelled", null);
+        }
+    }
+
+    private static void ensureControlReceiver(Context app) {
+        if (controlReceiverRegistered || app == null) return;
+        synchronized (AppForgeDownloads.class) {
+            if (controlReceiverRegistered) return;
+            try {
+                BroadcastReceiver receiver = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context context, Intent intent) {
+                        if (intent == null) return;
+                        int id = intent.getIntExtra(EXTRA_TASK_ID, 0);
+                        String command = intent.getStringExtra(EXTRA_COMMAND);
+                        Context target = appContext(context);
+                        if (CMD_PAUSE.equals(command)) {
+                            pauseDownload(target, id);
+                        } else if (CMD_RESUME.equals(command)) {
+                            resumeDownload(target, id);
+                        } else if (CMD_CANCEL.equals(command)) {
+                            cancelDownload(target, id);
+                        }
+                    }
+                };
+                IntentFilter filter = new IntentFilter(ACTION_CONTROL);
+                if (Build.VERSION.SDK_INT >= 33) {
+                    app.registerReceiver(receiver, filter,
+                            Context.RECEIVER_NOT_EXPORTED);
+                } else {
+                    app.registerReceiver(receiver, filter);
+                }
+                controlReceiver = receiver;
+                controlReceiverRegistered = true;
+            } catch (Throwable error) {
+                AppForgeLog.warn(TAG, "Could not register download controls",
+                        error);
+            }
+        }
+    }
+
+    private static PendingIntent controlIntent(Context app, int taskId,
+                                               int slot, String command) {
+        Intent intent = new Intent(ACTION_CONTROL);
+        intent.setPackage(app.getPackageName());
+        intent.putExtra(EXTRA_TASK_ID, taskId);
+        intent.putExtra(EXTRA_COMMAND, command);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        return PendingIntent.getBroadcast(app, taskId * 10 + slot, intent, flags);
+    }
+
+    private static void ensureHistoryLoaded(Context context) {
+        if (historyLoaded || context == null) return;
+        synchronized (HISTORY) {
+            if (historyLoaded) return;
+            historyLoaded = true;
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(
+                        HISTORY_PREFS, Context.MODE_PRIVATE);
+                String encoded = prefs.getString(HISTORY_KEY, "[]");
+                JSONArray array = new JSONArray(encoded);
+                for (int i = 0; i < array.length() && i < MAX_HISTORY; i++) {
+                    JSONObject object = array.optJSONObject(i);
+                    if (object == null) continue;
+                    HistoryRecord record = new HistoryRecord();
+                    record.id = object.optLong("id", 0L);
+                    record.timestamp = object.optLong("timestamp", 0L);
+                    record.videoId = object.optString("videoId", "");
+                    record.title = object.optString("title", "");
+                    record.formatName = object.optString("formatName", "");
+                    record.qualityText = object.optString("qualityText", "");
+                    record.sizeText = object.optString("sizeText", "");
+                    record.extension = object.optString("extension", "");
+                    record.mime = object.optString("mime", "");
+                    record.fileName = object.optString("fileName", "");
+                    record.path = object.optString("path", "");
+                    record.uri = object.optString("uri", "");
+                    record.status = object.optString("status", "");
+                    record.error = object.optString("error", "");
+                    HISTORY.add(record);
+                }
+            } catch (Throwable error) {
+                AppForgeLog.warn(TAG, "Could not load download history", error);
+            }
+        }
+    }
+
+    private static void saveHistory(Context context) {
+        if (context == null) return;
+        try {
+            JSONArray array = new JSONArray();
+            synchronized (HISTORY) {
+                for (HistoryRecord record : HISTORY) {
+                    JSONObject object = new JSONObject();
+                    object.put("id", record.id);
+                    object.put("timestamp", record.timestamp);
+                    object.put("videoId", record.videoId);
+                    object.put("title", record.title);
+                    object.put("formatName", record.formatName);
+                    object.put("qualityText", record.qualityText);
+                    object.put("sizeText", record.sizeText);
+                    object.put("extension", record.extension);
+                    object.put("mime", record.mime);
+                    object.put("fileName", record.fileName);
+                    object.put("path", record.path);
+                    object.put("uri", record.uri);
+                    object.put("status", record.status);
+                    object.put("error", record.error);
+                    array.put(object);
+                }
+            }
+            context.getSharedPreferences(HISTORY_PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(HISTORY_KEY, array.toString()).apply();
+        } catch (Throwable error) {
+            AppForgeLog.warn(TAG, "Could not save download history", error);
+        }
+    }
+
+    private static void addHistoryRecord(Context context, HistoryRecord record) {
+        if (context != null) ensureHistoryLoaded(context);
+        synchronized (HISTORY) {
+            HISTORY.add(0, record);
+            while (HISTORY.size() > MAX_HISTORY) {
+                HISTORY.remove(HISTORY.size() - 1);
+            }
+        }
+        saveHistory(context);
+    }
+
+    static void removeHistoryEntry(Context context, long id) {
+        ensureHistoryLoaded(context);
+        synchronized (HISTORY) {
+            for (int i = 0; i < HISTORY.size(); i++) {
+                if (HISTORY.get(i).id == id) {
+                    HISTORY.remove(i);
+                    break;
+                }
+            }
+        }
+        saveHistory(context);
+    }
+
+    static void clearHistory(Context context) {
+        ensureHistoryLoaded(context);
+        synchronized (HISTORY) {
+            HISTORY.clear();
+        }
+        saveHistory(context);
+    }
+
+    static boolean deleteHistoryFile(Context context, long id) {
+        if (context == null) return false;
+        ensureHistoryLoaded(context);
+        HistoryRecord target = null;
+        synchronized (HISTORY) {
+            for (HistoryRecord record : HISTORY) {
+                if (record.id == id) {
+                    target = record;
+                    break;
+                }
+            }
+        }
+        if (target == null) return false;
+        boolean deleted = false;
+        try {
+            if (target.uri != null && target.uri.startsWith("content://")) {
+                int rows = context.getContentResolver().delete(
+                        Uri.parse(target.uri), null, null);
+                deleted = rows > 0;
+            } else if (target.path != null && !target.path.isEmpty()) {
+                File file = new File(target.path);
+                deleted = !file.exists() || file.delete();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (deleted) removeHistoryEntry(context, id);
+        return deleted;
+    }
+
+    static boolean openHistoryFile(Context context, HistoryRecord record) {
+        if (context == null || record == null) return false;
+        try {
+            Uri uri = null;
+            if (record.uri != null && record.uri.startsWith("content://")) {
+                uri = Uri.parse(record.uri);
+            } else if (record.path != null && !record.path.isEmpty()) {
+                uri = findMediaStoreUri(context, record.path);
+            }
+            if (uri == null) return false;
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            String mime = record.mime == null || record.mime.isEmpty()
+                    ? "*/*" : record.mime;
+            intent.setDataAndType(uri, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static Uri findMediaStoreUri(Context context, String path) {
+        try {
+            android.database.Cursor cursor = context.getContentResolver().query(
+                    MediaStore.Files.getContentUri("external"),
+                    new String[] { MediaStore.MediaColumns._ID },
+                    MediaStore.MediaColumns.DATA + "=?",
+                    new String[] { path }, null);
+            if (cursor == null) return null;
+            try {
+                if (cursor.moveToFirst()) {
+                    long id = cursor.getLong(0);
+                    return ContentUris.withAppendedId(
+                            MediaStore.Files.getContentUri("external"), id);
+                }
+            } finally {
+                cursor.close();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static void ensureLegacyStoragePermission(Context app,
@@ -905,74 +1426,256 @@ public final class AppForgeDownloads {
         throw new IOException("Storage permission is required to save to Downloads");
     }
 
-    private static void downloadToFile(String urlString, File dest,
-                                       long expectedBytes, Context app,
-                                       int notificationId, String title,
-                                       int startPercent, int endPercent,
-                                       String userAgent, String visitorData)
+    private static final class HttpStatusException extends IOException {
+        final int code;
+
+        HttpStatusException(int code, String message) {
+            super(message);
+            this.code = code;
+        }
+    }
+
+    private static final class DownloadStopException extends IOException {
+        DownloadStopException(String message) {
+            super(message);
+        }
+    }
+
+    private static final class MediaStream {
+        Socket socket;
+        InputStream input;
+        int status;
+        long contentLength = -1L;
+        long rangeStart = -1L;
+        long rangeTotal = -1L;
+        boolean chunked;
+        String errorPreview = "";
+        String localUsed = "";
+        String remoteUsed = "";
+        String ipParam = "";
+        String headerPreview = "";
+
+        void close() {
+            if (socket != null) {
+                try {
+                    socket.close();
+                } catch (Throwable ignored) {
+                }
+                socket = null;
+            }
+        }
+    }
+
+    private static boolean refreshOptionUrls(VideoInfo info, DownloadOption option) {
+        AppForgeLog.warn(TAG, "Refreshing rejected media URLs for " + info.videoId);
+        VideoInfo fresh = fetchVideoInfo(info.videoId, true);
+        if (fresh.options.isEmpty()) {
+            AppForgeLog.warn(TAG, "URL refresh failed: " + fresh.error);
+            return false;
+        }
+        DownloadOption match = null;
+        for (DownloadOption candidate : fresh.options) {
+            if (candidate.type != option.type) continue;
+            if (candidate.extension == null || option.extension == null
+                    || !candidate.extension.equals(option.extension)) continue;
+            if (option.type == TYPE_AUDIO) {
+                if (option.itag != 0 && candidate.itag != 0) {
+                    if (candidate.itag != option.itag) continue;
+                } else if (candidate.bitrate != option.bitrate) {
+                    continue;
+                }
+            } else {
+                if (candidate.height != option.height) continue;
+                if (option.itag != 0 && candidate.itag != 0
+                        && candidate.itag != option.itag) continue;
+            }
+            match = candidate;
+            break;
+        }
+        if (match == null) {
+            AppForgeLog.warn(TAG, "URL refresh found no matching format for "
+                    + option.label);
+            return false;
+        }
+        option.url = match.url;
+        option.audioUrl = match.audioUrl;
+        option.videoBytes = match.videoBytes;
+        option.audioBytes = match.audioBytes;
+        option.totalBytes = match.totalBytes;
+        option.itag = match.itag;
+        option.audioItag = match.audioItag;
+        info.userAgent = fresh.userAgent;
+        info.visitorData = fresh.visitorData;
+        info.localAddress = fresh.localAddress;
+        return true;
+    }
+
+    private static void downloadWithRefresh(DownloadTask task,
+                                            boolean primaryTrack, File dest,
+                                            Context app, int startPercent,
+                                            int endPercent) throws IOException {
+        VideoInfo info = task.info;
+        DownloadOption option = task.option;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            checkTaskControl(task);
+            String url = primaryTrack ? option.url : option.audioUrl;
+            long expected = primaryTrack
+                    ? (option.type == TYPE_MUXED
+                    ? option.videoBytes
+                    : (option.totalBytes > 0 ? option.totalBytes
+                    : option.videoBytes))
+                    : option.audioBytes;
+            String bindAddress = attempt == 2 ? null : info.localAddress;
+            try {
+                downloadToFile(task, url, dest, expected, app,
+                        startPercent, endPercent, info.userAgent,
+                        info.visitorData, bindAddress);
+                return;
+            } catch (DownloadStopException stop) {
+                throw stop;
+            } catch (HttpStatusException statusError) {
+                checkTaskControl(task);
+                if (statusError.code == 403 && attempt == 0
+                        && refreshOptionUrls(info, option)) {
+                    continue;
+                }
+                if (statusError.code == 403 && attempt == 1) {
+                    AppForgeLog.warn(TAG,
+                            "Retrying media request without local bind");
+                    continue;
+                }
+                throw statusError;
+            }
+        }
+    }
+
+    private static void downloadToFile(DownloadTask task, String urlString,
+                                       File dest, long expectedBytes,
+                                       Context app, int startPercent,
+                                       int endPercent, String userAgent,
+                                       String visitorData, String localAddress)
             throws IOException {
         if (urlString == null || urlString.trim().isEmpty()
                 || "null".equals(urlString.trim())) {
             throw new IOException("Missing media URL");
         }
+        final String title = task.title;
+        final String effectiveUserAgent =
+                userAgent == null || userAgent.isEmpty()
+                        ? DEFAULT_USER_AGENT : userAgent;
         long downloaded = 0L;
+        long totalKnown = expectedBytes > 0 ? expectedBytes : -1L;
         int attempt = 0;
         IOException lastError = null;
-        final int maxAttempts = 4;
-        while (attempt < maxAttempts) {
+        final int maxAttempts = 5;
+        // googlevideo throttles open-ended GETs (about 30-40 KB/s on the test
+        // device) and can answer 403 for them; bounded 2 MiB ranges transfer
+        // at full speed and resume cleanly after a stall.
+        final long chunkBytes = 2L * 1024L * 1024L;
+        while (true) {
+            checkTaskControl(task);
+            if (totalKnown > 0 && dest.exists()
+                    && dest.length() >= totalKnown) {
+                downloaded = totalKnown;
+                task.progress = endPercent;
+                updateProgressNotification(app, task);
+                return;
+            }
+            if (attempt >= maxAttempts) {
+                throw lastError != null ? lastError
+                        : new IOException("Download failed after retries");
+            }
             attempt++;
-            HttpURLConnection connection = null;
+            MediaStream stream = null;
             InputStream input = null;
             FileOutputStream output = null;
             boolean restarted = false;
             try {
-                URL url = new URL(urlString);
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setInstanceFollowRedirects(true);
-                connection.setConnectTimeout(15000);
-                connection.setReadTimeout(30000);
-                connection.setRequestProperty("User-Agent",
-                        userAgent == null || userAgent.isEmpty()
-                                ? DEFAULT_USER_AGENT : userAgent);
-                connection.setRequestProperty("Accept-Encoding", "identity");
-                if (visitorData != null && !visitorData.isEmpty()) {
-                    connection.setRequestProperty("X-Goog-Visitor-Id", visitorData);
+                long existing = dest.exists() ? dest.length() : 0L;
+                downloaded = existing;
+                if (totalKnown > 0 && downloaded > totalKnown) {
+                    downloaded = 0L;
+                    deleteQuietly(dest);
                 }
-                boolean resuming = downloaded > 0 && dest.exists()
-                        && dest.length() >= downloaded;
-                if (resuming) {
-                    connection.setRequestProperty("Range",
-                            "bytes=" + downloaded + "-");
+                boolean resuming = downloaded > 0;
+                long chunkEnd = downloaded + chunkBytes - 1L;
+                if (totalKnown > 0) {
+                    chunkEnd = Math.min(chunkEnd, totalKnown - 1L);
                 }
-                int code = connection.getResponseCode();
-                if (code == HttpURLConnection.HTTP_OK) {
+                stream = openMediaStream(task, urlString, effectiveUserAgent,
+                        visitorData, localAddress, downloaded, chunkEnd);
+                checkTaskControl(task);
+                int code = stream.status;
+                if (code == 200) {
                     if (resuming) {
                         // Server ignored the range request; start over.
                         downloaded = 0L;
                         restarted = true;
                     }
-                } else if (code == HttpURLConnection.HTTP_PARTIAL) {
-                    if (!resuming) {
-                        // Server returned partial content without a request.
-                        downloaded = 0L;
+                    if (stream.contentLength > 0) {
+                        totalKnown = stream.contentLength;
+                    }
+                } else if (code == 206) {
+                    if (stream.rangeStart >= 0
+                            && stream.rangeStart != downloaded) {
+                        throw new IOException("Unexpected range start");
+                    }
+                    if (stream.rangeTotal > 0) {
+                        totalKnown = stream.rangeTotal;
+                    } else if (totalKnown <= 0 && stream.contentLength >= 0) {
+                        totalKnown = downloaded + stream.contentLength;
                     }
                 } else if (code == 416 && downloaded > 0
-                        && (expectedBytes <= 0 || downloaded >= expectedBytes)) {
+                        && (totalKnown <= 0 || downloaded >= totalKnown)) {
+                    stream.close();
+                    task.activeSocket = null;
+                    task.progress = endPercent;
+                    updateProgressNotification(app, task);
                     return;
+                } else if (code == 416) {
+                    throw new HttpStatusException(416, "HTTP 416");
                 } else {
+                    String detail = stream.errorPreview;
+                    AppForgeLog.warn(TAG, "Media HTTP " + code + " for " + title
+                            + " host=" + safeHost(urlString)
+                            + " localUsed=" + stream.localUsed
+                            + " ipParam=" + stream.ipParam
+                            + " headers=" + stream.headerPreview
+                            + (detail.isEmpty() ? "" : " body=" + detail));
+                    if (code == 403 || code == 404 || code == 410) {
+                        throw new HttpStatusException(code, "HTTP " + code);
+                    }
                     throw new IOException("HTTP " + code);
                 }
+                AppForgeLog.info(TAG, "Media HTTP " + stream.status + " host="
+                        + safeHost(urlString) + " resume=" + resuming
+                        + " len=" + stream.contentLength
+                        + " total=" + totalKnown
+                        + " range=" + stream.rangeStart + "-" + chunkEnd
+                        + " local=" + stream.localUsed
+                        + " ipParam=" + stream.ipParam);
+                long totalSize = totalKnown > 0 ? totalKnown : expectedBytes;
+                final long bodyLength = stream.contentLength;
+                final boolean chunked = stream.chunked;
                 boolean append = downloaded > 0 && !restarted;
-                long totalSize = expectedBytes > 0 ? expectedBytes
-                        : downloaded + Math.max(0L, connection.getContentLengthLong());
-                input = new BufferedInputStream(connection.getInputStream(), 65536);
+                input = chunked ? new ChunkedInputStream(stream.input)
+                        : stream.input;
                 output = new FileOutputStream(dest, append);
                 byte[] buffer = new byte[65536];
                 long lastUpdate = 0L;
+                long bodyRead = 0L;
                 int read;
-                while ((read = input.read(buffer)) != -1) {
+                while (bodyLength < 0 || bodyRead < bodyLength) {
+                    int want = bodyLength >= 0
+                            ? (int) Math.min((long) buffer.length,
+                            bodyLength - bodyRead)
+                            : buffer.length;
+                    if (want <= 0) break;
+                    read = input.read(buffer, 0, want);
+                    if (read == -1) break;
                     output.write(buffer, 0, read);
                     downloaded += read;
+                    bodyRead += read;
                     long now = SystemClock.uptimeMillis();
                     if (now - lastUpdate >= 500L) {
                         lastUpdate = now;
@@ -981,21 +1684,45 @@ public final class AppForgeDownloads {
                                     downloaded * 100L / totalSize);
                             int overall = startPercent
                                     + (endPercent - startPercent) * phase / 100;
-                            updateProgressNotification(app, notificationId,
-                                    title, overall);
+                            task.progress = overall;
+                            updateProgressNotification(app, task);
                         } else {
-                            updateProgressNotification(app, notificationId,
-                                    title, -1);
+                            task.progress = -1;
+                            updateProgressNotification(app, task);
                         }
                     }
                 }
                 output.flush();
+                if (bodyLength >= 0 && bodyRead < bodyLength) {
+                    throw new IOException("Connection closed early");
+                }
+                if (totalKnown > 0 && downloaded < totalKnown) {
+                    if (bodyLength > 0 && bodyRead == bodyLength) {
+                        // Finished this ranged chunk; fetch the next one.
+                        attempt = 0;
+                        lastError = null;
+                        continue;
+                    }
+                    throw new IOException("Connection closed early");
+                }
                 if (downloaded <= 0) {
                     throw new IOException("Empty download response");
                 }
-                updateProgressNotification(app, notificationId, title, endPercent);
+                task.progress = endPercent;
+                updateProgressNotification(app, task);
                 return;
+            } catch (DownloadStopException stop) {
+                throw stop;
+            } catch (HttpStatusException statusError) {
+                lastError = statusError;
+                AppForgeLog.warn(TAG, "Download attempt " + attempt
+                        + " failed for " + title + ": " + shortError(statusError));
+                throw statusError;
             } catch (IOException error) {
+                if (task.cancelled || task.paused) {
+                    throw new DownloadStopException(task.cancelled
+                            ? "Cancelled" : "Paused");
+                }
                 lastError = error;
                 AppForgeLog.warn(TAG, "Download attempt " + attempt
                         + " failed for " + title + ": " + shortError(error));
@@ -1020,21 +1747,454 @@ public final class AppForgeDownloads {
                     } catch (Throwable ignored) {
                     }
                 }
-                if (connection != null) connection.disconnect();
+                if (stream != null) {
+                    Socket owned = stream.socket;
+                    stream.close();
+                    if (task.activeSocket == owned) {
+                        task.activeSocket = null;
+                    }
+                }
             }
         }
-        throw lastError != null ? lastError
-                : new IOException("Download failed after retries");
+    }
+
+    /**
+     * Opens a media response with a raw TLS socket bound to the same local
+     * address that requested the stream metadata. googlevideo URLs contain an
+     * "ip" parameter tied to that address, so letting HttpURLConnection choose
+     * a different interface (for example IPv4 instead of IPv6) makes the CDN
+     * reject the request with HTTP 403.
+     */
+    private static MediaStream openMediaStream(DownloadTask task,
+                                               String urlString,
+                                               String userAgent,
+                                               String visitorData,
+                                               String localAddress,
+                                               long rangeStart, long rangeEnd)
+            throws IOException {
+        String current = urlString;
+        InetAddress bind = parseLocalAddress(localAddress);
+        for (int hop = 0; hop < 6; hop++) {
+            if (task != null) checkTaskControl(task);
+            URL url = new URL(current);
+            String protocol = url.getProtocol() == null
+                    ? "" : url.getProtocol().toLowerCase(Locale.ROOT);
+            boolean https = "https".equals(protocol);
+            if (!https && !"http".equals(protocol)) {
+                throw new IOException("Unsupported URL scheme");
+            }
+            String host = url.getHost();
+            if (host == null || host.isEmpty()) {
+                throw new IOException("Missing media host");
+            }
+            int port = url.getPort() > 0 ? url.getPort() : (https ? 443 : 80);
+            String file = url.getFile();
+            if (file == null || file.isEmpty()) file = "/";
+            InetAddress[] resolved = InetAddress.getAllByName(host);
+            List<InetAddress> ordered = orderAddresses(resolved, bind, url);
+            Socket socket = null;
+            IOException connectError = null;
+            for (InetAddress remote : ordered) {
+                InetAddress attemptBind = sameFamily(bind, remote) ? bind : null;
+                try {
+                    socket = openMediaSocket(https, host, port, attemptBind,
+                            remote);
+                    break;
+                } catch (IOException error) {
+                    connectError = error;
+                    if (socket != null) {
+                        try {
+                            socket.close();
+                        } catch (Throwable ignored) {
+                        }
+                        socket = null;
+                    }
+                }
+            }
+            if (socket == null) {
+                throw connectError != null ? connectError
+                        : new IOException("Could not connect to " + host);
+            }
+            if (task != null) task.activeSocket = socket;
+            try {
+                if (task != null) checkTaskControl(task);
+                AppForgeLog.info(TAG, "Media GET host=" + safeHost(urlString)
+                        + " itag=" + queryParam(
+                        safeQuery(urlString), "itag")
+                        + " range=" + rangeStart + "-" + rangeEnd
+                        + " localBind=" + (bind == null ? "null"
+                        : bind.getHostAddress())
+                        + " ordered=" + ordered);
+                StringBuilder header = new StringBuilder();
+                header.append("GET ").append(file).append(" HTTP/1.1\r\n");
+                header.append("Host: ").append(host);
+                if ((https && port != 443) || (!https && port != 80)) {
+                    header.append(':').append(port);
+                }
+                header.append("\r\n");
+                header.append("User-Agent: ").append(userAgent).append("\r\n");
+                header.append("Accept: */*\r\n");
+                header.append("Accept-Encoding: identity\r\n");
+                header.append("Connection: close\r\n");
+                if (rangeStart >= 0) {
+                    header.append("Range: bytes=").append(rangeStart)
+                            .append('-');
+                    if (rangeEnd >= rangeStart) {
+                        header.append(rangeEnd);
+                    }
+                    header.append("\r\n");
+                }
+                header.append("\r\n");
+                OutputStream out = socket.getOutputStream();
+                out.write(header.toString().getBytes("ISO-8859-1"));
+                out.flush();
+
+                InputStream rawIn = new BufferedInputStream(
+                        socket.getInputStream(), 65536);
+                String statusLine = readLine(rawIn);
+                int status = parseStatus(statusLine);
+                if (status <= 0) {
+                    throw new IOException("Invalid HTTP response");
+                }
+                Map<String, String> headers = new HashMap<String, String>();
+                String line;
+                while ((line = readLine(rawIn)) != null && !line.isEmpty()) {
+                    int colon = line.indexOf(':');
+                    if (colon > 0) {
+                        headers.put(line.substring(0, colon).trim()
+                                        .toLowerCase(Locale.ROOT),
+                                line.substring(colon + 1).trim());
+                    }
+                }
+                if ((status == 301 || status == 302 || status == 303
+                        || status == 307 || status == 308)
+                        && headers.containsKey("location")) {
+                    String location = headers.get("location");
+                    try {
+                        socket.close();
+                    } catch (Throwable ignored) {
+                    }
+                    if (task != null && task.activeSocket == socket) {
+                        task.activeSocket = null;
+                    }
+                    current = new URL(url, location).toString();
+                    continue;
+                }
+                MediaStream media = new MediaStream();
+                media.socket = socket;
+                media.input = rawIn;
+                media.status = status;
+                try {
+                    media.localUsed = socket.getLocalAddress()
+                            .getHostAddress();
+                    media.remoteUsed = socket.getInetAddress()
+                            .getHostAddress();
+                } catch (Throwable ignored) {
+                }
+                media.ipParam = String.valueOf(
+                        queryParam(url.getQuery(), "ip"));
+                StringBuilder headerDump = new StringBuilder();
+                for (Map.Entry<String, String> entry : headers.entrySet()) {
+                    if (headerDump.length() > 0) headerDump.append("; ");
+                    headerDump.append(entry.getKey()).append('=')
+                            .append(entry.getValue());
+                    if (headerDump.length() > 500) break;
+                }
+                media.headerPreview = headerDump.toString();
+                String transferEncoding = headers.get("transfer-encoding");
+                if (transferEncoding != null && transferEncoding
+                        .toLowerCase(Locale.ROOT).contains("chunked")) {
+                    media.chunked = true;
+                }
+                String contentLength = headers.get("content-length");
+                if (contentLength != null) {
+                    try {
+                        media.contentLength = Long.parseLong(
+                                contentLength.trim());
+                    } catch (Throwable ignored) {
+                    }
+                }
+                String contentRange = headers.get("content-range");
+                if (contentRange != null) {
+                    int slash = contentRange.indexOf('/');
+                    if (slash > 0) {
+                        try {
+                            long total = Long.parseLong(
+                                    contentRange.substring(slash + 1).trim());
+                            if (total > 0) media.rangeTotal = total;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    int space = contentRange.indexOf(' ');
+                    int dash = contentRange.indexOf('-', space + 1);
+                    if (space >= 0 && dash > space) {
+                        try {
+                            media.rangeStart = Long.parseLong(
+                                    contentRange.substring(space + 1, dash)
+                                            .trim());
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+                if (status >= 400) {
+                    media.errorPreview = readErrorPreview(rawIn, 400);
+                    try {
+                        socket.close();
+                    } catch (Throwable ignored) {
+                    }
+                    media.socket = null;
+                    if (task != null && task.activeSocket == socket) {
+                        task.activeSocket = null;
+                    }
+                }
+                return media;
+            } catch (IOException error) {
+                try {
+                    socket.close();
+                } catch (Throwable ignored) {
+                }
+                if (task != null && task.activeSocket == socket) {
+                    task.activeSocket = null;
+                }
+                throw error;
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private static Socket openMediaSocket(boolean https, String host, int port,
+                                          InetAddress bind, InetAddress remote)
+            throws IOException {
+        Socket socket = createMediaSocket(https);
+        if (bind != null) {
+            try {
+                socket.bind(new InetSocketAddress(bind, 0));
+            } catch (Throwable bindError) {
+                AppForgeLog.info(TAG, "Media bind failed for "
+                        + bind.getHostAddress() + ": " + bindError);
+                try {
+                    socket.close();
+                } catch (Throwable ignored) {
+                }
+                socket = createMediaSocket(https);
+            }
+        }
+        try {
+            socket.connect(new InetSocketAddress(remote, port), 15000);
+            socket.setSoTimeout(30000);
+            if (!https) return socket;
+            SSLSocket ssl = (SSLSocket) socket;
+            SSLParameters parameters = ssl.getSSLParameters();
+            try {
+                parameters.setServerNames(Collections.singletonList(
+                        new SNIHostName(host)));
+            } catch (Throwable ignored) {
+            }
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            ssl.setSSLParameters(parameters);
+            ssl.startHandshake();
+            return ssl;
+        } catch (IOException error) {
+            try {
+                socket.close();
+            } catch (Throwable ignored) {
+            }
+            throw error;
+        }
+    }
+
+    private static Socket createMediaSocket(boolean https) throws IOException {
+        if (https) {
+            return (SSLSocket) SSLSocketFactory.getDefault().createSocket();
+        }
+        return new Socket();
+    }
+
+    private static List<InetAddress> orderAddresses(InetAddress[] resolved,
+                                                    InetAddress bind, URL url) {
+        List<InetAddress> same = new ArrayList<InetAddress>();
+        List<InetAddress> other = new ArrayList<InetAddress>();
+        boolean wantIpv6 = bind instanceof Inet6Address;
+        boolean wantIpv4 = bind instanceof Inet4Address;
+        if (!wantIpv6 && !wantIpv4) {
+            String ipParam = queryParam(url.getQuery(), "ip");
+            if (ipParam != null) {
+                if (ipParam.indexOf(':') >= 0) wantIpv6 = true;
+                else if (ipParam.indexOf('.') >= 0) wantIpv4 = true;
+            }
+        }
+        for (InetAddress address : resolved) {
+            boolean matches = (wantIpv6 && address instanceof Inet6Address)
+                    || (wantIpv4 && address instanceof Inet4Address);
+            if (matches) same.add(address);
+            else other.add(address);
+        }
+        same.addAll(other);
+        return same;
+    }
+
+    private static boolean sameFamily(InetAddress left, InetAddress right) {
+        if (left == null || right == null) return false;
+        return (left instanceof Inet6Address && right instanceof Inet6Address)
+                || (left instanceof Inet4Address && right instanceof Inet4Address);
+    }
+
+    private static InetAddress parseLocalAddress(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        if (trimmed.isEmpty() || "null".equalsIgnoreCase(trimmed)) return null;
+        if (trimmed.indexOf(':') < 0 && trimmed.indexOf('.') < 0) return null;
+        try {
+            return InetAddress.getByName(trimmed);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static String queryParam(String query, String name) {
+        if (query == null || query.isEmpty()) return null;
+        String[] parts = query.split("&");
+        for (String part : parts) {
+            int equals = part.indexOf('=');
+            String key = equals >= 0 ? part.substring(0, equals) : part;
+            if (!name.equals(key)) continue;
+            if (equals < 0) return "";
+            return Uri.decode(part.substring(equals + 1));
+        }
+        return null;
+    }
+
+    private static String safeHost(String urlString) {
+        try {
+            return new URL(urlString).getHost();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static String safeQuery(String urlString) {
+        try {
+            return new URL(urlString).getQuery();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int parseStatus(String statusLine) {
+        if (statusLine == null) return -1;
+        String[] parts = statusLine.trim().split("\\s+");
+        if (parts.length < 2) return -1;
+        try {
+            return Integer.parseInt(parts[1]);
+        } catch (Throwable ignored) {
+            return -1;
+        }
+    }
+
+    private static String readLine(InputStream in) throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        int value;
+        boolean sawAny = false;
+        while ((value = in.read()) != -1) {
+            sawAny = true;
+            if (value == '\n') break;
+            if (value != '\r') buffer.write(value);
+            if (buffer.size() > 65536) throw new IOException("Response line too long");
+        }
+        if (!sawAny && buffer.size() == 0) return null;
+        return new String(buffer.toByteArray(), "ISO-8859-1");
+    }
+
+    private static String readErrorPreview(InputStream in, int limit) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[512];
+            int remaining = limit;
+            while (remaining > 0) {
+                int read = in.read(buffer, 0, Math.min(buffer.length, remaining));
+                if (read < 0) break;
+                out.write(buffer, 0, read);
+                remaining -= read;
+            }
+            String text = new String(out.toByteArray(), "UTF-8");
+            text = text.replace('\r', ' ').replace('\n', ' ').trim();
+            return text.length() > 240 ? text.substring(0, 240) : text;
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static final class ChunkedInputStream extends InputStream {
+        private final InputStream in;
+        private int remaining;
+        private boolean eof;
+
+        ChunkedInputStream(InputStream in) {
+            this.in = in;
+        }
+
+        private boolean fillChunk() throws IOException {
+            if (eof) return false;
+            if (remaining > 0) return true;
+            String line = null;
+            do {
+                line = readLine(in);
+                if (line == null) {
+                    eof = true;
+                    return false;
+                }
+            } while (line.isEmpty());
+            int extension = line.indexOf(';');
+            if (extension >= 0) line = line.substring(0, extension);
+            int size;
+            try {
+                size = Integer.parseInt(line.trim(), 16);
+            } catch (Throwable invalid) {
+                throw new IOException("Invalid chunk size");
+            }
+            if (size <= 0) {
+                String trailer;
+                while ((trailer = readLine(in)) != null && !trailer.isEmpty()) {
+                }
+                eof = true;
+                return false;
+            }
+            remaining = size;
+            return true;
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] single = new byte[1];
+            int count = read(single, 0, 1);
+            return count < 0 ? -1 : (single[0] & 0xff);
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length)
+                throws IOException {
+            if (length == 0) return 0;
+            if (!fillChunk()) return -1;
+            int want = Math.min(length, remaining);
+            int read = in.read(buffer, offset, want);
+            if (read < 0) throw new IOException("Connection closed early");
+            remaining -= read;
+            if (remaining == 0) {
+                readLine(in);
+            }
+            return read;
+        }
     }
 
     private static void muxVideoAudio(File videoFile, File audioFile, File outFile,
-                                      String containerExtension)
+                                      String containerExtension, DownloadTask task)
             throws IOException {
         MediaExtractor videoExtractor = new MediaExtractor();
         MediaExtractor audioExtractor = new MediaExtractor();
         MediaMuxer muxer = null;
         boolean muxerStarted = false;
         try {
+            if (task != null) checkTaskControl(task);
             videoExtractor.setDataSource(videoFile.getAbsolutePath());
             audioExtractor.setDataSource(audioFile.getAbsolutePath());
             int videoTrack = findTrack(videoExtractor, "video/");
@@ -1056,7 +2216,11 @@ public final class AppForgeDownloads {
             ByteBuffer buffer = ByteBuffer.allocateDirect(8 * 1024 * 1024);
             boolean videoDone = false;
             boolean audioDone = false;
+            int sampleCounter = 0;
             while (!videoDone || !audioDone) {
+                if (task != null && (++sampleCounter & 0x3F) == 0) {
+                    checkTaskControl(task);
+                }
                 long videoTime = videoDone ? Long.MAX_VALUE
                         : videoExtractor.getSampleTime();
                 long audioTime = audioDone ? Long.MAX_VALUE
@@ -1087,6 +2251,7 @@ public final class AppForgeDownloads {
                 muxer.writeSampleData(track, buffer, info);
                 extractor.advance();
             }
+            if (task != null) checkTaskControl(task);
             muxer.stop();
             muxerStarted = false;
             muxer.release();
@@ -1257,26 +2422,61 @@ public final class AppForgeDownloads {
         }
     }
 
-    private static void updateProgressNotification(Context app, int id,
-                                                   String title, int percent) {
+    private static void updateProgressNotification(Context app,
+                                                   DownloadTask task) {
+        if (app == null || task == null) return;
         try {
             NotificationManager manager = (NotificationManager)
                     app.getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager == null) return;
+            ensureNotificationChannel(app);
+            int percent = task.progress;
+            String statusText;
+            if (task.status == STATUS_PAUSED) {
+                statusText = percent >= 0
+                        ? "Paused \u2022 " + percent + "%" : "Paused";
+            } else if (task.status == STATUS_QUEUED) {
+                statusText = "Queued\u2026";
+            } else if (task.status == STATUS_MUXING) {
+                statusText = percent >= 0
+                        ? "Processing\u2026 " + percent + "%" : "Processing\u2026";
+            } else {
+                statusText = percent >= 0
+                        ? "Downloading\u2026 " + percent + "%" : "Downloading\u2026";
+            }
             Notification.Builder builder = new Notification.Builder(app, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download)
-                    .setContentTitle(title)
-                    .setContentText(percent >= 0
-                            ? "Downloading\u2026 " + percent + "%"
-                            : "Downloading\u2026")
+                    .setContentTitle(task.title)
+                    .setContentText(statusText)
                     .setOngoing(true)
                     .setOnlyAlertOnce(true);
             if (percent >= 0) {
-                builder.setProgress(100, Math.max(0, Math.min(100, percent)), false);
+                builder.setProgress(100,
+                        Math.max(0, Math.min(100, percent)), false);
             } else {
                 builder.setProgress(0, 0, true);
             }
-            manager.notify(id, builder.build());
+            if (task.status == STATUS_PAUSED) {
+                builder.addAction(android.R.drawable.ic_media_play, "Resume",
+                        controlIntent(app, task.id, 1, CMD_RESUME));
+            } else if (task.status == STATUS_DOWNLOADING
+                    || task.status == STATUS_QUEUED) {
+                builder.addAction(android.R.drawable.ic_media_pause, "Pause",
+                        controlIntent(app, task.id, 0, CMD_PAUSE));
+            }
+            builder.addAction(android.R.drawable.ic_delete, "Cancel",
+                    controlIntent(app, task.id, 2, CMD_CANCEL));
+            manager.notify(task.id, builder.build());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void cancelNotification(Context app, int id) {
+        if (app == null) return;
+        try {
+            NotificationManager manager = (NotificationManager)
+                    app.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(id);
         } catch (Throwable ignored) {
         }
     }

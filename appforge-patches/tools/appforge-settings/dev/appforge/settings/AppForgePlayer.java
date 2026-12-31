@@ -1733,11 +1733,11 @@ public final class AppForgePlayer {
         if (context == null) context = AppForgeSettings.getAppContext();
         if (context == null) return false;
         if (on(AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON)) {
-            boolean launched = launchExternalDownloader(context, videoId);
-            if (launched) {
-                logAction("External downloader override for " + videoId);
-            }
-            return launched;
+            launchExternalDownloader(context, videoId);
+            logAction("External downloader override for " + videoId);
+            // Consume the click even if the external app is missing so
+            // YouTube's own offline flow never enters its loading spinner.
+            return true;
         }
         if (AppForgeSettings.isApplied(AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED)
                 && on(AppForgeSettings.KEY_DOWNLOAD_IN_APP_ENABLED)) {

@@ -242,6 +242,14 @@ public class AppForgeSettingsActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (content != null && currentPage == PAGE_DOWNLOADS) {
+            renderPage();
+        }
+    }
+
+    @Override
     public void onBackPressed() {
         handleBack();
     }
@@ -924,9 +932,9 @@ public class AppForgeSettingsActivity extends Activity {
             TextView icon = new TextView(this);
             icon.setText(iconText);
             icon.setTextColor(colorText);
-            icon.setTextSize(20f);
+            icon.setTextSize(24f);
             icon.setGravity(Gravity.CENTER);
-            icon.setPadding(0, 0, dp(18), 0);
+            icon.setPadding(0, 0, dp(16), 0);
             if (AppForgeSettings.isEnabled(this,
                     AppForgeSettings.KEY_GENERAL_DISABLE_BOLD_ICONS, false)) {
                 icon.setTypeface(Typeface.DEFAULT);
@@ -934,7 +942,7 @@ public class AppForgeSettingsActivity extends Activity {
                 icon.setTypeface(Typeface.DEFAULT_BOLD);
             }
             row.addView(icon, new LinearLayout.LayoutParams(
-                    dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+                    dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
         LinearLayout labels = new LinearLayout(this);
@@ -1066,9 +1074,9 @@ public class AppForgeSettingsActivity extends Activity {
             TextView icon = new TextView(this);
             icon.setText(iconText);
             icon.setTextColor(colorText);
-            icon.setTextSize(20f);
+            icon.setTextSize(24f);
             icon.setGravity(Gravity.CENTER);
-            icon.setPadding(0, 0, dp(18), 0);
+            icon.setPadding(0, 0, dp(16), 0);
             if (AppForgeSettings.isEnabled(this,
                     AppForgeSettings.KEY_GENERAL_DISABLE_BOLD_ICONS, false)) {
                 icon.setTypeface(Typeface.DEFAULT);
@@ -1076,7 +1084,7 @@ public class AppForgeSettingsActivity extends Activity {
                 icon.setTypeface(Typeface.DEFAULT_BOLD);
             }
             row.addView(icon, new LinearLayout.LayoutParams(
-                    dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+                    dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
@@ -2728,6 +2736,35 @@ public class AppForgeSettingsActivity extends Activity {
                         AppForgeSettings.KEY_DOWNLOAD_DEFAULT_QUALITY,
                         AppForgeSettings.QUALITY_AUTO)),
                 PAGE_DOWNLOAD_QUALITY, true);
+        List<AppForgeDownloads.DownloadTask> active =
+                AppForgeDownloads.snapshotActive();
+        if (!active.isEmpty()) {
+            addSectionHeader("Active downloads");
+            for (final AppForgeDownloads.DownloadTask task : active) {
+                addActiveDownloadRow(task);
+            }
+        }
+        List<AppForgeDownloads.HistoryRecord> history =
+                AppForgeDownloads.snapshotHistory();
+        addSectionHeader("Download history");
+        if (history.isEmpty()) {
+            addInfoRow("No downloads yet",
+                    "Completed, failed and cancelled downloads are listed here.");
+        } else {
+            for (final AppForgeDownloads.HistoryRecord record : history) {
+                addHistoryDownloadRow(record);
+            }
+            addActionRow("Clear history",
+                    "Remove all entries from this list. Downloaded files are kept.",
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            AppForgeDownloads.clearHistory(
+                                    AppForgeSettingsActivity.this);
+                            renderPage();
+                        }
+                    });
+        }
         addInfoRow("Download location",
                 "Videos are saved in Download/AppForge. On Android 9 and older, "
                         + "storage permission is required the first time.");
@@ -2738,6 +2775,252 @@ public class AppForgeSettingsActivity extends Activity {
         addInfoRow("External downloader priority",
                 "If Override Download action button is enabled in "
                         + "Player > External downloads, the external downloader is used instead.");
+    }
+
+    private void addActiveDownloadRow(final AppForgeDownloads.DownloadTask task) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(10));
+        TextView title = new TextView(this);
+        title.setText(task.title);
+        title.setTextColor(colorText);
+        title.setTextSize(15f);
+        title.setMaxLines(2);
+        row.addView(title);
+        String details = joinNonEmpty(" \u2022 ", task.formatName,
+                task.qualityText, task.sizeText);
+        if (!details.isEmpty()) {
+            TextView desc = new TextView(this);
+            desc.setText(details);
+            desc.setTextColor(colorSubtle);
+            desc.setTextSize(12.5f);
+            desc.setPadding(0, dp(2), 0, 0);
+            row.addView(desc);
+        }
+        final TextView status = new TextView(this);
+        status.setText(downloadTaskStatus(task));
+        status.setTextColor(colorAccent);
+        status.setTextSize(12.5f);
+        status.setPadding(0, dp(4), 0, dp(6));
+        row.addView(status);
+        final int taskId = task.id;
+        status.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!status.isAttachedToWindow()
+                        || currentPage != PAGE_DOWNLOADS) return;
+                AppForgeDownloads.DownloadTask current = null;
+                for (AppForgeDownloads.DownloadTask candidate
+                        : AppForgeDownloads.snapshotActive()) {
+                    if (candidate.id == taskId) {
+                        current = candidate;
+                        break;
+                    }
+                }
+                if (current == null) {
+                    renderPage();
+                    return;
+                }
+                status.setText(downloadTaskStatus(current));
+                status.postDelayed(this, 800L);
+            }
+        }, 800L);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        if (task.paused) {
+            actions.addView(makeSmallAction("RESUME", colorAccent,
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            AppForgeDownloads.resumeDownload(
+                                    AppForgeSettingsActivity.this, taskId);
+                            renderPage();
+                        }
+                    }));
+        } else if (task.status != AppForgeDownloads.STATUS_MUXING) {
+            actions.addView(makeSmallAction("PAUSE", colorAccent,
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            AppForgeDownloads.pauseDownload(
+                                    AppForgeSettingsActivity.this, taskId);
+                            renderPage();
+                        }
+                    }));
+        }
+        actions.addView(makeSmallAction("CANCEL", colorAccent,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        AppForgeDownloads.cancelDownload(
+                                AppForgeSettingsActivity.this, taskId);
+                        renderPage();
+                    }
+                }));
+        row.addView(actions);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private void addHistoryDownloadRow(
+            final AppForgeDownloads.HistoryRecord record) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundColor(colorBg);
+        row.setPadding(dp(16), dp(12), dp(16), dp(10));
+        TextView title = new TextView(this);
+        title.setText(record.title == null || record.title.isEmpty()
+                ? "AppForge video" : record.title);
+        title.setTextColor(colorText);
+        title.setTextSize(15f);
+        title.setMaxLines(2);
+        row.addView(title);
+        String details = joinNonEmpty(" \u2022 ", record.formatName,
+                record.qualityText, record.sizeText);
+        String statusLabel = historyStatusLabel(record);
+        String descText = joinNonEmpty(" \u2022 ", details, statusLabel);
+        if (!descText.isEmpty()) {
+            TextView desc = new TextView(this);
+            desc.setText(descText);
+            desc.setTextColor(colorSubtle);
+            desc.setTextSize(12.5f);
+            desc.setPadding(0, dp(2), 0, 0);
+            row.addView(desc);
+        }
+        String fileLine = "";
+        if ("completed".equals(record.status) && record.fileName != null
+                && !record.fileName.isEmpty()) {
+            fileLine = record.fileName + " \u2022 Download/AppForge";
+        }
+        if (record.timestamp > 0) {
+            String date = new java.text.SimpleDateFormat("dd MMM HH:mm",
+                    Locale.getDefault()).format(
+                    new java.util.Date(record.timestamp));
+            fileLine = joinNonEmpty(" \u2022 ", fileLine, date);
+        }
+        if (!fileLine.isEmpty()) {
+            TextView fileView = new TextView(this);
+            fileView.setText(fileLine);
+            fileView.setTextColor(colorSubtle);
+            fileView.setTextSize(11.5f);
+            fileView.setPadding(0, dp(2), 0, 0);
+            row.addView(fileView);
+        }
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, dp(6), 0, 0);
+        boolean canOpen = "completed".equals(record.status)
+                && ((record.uri != null && record.uri.startsWith("content://"))
+                || (record.path != null && !record.path.isEmpty()));
+        if (canOpen) {
+            actions.addView(makeSmallAction("OPEN", colorAccent,
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!AppForgeDownloads.openHistoryFile(
+                                    AppForgeSettingsActivity.this, record)) {
+                                Toast.makeText(AppForgeSettingsActivity.this,
+                                        "Could not open file",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    }));
+        }
+        if ("completed".equals(record.status)) {
+            actions.addView(makeSmallAction("DELETE FILE", colorAccent,
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            if (AppForgeDownloads.deleteHistoryFile(
+                                    AppForgeSettingsActivity.this, record.id)) {
+                                renderPage();
+                            } else {
+                                Toast.makeText(AppForgeSettingsActivity.this,
+                                        "Could not delete file",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    }));
+        }
+        actions.addView(makeSmallAction("REMOVE", colorAccent,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        AppForgeDownloads.removeHistoryEntry(
+                                AppForgeSettingsActivity.this, record.id);
+                        renderPage();
+                    }
+                }));
+        row.addView(actions);
+        content.addView(row);
+        content.addView(divider());
+    }
+
+    private TextView makeSmallAction(String label, int color,
+                                     final Runnable action) {
+        TextView button = new TextView(this);
+        button.setText(label);
+        button.setTextColor(color);
+        button.setTextSize(12f);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setPadding(dp(10), dp(6), dp(10), dp(6));
+        button.setClickable(true);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(colorSurface);
+        background.setCornerRadius(dp(16));
+        button.setBackground(background);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.rightMargin = dp(8);
+        button.setLayoutParams(params);
+        button.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (action != null) action.run();
+            }
+        });
+        return button;
+    }
+
+    private static String downloadTaskStatus(
+            AppForgeDownloads.DownloadTask task) {
+        if (task == null) return "";
+        String percent = task.progress >= 0 ? " " + task.progress + "%" : "";
+        if (task.status == AppForgeDownloads.STATUS_PAUSED) {
+            return "Paused" + percent;
+        }
+        if (task.status == AppForgeDownloads.STATUS_QUEUED) {
+            return "Queued";
+        }
+        if (task.status == AppForgeDownloads.STATUS_MUXING) {
+            return "Processing" + percent;
+        }
+        return "Downloading" + percent;
+    }
+
+    private static String historyStatusLabel(
+            AppForgeDownloads.HistoryRecord record) {
+        if (record == null) return "";
+        if ("completed".equals(record.status)) return "Completed";
+        if ("cancelled".equals(record.status)) return "Cancelled";
+        String error = record.error == null || record.error.isEmpty()
+                ? "" : ": " + record.error;
+        return "Failed" + error;
+    }
+
+    private static String joinNonEmpty(String separator, String... parts) {
+        StringBuilder out = new StringBuilder();
+        if (parts == null) return "";
+        for (String part : parts) {
+            if (part == null || part.isEmpty()) continue;
+            if (out.length() > 0) out.append(separator);
+            out.append(part);
+        }
+        return out.toString();
     }
 
     private void buildDownloadQualityPage() {

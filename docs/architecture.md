@@ -53,31 +53,52 @@ independently (no yt-dlp/NewPipe code copied; approach inspired by yt-dlp's
 InnerTube client fallback and retry/resume workflow, with a grouped picker
 informed by NewPipe's layout):
 
-- Replaces YouTube's Download action surfaces: watch page action, playlist/Mix
-  and related-item Download commands share `OfflineVideoCommand`, intercepted in
-  `PlayerPatch.hookExternalDownloader`; `AppForgeTheme` makes disabled stock
-  watch Download actions clickable for the active video and hides the action
-  only when both in-app and external downloaders are disabled.
+- Replaces YouTube's Download action surfaces: on the watch activity,
+  `AppForgeTheme` attaches AppForge's own click listener (taking priority over
+  YouTube's stock listener so its offline command never enters the endless
+  loading spinner) and falls back to the external downloader when configured;
+  playlist/Mix/related-item Download commands in dialog windows keep YouTube's
+  listener and share the `OfflineVideoCommand` hook intercepted in
+  `PlayerPatch.hookExternalDownloader`. The action is hidden only when both
+  in-app and external downloaders are disabled.
 - Runtime toggle/default quality: AppForge Settings → Downloads
   (`download_in_app_enabled`, `download_default_quality`). Manager patch option
   **In-app downloader** on the Player patch gates whether the feature is
   compiled into YT and whether its settings rows are marked applied.
 - `SpoofStreams.fetchDownloadInfoJson` requests JSON player metadata using
-  yt-dlp-style InnerTube clients (IOS → IOS_PRODUCER → visionOS fallback) and
-  returns the client User-Agent/visitor data for direct media requests.
+  yt-dlp-style InnerTube clients (IOS_PRODUCER → IOS → visionOS fallback),
+  with valid iOS client device fields, and returns the client User-Agent and the
+  local address used for the player request so media fetches can bind to the
+  same source address (googlevideo URLs carry an `ip` parameter tied to it).
+- Media downloads use bounded 2 MiB `Range` chunks via a raw TLS socket bound to
+  that local address, follow 302 redirects, and stop at `Content-Length`.
+  googlevideo throttles open-ended/plain GETs (~30-40 KB/s on the test device)
+  and can reject them with HTTP 403; bounded ranges run at full speed and resume
+  cleanly. On HTTP 403 the downloader refreshes the stream URLs once and retries
+  unbound if needed. Each download uses a unique temp directory under the app
+  cache so a killed process cannot reuse stale partial files.
+- Download controls and history: progress and paused notifications expose
+  Pause/Resume and Cancel actions backed by a dynamic broadcast receiver;
+  `AppForgeDownloads` tracks active tasks with pause/cancel flags that close the
+  active media socket and checks cancellation inside the mux loop. Completed,
+  failed and cancelled tasks are stored in a SharedPreferences JSON history
+  (max 100 entries); AppForge Settings -> Downloads renders active rows (live
+  status, Pause/Resume, Cancel) and history rows (Open, Delete file, Remove,
+  Clear history).
 - Picker: scrollable RadioButton list with **Video:** (MPEG-4 H.264 + AAC MP4
   qualities, each showing resolution/format/file size) and **Audio Only:**
   (M4A AAC and WebM Opus qualities with bitrate/size). Video+audio downloads
   stream video and AAC audio to cache, then mux on-device with
   MediaExtractor + MediaMuxer into MP4; audio-only downloads save M4A/WebM.
-- Downloads retry and resume with HTTP Range, update a notification channel and
+- Downloads retry/resume across ranged chunks, update a notification channel and
   save to public `Download/AppForge` (MediaStore on API 29+, direct file +
-  runtime storage permission on Android 9). Tested Android 9 `test-2123-dl7`:
-  1080p MP4 muxed file had `vide` + `soun` tracks, 213 s duration; M4A AAC and
-  WebM Opus audio-only files saved; grouped dialog and Settings page rendered.
-  VP9/Opus WebM **video** muxing was tested and omitted because Android 9
-  `MediaMuxer.MUXER_OUTPUT_WEBM` rejects the tracks ("Failed to add the track
-  to the muxer"), so video+audio is 1080p H.264/AAC MP4.
+  runtime storage permission on Android 9). Verified Android 9 `test-2123-dl12`:
+  Telugu 240p H.264+AAC MP4 completed in ~40 s (25,827,813 bytes; `vide` +
+  `soun` tracks, avc1/mp4a, 709.7 s duration) with 2 MiB Range chunks;
+  earlier `test-2123-dl7` verified 1080p MP4 muxing, M4A AAC and WebM Opus
+  audio-only files. VP9/Opus WebM **video** muxing was tested and omitted
+  because Android 9 `MediaMuxer.MUXER_OUTPUT_WEBM` rejects the tracks ("Failed
+  to add the track to the muxer"), so video+audio is 1080p H.264/AAC MP4.
 
 ## Theme system
 

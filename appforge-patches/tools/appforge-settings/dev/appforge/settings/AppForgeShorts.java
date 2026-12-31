@@ -135,6 +135,7 @@ public final class AppForgeShorts {
             "shorts_grid",
             "shorts_video_cell",
             "shorts_shelf",
+            "shorts_lockup",
             "inline_shorts"
     };
 

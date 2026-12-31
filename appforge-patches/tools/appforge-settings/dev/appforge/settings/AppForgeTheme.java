@@ -133,8 +133,10 @@ public final class AppForgeTheme {
                     ViewTreeObserver.OnDrawListener>());
     private static final Map<View, Drawable> UI_BAR_OWN_BG =
             Collections.synchronizedMap(new WeakHashMap<View, Drawable>());
-    private static final Map<View, Boolean> UI_DOWNLOAD_ACTION_ATTACHED =
-            Collections.synchronizedMap(new WeakHashMap<View, Boolean>());
+    private static final Map<View, View.OnClickListener>
+            UI_DOWNLOAD_ACTION_LISTENERS =
+            Collections.synchronizedMap(new WeakHashMap<View,
+                    View.OnClickListener>());
     private static final android.graphics.Paint SUBSCRIBE_BG_PAINT =
             new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private static final android.graphics.RectF SUBSCRIBE_RECT =
@@ -1162,7 +1164,67 @@ public final class AppForgeTheme {
                 || lower.equals("comment")
                 || lower.equals("comments")
                 || lower.equals("send")
-                || lower.equals("dismiss info card teaser");
+                || lower.equals("dismiss info card teaser")
+                || lower.equals("navigate up")
+                || lower.equals("back")
+                || lower.equals("open navigation drawer")
+                || lower.equals("menu")
+                || lower.equals("cast")
+                || lower.equals("download")
+                || lower.equals("downloads")
+                || lower.equals("settings")
+                || lower.equals("filter")
+                || lower.equals("sort")
+                || lower.equals("create")
+                || lower.equals("upload")
+                || lower.equals("record")
+                || lower.equals("camera")
+                || lower.equals("shorts")
+                || lower.equals("history")
+                || lower.equals("playlists")
+                || lower.equals("watch later")
+                || lower.equals("liked videos")
+                || lower.equals("trending")
+                || lower.equals("music")
+                || lower.equals("gaming")
+                || lower.equals("news")
+                || lower.equals("sports")
+                || lower.equals("learning")
+                || lower.equals("podcasts")
+                || lower.equals("live")
+                || lower.equals("explore")
+                || lower.equals("help")
+                || lower.equals("feedback")
+                || lower.equals("send feedback")
+                || lower.equals("report")
+                || lower.equals("save")
+                || lower.equals("save to playlist")
+                || lower.equals("add to playlist")
+                || lower.equals("remove")
+                || lower.equals("delete")
+                || lower.equals("edit")
+                || lower.equals("pin")
+                || lower.equals("unpin")
+                || lower.equals("copy link")
+                || lower.equals("loop")
+                || lower.equals("autoplay")
+                || lower.equals("captions")
+                || lower.equals("quality")
+                || lower.equals("speed")
+                || lower.equals("playback speed")
+                || lower.equals("minimize")
+                || lower.equals("collapse")
+                || lower.equals("expand")
+                || lower.equals("fullscreen")
+                || lower.equals("dismiss")
+                || lower.equals("pause")
+                || lower.equals("play")
+                || lower.equals("next")
+                || lower.equals("previous")
+                || lower.equals("rewind")
+                || lower.equals("forward")
+                || lower.equals("info")
+                || lower.equals("learn more");
     }
 
     private static boolean isDarkIconTarget(ImageView image) {
@@ -1634,7 +1696,7 @@ public final class AppForgeTheme {
                         return;
                     }
                 } else {
-                    ensureDownloadActionClickable(view);
+                    ensureDownloadActionClickable(view, activity != null);
                 }
             }
             if (customTheme && "Explore Menu".equalsIgnoreCase(cd)) {
@@ -1932,13 +1994,59 @@ public final class AppForgeTheme {
     private static void normalizeViewSurface(View view, int accent, int text, int background) {
         if (!(view instanceof ViewGroup) && !(view instanceof TextView)) return;
         if (view instanceof ImageView) return;
-            int w = view.getWidth();
-            int h = view.getHeight();
-            if (w < 250 || h < 80 || (long) w * h < 40000L) return;
+        int w = view.getWidth();
+        int h = view.getHeight();
         Drawable bg = view.getBackground();
         if (bg == null) return;
+        boolean smallPlaceholder = ACTIVE_DARK_CUSTOM
+                && containsDarkLightPlaceholder(bg, 0);
+        if ((w < 250 || h < 80 || (long) w * h < 40000L)
+                && !smallPlaceholder) return;
         if (UI_APPLIED_BG.get(view) == bg) return;
         normalizeSurfaceDrawable(bg, w, h, accent, text, background);
+    }
+
+    private static boolean containsDarkLightPlaceholder(Drawable drawable,
+                                                        int depth) {
+        if (drawable == null || depth > 4) return false;
+        try {
+            int color = getSurfaceDrawableColor(drawable);
+            if (color != 0) {
+                int alpha = (color >>> 24) & 0xFF;
+                int r = (color >>> 16) & 0xFF;
+                int g = (color >>> 8) & 0xFF;
+                int b = color & 0xFF;
+                int chroma = Math.max(r, Math.max(g, b))
+                        - Math.min(r, Math.min(g, b));
+                int luma = (r * 299 + g * 587 + b * 114) / 1000;
+                if (alpha > 0 && chroma <= 16 && luma >= 165) return true;
+            }
+            if (drawable instanceof android.graphics.drawable.InsetDrawable) {
+                return containsDarkLightPlaceholder(
+                        ((android.graphics.drawable.InsetDrawable) drawable)
+                                .getDrawable(), depth + 1);
+            }
+            if (drawable instanceof android.graphics.drawable.LayerDrawable) {
+                android.graphics.drawable.LayerDrawable layers =
+                        (android.graphics.drawable.LayerDrawable) drawable;
+                for (int i = 0; i < layers.getNumberOfLayers(); i++) {
+                    if (containsDarkLightPlaceholder(
+                            layers.getDrawable(i), depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+            List<Drawable> inners = new ArrayList<Drawable>();
+            collectSurfaceDrawables(drawable, inners, 0);
+            for (Drawable inner : inners) {
+                if (inner != drawable && containsDarkLightPlaceholder(
+                        inner, depth + 1)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private static int getSurfaceDrawableColor(Drawable d) {
@@ -2028,7 +2136,16 @@ public final class AppForgeTheme {
                     - Math.min(sr, Math.min(sg, sb));
             boolean videoTint = "uhe".equalsIgnoreCase(name)
                     && surfaceAlpha == 0x21 && surfaceChroma > 16;
-            if (!videoTint && (w < 250 || h < 80 || (long) w * h < 40000L)) return;
+            int surfaceLuma = (sr * 299 + sg * 587 + sb * 114) / 1000;
+            boolean smallPlaceholder = ACTIVE_DARK_CUSTOM
+                    && surfaceAlpha > 0 && surfaceChroma <= 16
+                    && surfaceLuma >= 170
+                    && ("uhe".equalsIgnoreCase(name)
+                    || d instanceof android.graphics.drawable.ColorDrawable
+                    || d instanceof GradientDrawable
+                    || d instanceof android.graphics.drawable.ShapeDrawable);
+            if (!videoTint && !smallPlaceholder
+                    && (w < 250 || h < 80 || (long) w * h < 40000L)) return;
             if ("uhe".equalsIgnoreCase(name)) {
                 Object colorValue = getFieldObject(d, "a");
                 if (colorValue instanceof Integer) {
@@ -2245,30 +2362,47 @@ public final class AppForgeTheme {
     }
 
     /**
-     * Makes YouTube's Download action usable even when its stock offline
-     * command is disabled (for example on a logged-out microG clone). Actions
-     * that already have a click listener keep YouTube's command path so the
-     * OfflineVideoCommand hook receives the correct video id for playlist,
-     * Mix and related-item menus.
+     * Makes YouTube's Download action open AppForge's picker. On the watch
+     * activity surface the stock click listener is replaced so YouTube's
+     * offline command never enters its endless loading spinner; the handler
+     * uses the currently playing video id. Inside dialog/menu windows
+     * (playlist, Mix and related-item Download rows) actions that already have
+     * YouTube's listener keep the shared OfflineVideoCommand hook so the
+     * selected item's own video id reaches the picker.
      */
-    private static void ensureDownloadActionClickable(View view) {
+    private static void ensureDownloadActionClickable(final View view,
+                                                       boolean overrideStockAction) {
         if (view == null) return;
         try {
-            if (view.isClickable() && view.hasOnClickListeners()) return;
+            if (!overrideStockAction && view.isClickable()
+                    && view.hasOnClickListeners()) {
+                return;
+            }
             view.setClickable(true);
             view.setEnabled(true);
-            if (UI_DOWNLOAD_ACTION_ATTACHED.put(view, Boolean.TRUE) == null) {
-                view.setOnClickListener(new View.OnClickListener() {
+            View.OnClickListener listener = UI_DOWNLOAD_ACTION_LISTENERS.get(view);
+            if (listener == null) {
+                listener = new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         String videoId = AppForgePlayer.getCurrentVideoId();
-                        if (videoId == null || videoId.isEmpty()) {
+                        if (videoId == null) {
                             videoId = "";
                         }
-                        AppForgeDownloads.openDownloadDialog(
-                                v.getContext(), videoId);
+                        boolean handled =
+                                AppForgePlayer.inAppDownloadButtonOnClick(videoId);
+                        if (!handled && !AppForgeSettings.isEnabled(
+                                AppForgeSettings.KEY_PLAYER_EXTERNAL_DOWNLOADER_ACTION_BUTTON,
+                                false)) {
+                            AppForgeDownloads.openDownloadDialog(
+                                    v.getContext(), videoId);
+                        }
                     }
-                });
+                };
+                UI_DOWNLOAD_ACTION_LISTENERS.put(view, listener);
+            }
+            if (overrideStockAction || !view.hasOnClickListeners()) {
+                view.setOnClickListener(listener);
             }
         } catch (Throwable ignored) {
         }
@@ -2577,7 +2711,10 @@ public final class AppForgeTheme {
             int g = (color >>> 8) & 0xFF;
             int b = color & 0xFF;
             int chroma = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
-            if (color != accent && chroma <= 16) return;
+            int luma = (r * 299 + g * 587 + b * 114) / 1000;
+            boolean darkLightNeutral = ACTIVE_DARK_CUSTOM && alpha > 0
+                    && chroma <= 16 && luma >= 150;
+            if (color != accent && chroma <= 16 && !darkLightNeutral) return;
             Integer applied = UI_AVATAR_FILTERED.get(drawable);
             if (applied == null || applied.intValue() != neutralColor) {
                 drawable.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
@@ -2595,18 +2732,30 @@ public final class AppForgeTheme {
             if (background == null) return;
             String name = background.getClass().getSimpleName().toLowerCase(
                     java.util.Locale.ROOT);
-            if (!"uhe".equals(name)) return;
-            Object colorValue = getFieldObject(background, "a");
-            if (!(colorValue instanceof Integer)) return;
-            int color = ((Integer) colorValue).intValue();
+            int color = getSurfaceDrawableColor(background);
+            if (color == 0 && "uhe".equals(name)) {
+                Object colorValue = getFieldObject(background, "a");
+                if (colorValue instanceof Integer) {
+                    color = ((Integer) colorValue).intValue();
+                }
+            }
+            if (color == 0) return;
             int alpha = (color >>> 24) & 0xFF;
             int r = (color >>> 16) & 0xFF;
             int g = (color >>> 8) & 0xFF;
             int b = color & 0xFF;
             int max = Math.max(r, Math.max(g, b));
             int min = Math.min(r, Math.min(g, b));
+            int luma = (r * 299 + g * 587 + b * 114) / 1000;
             boolean coloured = alpha > 0 && max - min > 16;
-            if (color == accent || coloured) {
+            // Light neutral placeholders (stock white/grey image boxes) turn
+            // into stark white squares on black and grey themes.
+            boolean darkLightPlaceholder = ACTIVE_DARK_CUSTOM && alpha > 0
+                    && max - min <= 16 && luma >= 165;
+            if (!darkLightPlaceholder && ACTIVE_DARK_CUSTOM) {
+                darkLightPlaceholder = containsDarkLightPlaceholder(background, 0);
+            }
+            if (color == accent || coloured || darkLightPlaceholder) {
                 Integer applied = UI_PLACEHOLDER_FILTERED.get(background);
                 if (applied == null || applied.intValue() != neutralColor) {
                     background.setColorFilter(neutralColor, PorterDuff.Mode.SRC_IN);
@@ -2720,6 +2869,7 @@ public final class AppForgeTheme {
         if (image.getLeft() > parent.getWidth() / 4) return;
         if (parent.getWidth() < 800 || parent.getHeight() < 120
                 || parent.getHeight() > 190) return;
+        if (!groupContainsText(parent, "shorts", 0)) return;
         boolean hasTrailingIcon = false;
         for (int i = 0; i < parent.getChildCount(); i++) {
             View sibling = parent.getChildAt(i);
@@ -2762,6 +2912,31 @@ public final class AppForgeTheme {
         image.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
         UI_SHORTS_ICON.put(image, Integer.valueOf(accent));
         AppForgeLog.info("AppForgeTheme", "Tinted Shorts shelf icon (fallback)");
+    }
+
+    private static boolean groupContainsText(ViewGroup group, String needle,
+                                             int depth) {
+        if (group == null || depth > 5) return false;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            CharSequence text = child.getContentDescription();
+            if (child instanceof TextView) {
+                CharSequence label = ((TextView) child).getText();
+                if (label != null && label.toString()
+                        .toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                    return true;
+                }
+            }
+            if (text != null && text.toString()
+                    .toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                return true;
+            }
+            if (child instanceof ViewGroup
+                    && groupContainsText((ViewGroup) child, needle, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void fixYoutubeSettingsRows(Activity activity, View root) {

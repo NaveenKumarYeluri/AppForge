@@ -15,29 +15,65 @@ Use this template when adding an issue:
 ## Open
 
 ### In-app video/audio downloader
-- Build/theme/device: `8435450` / `1.9.20-patches36`, Android 9
-  `test-2123-dl7`.
+- Build/theme/device: `1.9.20-patches37`, Android 9 `test-2123-dl12` /
+  `test-2123-dl15` / `test-2123-dl17`.
 - Implemented: AppForge replaces YouTube's Download action with its own picker
-  (shared `OfflineVideoCommand` hook for watch/playlist/Mix/related surfaces
-  plus runtime clickable fallback); yt-dlp-style InnerTube JSON metadata
-  resolver with IOS → IOS_PRODUCER → visionOS client fallback; grouped
-  **Video:** and **Audio Only:** radio list with format/quality/size;
-  1080p H.264+AAC MP4 on-device muxing with MediaExtractor/MediaMuxer;
-  audio-only M4A AAC and WebM Opus downloads; HTTP Range retry/resume;
-  progress/completion notifications; saves to `Download/AppForge`; AppForge
-  Settings → Downloads toggle/default quality; Manager Player patch option
-  **In-app downloader**.
-- Verified Android 9 (`test-2123-dl7`): 1080p MP4 84,394,453 bytes with `vide`
-  and `soun` tracks/duration 213 s after a resumed retry; M4A AAC
-  3,449,447 bytes; WebM Opus 3,433,755 bytes; grouped dialog and Downloads
-  settings page rendered.
+  (own click listener on the watch activity surface so the stock loading
+  spinner never starts, plus the shared `OfflineVideoCommand` hook for dialog
+  menu surfaces); bounded 2 MiB `Range` chunk downloads over a raw TLS socket
+  bound to the same local address as the metadata request, redirect handling,
+  URL refresh on 403, unbound retry and unique per-download temp folders;
+  InnerTube metadata fallback `IOS_PRODUCER -> IOS -> visionOS` with valid iOS
+  client fields; grouped **Video:** and **Audio Only:** radio list with
+  format/quality/size; 1080p H.264+AAC MP4 on-device muxing with
+  MediaExtractor/MediaMuxer (cancellation checked inside the mux loop);
+  audio-only M4A AAC and WebM Opus downloads; Pause/Resume/Cancel via
+  notification actions and AppForge Settings -> Downloads active rows;
+  persistent download history (completed/failed/cancelled) with Open/Delete
+  file/Remove/Clear history; progress/completion notifications; saves to
+  `Download/AppForge`; Settings -> Downloads toggle/default quality; Manager
+  Player patch option **In-app downloader**.
+- Verified Android 9 (`test-2123-dl12/dl15/dl17`): 1080p H.264+AAC MP4
+  from `l4hmy11Yot8` downloaded at full speed with 2 MiB Range chunks and
+  saved (262,641,003 bytes); 240p MP4 muxed (25,827,813 bytes, `vide` + `soun`,
+  avc1/mp4a, 709.7 s); 144p MP4 completed (17,197,352 bytes); Pause stopped
+  new chunk requests, Resume continued, Cancel removed the active task and
+  recorded it as Cancelled; Settings -> Downloads showed active Pause/Resume/
+  Cancel rows and persisted history (OPEN/DELETE FILE/REMOVE; history IDs made
+  unique across sessions in dl17); AppForge Settings category icons enlarged
+  to 24sp/40dp.
 - Known follow-up: video+audio is capped at 1080p H.264/AAC MP4 because
   Android 9 MediaMuxer rejects WebM VP9/Opus tracks; live/HLS-only videos are
-  not supported. Playlist/Mix/related Download items were not visible in the
-  logged-out test menu beyond the shared command hook, so those surfaces rely
-  on the shared `OfflineVideoCommand` interception.
-- Status: **Implemented in `8435450` / `1.9.20-patches36` (verified Android 9;
-  remaining limitations noted above)**.
+  not supported. Playlist/Mix/related Download items in dialog windows rely on
+  the shared `OfflineVideoCommand` interception. Pause is ignored while the
+  on-device mux/save step is running (Cancel remains available).
+- Status: **Fixed in `1.9.20-patches37` (verified Android 9; remaining
+  limitations noted above)**.
+
+### Android 9 black/grey theme follow-ups
+- Build/theme/device: `1.9.20-patches37`, Sindoor Black / Chakra Grey, Android 9
+  OPPO CPH1859.
+- User feedback: white square placeholder boxes still appearing, some icons not
+  visible, and some pics/images replaced by the accent colour.
+- Fixes in this batch: dark custom themes now neutralize light-neutral `uhe`
+  placeholders/image backgrounds and avatar shapes at any size (and nested
+  Inset/Layer placeholders); dark action-label icon remapping covers more
+  YouTube action descriptions; Shorts shelf icon replacement is restricted to
+  parent rows that actually contain a "Shorts" label so unrelated images are
+  not rewritten with the accent icon.
+- Status: **Partially addressed in `1.9.20-patches37`; needs remaining-surface
+  screenshots from the user to pin down any specific screen still showing
+  white boxes/invisible icons/accent images**.
+
+### Android 16 (YouTube 21.47.483-SECONDARY) feedback
+- User feedback: download not working (device was running `patches36` with the
+  old unbounded/403-prone downloader), and Home Shorts/community posts still
+  visible when disabled; themes also reported.
+- Fixes in this batch: publish `patches37` so the downloader fixes reach the
+  Android 16 clone; added `shorts_lockup` to the Shorts feed identifiers used by
+  the 21.47 component names (`shorts_lockup_cell.e`).
+- Status: **Download fix pending user bundle update on Android 16; Shorts
+  pattern added; community-post/theme Android 16 verification still open**.
 
 ### Dark/grey theme video-page sweep (watch menus, chips, Mix, live chat)
 - Build/theme/device: `1.9.20-patches35` (`e8759a6`), Kumkum Grey and Chandan
