@@ -1,22 +1,42 @@
 # Session Handoff
 
-Last updated: 2026-12-31 (after `1.9.20-patches38`)
+Last updated: 2027-01-01 (after `1.9.20-patches40`)
 
 ## Current release state
 
-- Latest source code commit on `main`: `26da89f` — `fix(theme): fix watch
-  icon alpha, placeholders, avatar and runtime lag`
-- Latest published signed patch bundle: **`1.9.20-patches39`** on release
+- Latest source code commit on `main`: `bf0d212` ? `fix(theme): align
+  description cards, stabilize icons/avatars and keep idle CPU at zero`
+- Latest published signed patch bundle: **`1.9.20-patches40`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches39`; `patches38`
-  from `9238d27` was superseded due to regressions fixed in `26da89f`).
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches40`; supersedes
+  `1.9.20-patches39` from `26da89f` for remaining watch UI issues).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches39`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches40`, `releaseTag=v1.9.20`).
 
-## Verified batch (`26da89f` / `1.9.20-patches39`)
+## Verified batch (`bf0d212` / `1.9.20-patches40`)
 
-Android 9 `test-2123-final4` (Sindoor Black):
+Android 9 `test-2123-final6` (Sindoor Black):
+- Remaining `patches39` issues fixed: live/channel avatar white placeholder
+  neutralized/excluded from nav/player icons; action row icon labels
+  resolved and null/white/black plate placeholders replaced with visible
+  glyphs (Like/Dislike/Share/Download/More); description card border now
+  drawn on the parent with dynamic screen margins so it aligns x48..1031
+  with stats boxes; relative dates get stat boxes and stat values/labels use
+  consistent white/subtle colors; Videos/About/social/hashtag/numeric chip
+  icons render visible glyphs (no squares/dotted circles); hearts tint
+  accent; comment/scroll passes use 80ms scroll-aware throttle with pending
+  final-frame styling plus idle backoff (600ms after two unchanged passes).
+- Verified: live avatar renders real channel image without white placeholder,
+  action row icons visible, description border aligned with stats boxes,
+  stat values white/labels subtle, Videos/About/Facebook chips visible;
+  Home and paused watch idle CPU **0%** (`dumpsys cpuinfo`); Gradle
+  `test jar` passes.
+- Notes: `patches39` had a diagnostic build regression where recursive
+  avatar-mount reflection kept the main thread at 100%; removed before final
+  build and verified 0% idle CPU afterward.
+
+Android 9 `test-2123-final4` (Sindoor Black, `patches39`, superseded):
 - Fixed `patches38` regressions: idle CPU on paused watch page 0.0% (was
   ~70% due to duplicate UI passes/continuous follow-up/reflection); action row
   Like/Dislike/Share/More icons white/visible (reset ImageView imageAlpha);

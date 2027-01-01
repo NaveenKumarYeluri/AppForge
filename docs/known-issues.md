@@ -14,6 +14,58 @@ Use this template when adding an issue:
 
 ## Open
 
+### Android 9/16 watch UI follow-up 3 (remaining `patches39` issues)
+- Build/theme/device: `1.9.20-patches40` (`bf0d212`), Sindoor Black,
+  Android 9 OPPO CPH1859 (`test-2123-final6`).
+- Remaining issues reported on `patches39` fixed:
+  1. **Live/channel profile avatar still white**: avatar placeholder handling
+     no longer depends on a single `VectorDrawable` branch; light
+     placeholder circles/drawables and parent host backgrounds/mounted
+     drawables are detected on avatar-only images and neutralized, while
+     real channel images load normally and nav/player icons are excluded
+     from placeholder/avatar neutralization.
+  2. **Only Like and Download icons visible**: expanded row-label lookup to
+     include the icon's own content description, ancestor descriptions,
+     host TextDrawable text and multiple label candidates; labels now map
+     Like/Dislike/Share/More/Save/Report/Captions/Videos/About/social
+     links/etc.; failed, opaque white/black plate and null-drawable icon
+     placeholders install a visible fallback glyph immediately instead of
+     staying blank/dim/dark.
+  3. **Comment borders appearing with scroll delay**: scroll-aware UI pass
+     throttle reduced to 80 ms with a pending pass for the last scroll frame,
+     plus idle backoff (600 ms after two unchanged passes) and scroll/layout
+     wakeups; idle CPU stays 0% while comments style promptly during scroll.
+  4. **White heart symbol**: heart labels are tinted with the theme accent
+     (ImageView label/description and standalone heart TextDrawable/TextView).
+  5. **Description border/bg narrower than stats boxes**: expanded Description
+     text card outline is drawn on its parent item with dynamic screen-margin
+     insets (and saved/restored padding so layout width is unchanged), so its
+     left/right edges align with the Likes/Views/Date stat boxes. Relative
+     dates (`9h ago`, `1d ago`, `Streamed ...`) now also get stat boxes.
+  6. **Captions black square**: white/black opaque plate and blank Elements
+     drawables on icon rows (Captions/Ambient/etc.) are replaced with the
+     labelled fallback glyph instead of remaining a square; label lookup
+     checks all text candidates on the row.
+  7. **Dotted-circle `990` chip icon**: numeric description-chip labels map to
+     a visible stats glyph; hashes/social/topic chips map to hashtag/link
+     glyphs; unknown description-panel labels get a link glyph rather than
+     the old dotted-circle generic.
+  8. **Date/Like white vs Views grey**: stats box text colors are normalized
+     per box (values theme text white, labels theme subtle) and relative date
+     boxes use the same styling.
+  9. **Buttons below Subscribe (`Videos`, `About`, social/channel chips)**:
+     channel tab chips (`videos`/`about`), hashtag chips and social/link
+     chips resolve labels/add fallback glyphs; no squares/dotted circles.
+- Notes: `1.9.20-patches40` supersedes `patches39` for the remaining issues
+  above. Android 16 still needs Manager -> Check patch updates -> re-patch/
+  reinstall before verification.
+- Status: **Fixed in `bf0d212` / `1.9.20-patches40` (Android 9 verified
+  `test-2123-final6`: live avatar loads/neutralizes instead of white,
+  action row Like/Dislike/Share/Download/More visible, description border
+  aligned x48..1031 with stats boxes, stat values white/labels subtle,
+  Videos/About/Facebook chips visible; Home and paused watch idle CPU 0% in
+  `dumpsys cpuinfo`; Gradle tests pass)**.
+
 ### Android 9/16 watch UI follow-up 2 (supersedes `patches38`)
 - Build/theme/device: `1.9.20-patches39`, Sindoor Black, Android 9 OPPO
   CPH1859 (`test-2123-final4`). Supersedes `patches38`, which was still being
