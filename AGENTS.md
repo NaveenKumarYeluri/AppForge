@@ -152,22 +152,23 @@ Helper DEX outputs are generated under
 
 ## Current state (update `docs/handoff.md` when this changes)
 
-- Latest code commit: `bf0d212` (fixed remaining `patches39` watch UI issues:
-  aligned description card border/background with Likes/Views/Date stat
-  boxes via dynamic parent insets, added relative-date stat boxes and unified
-  stat value/label colors, resolved row/icon labels and replaced null/white/
-  black plate Elements placeholders with visible fallback glyphs
-  (Like/Dislike/Share/Download/More/Save/Report/Captions/Videos/About/
-  hashtag/link/numeric chips), kept nav/player icons untouched while
-  darkening light avatar placeholders, accent-colored hearts, and made UI
-  passes scroll-aware (80ms throttle, pending final frame, idle backoff)
-  keeping Home/paused-watch idle CPU at 0%; previous `26da89f` fixed
-  `patches38` regressions, `c50de92` fixed downloader 403/throttling +
-  controls/history, `8435450` added in-app video/audio downloader).
-- Latest published bundle: `1.9.20-patches40` on release `v1.9.20`
+- Latest code commit: `4cbae2f` (fixed the self-sustaining UI pass loop on
+  watch/comments, removed time-based random icon fallbacks, scoped/cached
+  row glyph types, added consistent outline Like/Dislike and Report glyphs
+  at stock-matched size, fixed comment/community `Visit the Community` avatar
+  white square, and kept player controls responsive; verified Android 9
+  `test-2123-final20`: watch CPU 3.8%, comments CPU 2.2%, Like/Dislike
+  symmetric 61x57 outline glyphs, community avatar no white block, player
+  controls visible; previous `bf0d212` fixed remaining `patches39` watch UI
+  issues with aligned description stats cards, fallback glyphs, avatars and
+  scroll-aware idle passes; `26da89f` fixed `patches38` regressions,
+  `c50de92` fixed downloader 403/throttling + controls/history, `8435450`
+  added in-app video/audio downloader).
+- Latest published bundle: `1.9.20-patches41` on release `v1.9.20`
   (verified via `appforge-patch-bundle.jar` -> `patch-bundle.json`; supersedes
-  `1.9.20-patches39` from `26da89f`, `1.9.20-patches38` from `9238d27` and
-  `1.9.20-patches37` from `c50de92`).
+  `1.9.20-patches40` from `bf0d212`, `1.9.20-patches39` from `26da89f`,
+  `1.9.20-patches38` from `9238d27` and `1.9.20-patches37` from `c50de92`).
+  Theme support stays enabled after `final20` verification.
 - Manager APK remains `1.9.20`.
 - In-app downloader (`c50de92` / `patches37`): `AppForgeDownloads` replaces
   YouTube's Download action, shows a grouped **Video:** / **Audio Only:** picker

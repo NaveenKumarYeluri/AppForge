@@ -1,20 +1,45 @@
 # Session Handoff
 
-Last updated: 2027-01-01 (after `1.9.20-patches40`)
+Last updated: 2027-01-02 (after `1.9.20-patches41`)
 
 ## Current release state
 
-- Latest source code commit on `main`: `bf0d212` ? `fix(theme): align
-  description cards, stabilize icons/avatars and keep idle CPU at zero`
-- Latest published signed patch bundle: **`1.9.20-patches40`** on release
+- Latest source code commit on `main`: `4cbae2f` ? `fix(theme): stabilize
+  icons, avatars and runtime UI passes`
+- Latest published signed patch bundle: **`1.9.20-patches41`** on release
   `v1.9.20` (verified via downloaded `appforge-patch-bundle.jar` ->
-  `patch-bundle.json` with `bundleVersion: 1.9.20-patches40`; supersedes
-  `1.9.20-patches39` from `26da89f` for remaining watch UI issues).
+  `patch-bundle.json` with `bundleVersion: 1.9.20-patches41`; supersedes
+  `1.9.20-patches40` from `bf0d212`).
 - Manager APK: **`1.9.20`** (unchanged; patch-only update)
 - Workflow used: `.github/workflows/patch-bundle.yml`
-  (`bundleVersion=1.9.20-patches40`, `releaseTag=v1.9.20`).
+  (`bundleVersion=1.9.20-patches41`, `releaseTag=v1.9.20`).
 
-## Verified batch (`bf0d212` / `1.9.20-patches40`)
+## Verified batch (`4cbae2f` / `1.9.20-patches41`)
+
+Android 9 `test-2123-final20` (Sindoor Black):
+- Performance/responsiveness: fixed the self-sustaining UI pass loop by
+  removing follow-up pass flags from idempotent text/icon/filter/avatar/
+  surface/glyph updates, capping follow-up streaks at 12, raising the stable
+  interval to 1200 ms and capping carousel-dot reapply. Paused watch CPU 3.8%
+  and comments CPU 2.2% (`/proc/<pid>/stat` delta); player controls
+  (minimize/more/play/prev/next/fullscreen/seek) render and respond.
+- Icons: deterministic scoped row labels + signature-cached glyph types,
+  no time-based generic/link fallback, unknown icons left stock; custom
+  fallback glyphs scaled to 0.90 to match stock icon size; Like and Dislike
+  are symmetric outline thumbs-up/down (61x57 bbox on 72 px), Report uses a
+  consistent flag glyph, comment expand uses a chevron; share sheet
+  Copy link/Quick Share/More and player-menu Captions/Ambient/Stable volume/
+  Watch in VR glyphs retained. Carousel/comment-header dots visible
+  (active white, inactive muted) and channel avatar real image retained.
+- Avatars: comment/community `Visit the Community` profile pic white square
+  fixed via community/channel/profile ancestor detection and white-square
+  drawable/background/foreground/parent filtering; verified no white block
+  and visible colored avatar on that row.
+- Gradle `test jar` passes; release bundle verified via downloaded jar
+  `patch-bundle.json` = `1.9.20-patches41`. Android 16 still needs Manager
+  update + re-patch/reinstall verification.
+
+## Previous verified batch (`bf0d212` / `1.9.20-patches40`)
 
 Android 9 `test-2123-final6` (Sindoor Black):
 - Remaining `patches39` issues fixed: live/channel avatar white placeholder

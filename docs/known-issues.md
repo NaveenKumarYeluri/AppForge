@@ -14,6 +14,42 @@ Use this template when adding an issue:
 
 ## Open
 
+### Android 9/16 watch/comments UI follow-up 4 (`patches41`)
+- Build/theme/device: `1.9.20-patches41` (`4cbae2f`), Sindoor Black,
+  Android 9 OPPO CPH1859 (`test-2123-final20`).
+- Issues fixed:
+  1. **Unresponsive app / missing player controls**: root cause was a
+     self-sustaining UI pass loop at 80 ms intervals. Removed follow-up pass
+     flags from idempotent text/icon/filter/avatar/surface/glyph updates,
+     capped consecutive follow-up passes (12), raised the stable-pass interval
+     to 1200 ms and capped carousel-dot reapplication. Verified paused watch
+     CPU 3.8% and comments CPU 2.2% (`/proc/<pid>/stat` delta), and
+     play/pause/previous/next/minimize/more/seek controls render and respond.
+  2. **Random/inconsistent icons (e.g. Report changing icons)**: removed
+     time-based generic/link glyph fallbacks; row labels are now scoped to the
+     nearest row and glyph types are signature-cached per ImageView; unknown
+     icons are left stock instead of receiving random icons. Fallback glyphs
+     are scaled to 0.90 (stock-matched size). Like/Dislike use matching
+     outline thumbs-up/down glyphs (symmetric 61x57 on 72 px views, no
+     selected-looking fill or clipping); Report consistently uses the flag
+     glyph; comment expand uses the chevron; Share sheet copy/quick-share/more
+     and player menu captions/ambient/stable-volume/VR fallback glyphs remain.
+  3. **Comment/community profile pic white square** (`Visit the Community`
+     row): community/channel/profile ancestor avatars are now detected as
+     avatars; uniform white-square foreground/background/drawable/parent
+     placeholders are neutralized even when not filterable vector classes.
+     Verified the row renders its colored avatar with no white block.
+  4. **Carousel/comment-header dots, channel avatar, share icon circular
+     clipping** retained from the verified fixes and rechecked on `final20`.
+- Notes: `1.9.20-patches41` supersedes `patches40`; Manager APK remains
+  `1.9.20`. Theme support stays enabled after final Android 9 verification.
+  Android 16 still needs Manager -> Check patch updates -> re-patch/reinstall
+  before verification.
+- Status: **Fixed in `4cbae2f` / `1.9.20-patches41` (Android 9 verified
+  `test-2123-final20`; Gradle `test jar` passes; release bundle verified via
+  downloaded `appforge-patch-bundle.jar` -> `patch-bundle.json`
+  `bundleVersion: 1.9.20-patches41`)**.
+
 ### Android 9/16 watch UI follow-up 3 (remaining `patches39` issues)
 - Build/theme/device: `1.9.20-patches40` (`bf0d212`), Sindoor Black,
   Android 9 OPPO CPH1859 (`test-2123-final6`).
